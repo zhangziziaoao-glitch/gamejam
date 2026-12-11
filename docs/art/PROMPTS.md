@@ -79,7 +79,8 @@ First-person crouching view in front of a rustic fieldstone fireplace, camera sl
 ```
 [STYLE] [CHAR_STYLE]
 Character turnaround sheet of the player character: a young grey-brown tabby cat with darker stripes and amber eyes with vertical pupils, a rust-red knitted hat with two holes for its pointed ears, a long mustard-yellow knitted scarf, a patched olive-green wool coat, knitted mittens, worn leather boots, its striped tail showing below the coat. Stocky build, head-to-body ratio about 1:2.5, curious and quietly determined.
-Layout: on the left, three full-body views (front, side, back) standing in light snow; on the right, six head close-ups with expressions (neutral, content, cold and shivering, sleepy, surprised, worried). Warm cream paper background with a soft grey wash, same layout as the reference sheets. 16:9, 2688x1512, no text, no watermark.
+This character is only ever seen small, from a high top-down angle, so the design must read clearly as a silhouette: the rust-red hat, the mustard scarf and the striped tail are the key identifiers; the face is very simple, just two amber eyes and a small nose, no facial expressions needed.
+Layout: on the left, three full-body views (front, side, back) standing in light snow; on the right, three small full-body action poses: shaking a small tree with both paws, carrying two firewood logs, lying curled up asleep on a quilt. Warm cream paper background with a soft grey wash, same layout as the reference sheets. 16:9, 2688x1512, no text, no watermark.
 ```
 
 ### 玩家猫：主视角精灵 `player_cat_*`
@@ -90,7 +91,13 @@ The same tabby cat from the reference sheet, identical outfit and colours, full 
 Character sprite, isolated on a fully transparent background, PNG with alpha, 256x256 per frame, feet at bottom centre.
 ```
 - `{DIRECTION}`：`facing the camera` / `facing away from the camera` / `facing right in profile`
-- `{POSE}`：待机 `standing idle, breathing, tail gently curling`；走路 `walking cycle frame N of 6, {contact / down / passing / up} pose`
+- `{POSE}`（帧数和方向见 `ART_BIBLE.md` 6.4 的动画表）：
+  - 待机 `standing idle, breathing, tail gently curling, frame N of 4`
+  - 走路 `walking cycle frame N of 6, {contact / down / passing / up} pose`
+  - 摇树 `gripping a small tree trunk with both paws and shaking it, frame N of 4`
+  - 交互 `reaching forward with one mittened paw, frame N of 3`
+  - 睡觉 `lying down and curling up to sleep, frame N of 3`
+- 不需要表情：脸保持两点眼睛和小鼻子，所有帧一致。
 
 ### 十五位客人
 **参考图（必须传，如果模型支持）**：该角色的设定图 `docs/art/characters/guest_<名字>_sheet.jpg`（造型）+ 两张风格锚点：已通过的 `player_cat_sheet.jpg` 和 `guest_redfox.png`（画风）。造型、服装、配色、比例以设定图为准，下面的文字只是补充。
