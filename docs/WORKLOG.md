@@ -19,6 +19,19 @@
 
 ## 日志
 
+### 2026-12-11 · Claude（代 Codex 记录交接：Codex 额度用完）
+> Codex 没来得及写日志，这一条由主审根据各分支内容整理。沃克巴蒂从这里接手。
+
+- **T00 Unity 工程初始化**：分支 `codex/T00-unity-init` @ `01ee30c`（已推送）。状态：**需修改**。
+  - 已有：编辑器生成的 `ProjectSettings/*.asset`、`Packages` 清单和锁文件（MCP 本地路径已去掉）、程序集文件和 `.meta`。
+  - 没做：URP 2D 渲染管线和 2D Renderer（排序轴设在 Renderer 上）、Sorting Layers、`Main.unity` 相机与 Build Profiles、测试程序集按标准写法和冒烟测试。`Main.unity` 还是空壳。
+  - 下一步：按 `docs/tasks/T00-setup.md` 第 1 步起，通过 `unityMCP` 在编辑器里做。对照 `docs/reviews/T00.md` 的必改项。
+  - 坑：Codex 本机命令一直报 `CreateProcessWithLogonW failed: 1920`（Windows 沙箱读不到 `D:\`），所以 git 只能走远端。沃克巴蒂先确认自己能在 `D:/UnIty/Projects/gamejam` 正常运行 `git status`。
+- **T01 核心骨架**：分支 `codex/T01-core-skeleton` @ `dfbbf1a`（已推送），**待审查**；7 个测试在 GitHub Actions 通过（验证用分支 `codex/T01-core-test-run`，不合并）。剩下：T00 到位后在编辑器里生成 T01 新文件的 `.meta` 再补交。
+- **T15 美术**：**暂停中，没有推送分支**。第二批样张只在 Codex 本机（`Art_Source/T15-stage1/`），用户在对话里看过，主审意见已写进 `docs/tasks/T15-art.md` 阶段 1 开头。风格锚点 = **玩家猫设定图第 2 版**（排线多、墨线粗的那张）；接手时先向用户要这张图，或从 Codex 本机目录找。
+- **建议顺序**：T00 → T01 补 `.meta` → T15 重出阶段 1 样张。
+- **规则提醒**：每次结束前在本文件最上面写一条日志并推送；Unity 文件只能在编辑器里生成；不改 `main`，在原分支上继续。
+
 ### 2026-12-11 · Claude（主审，美术方向返工）
 - **本次做了**：T15 第一批样张用户不满意（AI 味重、不像参考游戏），改了美术规范：`ART_BIBLE.md` 第 1–5、9–12 节，`PROMPTS.md` 的 [STYLE]/[NEGATIVE]/主视角，`T15-art.md` 阶段 1，GDD 2.2 镜头。
 - **分支 / 最后提交**：`main`。
