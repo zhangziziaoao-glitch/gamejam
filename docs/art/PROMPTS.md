@@ -72,37 +72,37 @@ First-person crouching view in front of a rustic fieldstone fireplace, camera sl
 ### 玩家 `player_*`
 ```
 [STYLE]
-A small anthropomorphic young mouse-like villager seen from behind, bundled in a thick knitted hat, long scarf, patched wool coat, mittens and old leather boots; the face is not visible. Stocky proportions, head-to-body ratio about 1:2.4. Seen from a high angle of about 50 degrees, matching a top-down cutaway room.
+A small anthropomorphic villager seen from behind, species not recognisable, bundled in a thick knitted hat, long scarf, patched wool coat, mittens and old leather boots; the face is not visible. Seen from a high angle of about 50 degrees, matching a top-down cutaway room.
 Character sprite, full body, {DIRECTION}, isolated on a fully transparent background, PNG with alpha, 256x256 per frame, feet at bottom centre.
 ```
-> 玩家的物种在 GDD 里没写，这里先写成「小村民」。如果策划想要别的动物或人类，替换第一句即可。**不要做成和参考游戏主角一样的老鼠造型。**
+> 玩家的物种待策划决定，定了以后替换第一句。
 
-### 十五位客人（统一模板）
+### 十五位客人
+**必须把该角色的设定图 `docs/art/characters/guest_<名字>_sheet.jpg` 作为参考图一起传给模型**（如果模型支持参考图）。造型、服装、配色、比例以设定图为准，下面的文字只是补充。
+
 ```
 [STYLE]
-{CHARACTER}. Anthropomorphic animal villager, stocky and rounded, head-to-body ratio about 1:2.4, small simple dot-like eyes with a hint of amber, gentle expression, hand-made patched European folk winter clothing, a few snowflakes on the fur and clothes, a faint puff of white breath.
+{CHARACTER}. Keep the exact design, outfit, colours and body proportions of the reference character sheet. Upright anthropomorphic animal in hand-made, patched European folk winter clothing, muted colours, a few snowflakes on the fur and clothes, a faint puff of white breath.
 Waist-up portrait, three-quarter view facing the centre, standing outdoors in snow as seen through a window, character fills 85% of the canvas height, isolated on a fully transparent background, PNG with alpha, 1024x1024.
 ```
 
-| 文件 | `{CHARACTER}` |
-|---|---|
-| guest_rabbit | A shy cream-white rabbit with one notched ear, a checked headscarf, a red scarf, a faded green apron with a patch at the hem, holding a small wicker basket |
-| guest_tit | A round little tit bird in a brown knitted bobble hat and an olive-green felt coat, a leather satchel with a small brass spyglass sticking out, a folded letter in its beak |
-| guest_squirrel | A dark chestnut and charcoal squirrel with a huge bushy tail and round amber eyes, a red scarf and a short cape, a small cloth bag with nuts spilling out |
-| guest_hedgehog | A round shy hedgehog with snow caught in its spines, a red knitted scarf, tiny arms and legs, timid eyes |
-| guest_deer | A light-brown young deer with short antlers hung with a tiny bell, a short brown jacket and scarf, a bundle of herbs and firewood on its back, cloth-wrapped hooves |
-| guest_marten | An elegant white marten with yellow eyes and a grey-tipped tail, a long olive-green coat with red cuffs and a grey scarf |
-| guest_goat | A white goat with curled horns and round wire spectacles, a chunky knitted scarf, a long grey-brown dress, a basket of wool and knitting needles |
-| guest_redfox | A rose-red fox with yellow eyes and a fluffy tail, a dark apron with long ties, holding a steaming cup in both paws, a big trader's pack |
-| guest_raccoon | A blue-grey raccoon with a black eye mask, a wide-brimmed hat, a leather apron, a bedroll on its back, carrying a small tin bucket, damp paws |
-| guest_owl | A round-faced owl with brown-grey feathers, a dark brown scarf, yellow eyes, a small lantern hanging from one claw, old book pages tucked under a wing |
-| guest_bear | A sturdy brown bear cub in a wide-brimmed hat and cream dungarees, a bedroll on its back, carrying a big round log on its shoulder |
-| guest_crow | A black crow with blue-violet sheen on its feathers, a pointed old hat and a ragged cloak, yellow eyes, a red string tied around one claw |
-| guest_skunk | A shy black-and-white skunk with a white face stripe, a small top hat, a long dark old coat and a worn shoulder bag, keeping a polite distance |
-| guest_wolf | A quiet grey wolf with calm eyes and a low tail, a bowler hat, a long dark-blue coat and a grey-blue scarf, holding an oil lantern |
-| guest_whitefox | A snow-white fox with a grey tail tip, a pointed hat, a dark grey cloak, a red scarf and a small cross-body bag, calm and aloof |
-
----
+| 文件 | 体型 | `{CHARACTER}` |
+|---|---|---|
+| guest_rabbit | 敦实 | A cream-white rabbit with long ears, a checked headscarf, a knitted rust-red scarf, a sage-green blouse, a rust-red pinafore dress with a white apron; small dark eyes, gentle and shy |
+| guest_tit | 圆球 | A round black-and-white tit bird in a rust-orange knitted bobble hat, an olive-grey wool coat, a leather satchel with a small brass flask, sometimes holding a folded letter |
+| guest_squirrel | 圆球 | A dark brown fluffy squirrel with big glowing yellow eyes, a bushy tail, a dark red scarf and a short olive-green cape with a wooden toggle |
+| guest_hedgehog | 圆球 | A round dark-brown hedgehog with snow on its spines, a warm tan face, small yellow eyes, a very long rust-red knitted scarf trailing to the ground |
+| guest_deer | 修长 | A slender light-brown young deer with small branching antlers, a brown wool jacket with a scarf, short trousers, carrying a bundle of firewood and twigs; small dark eyes |
+| guest_marten | 敦实 | A white marten with glowing yellow eyes, a long olive-grey coat with rust-red cuffs and patches, a grey knitted scarf, paws held together |
+| guest_goat | 修长 | An old white goat with curled horns and round wire spectacles, a long brown wool dress and shawl, a wicker basket of yarn, knitting needles in hand |
+| guest_redfox | 修长 | A rose-pink fox with glowing yellow eyes and a fluffy pink tail, a long dark brown apron with crossed straps at the back, holding a small cup |
+| guest_raccoon | 修长 | A grey raccoon with a black eye mask and ringed tail, a soft grey bucket hat, a long leather work apron, a blanket roll on its back, carrying a small tin pail |
+| guest_owl | 圆球 | A round speckled brown-and-cream owl with huge glowing yellow eyes, a dark red scarf, holding a small oil lantern |
+| guest_bear | 敦实 | A sturdy brown bear in a soft grey bucket hat, tan work dungarees, a blanket roll on its back, carrying a big log on its shoulder; small dark eyes |
+| guest_crow | 修长 | A black crow with glowing yellow eyes, a tall crooked pointed hat, a ragged grey-green patched cloak, a faint white breath |
+| guest_skunk | 修长 | A black-and-white skunk with a badger-like striped face and glowing yellow eyes, a dark soft bucket hat, a dark wool jacket, olive trousers, a canvas backpack |
+| guest_wolf | 修长 | A tall grey wolf with calm eyes, a grey felt hat, a long dark navy coat, a grey-blue scarf, holding a lit oil lantern |
+| guest_whitefox | 圆球 | A small snow-white fox with amber eyes and a fluffy white tail, a large floppy brown pointed hat, a rust-red scarf, a dark grey short cape and a small cross-body satchel |
 
 ## 3. 物品图标（统一模板）
 ```

@@ -13,7 +13,7 @@
 ### 阶段 1：风格样张（完成后停下，等人工确认）
 1. 用 `PROMPTS.md` 生成以下 5 张：
    - 主视角房间 `room_bg`（机位 A）
-   - 客人 `guest_redfox`
+   - 客人 `guest_redfox`（把 `docs/art/characters/guest_redfox_sheet.jpg` 作为参考图传入）
    - 图标 `item_wood`、`item_fruit`、`special_lampoil`
 2. 每张生成 2–4 个候选，选出最符合 `ART_BIBLE.md` 第 12 节验收清单的一张。
 3. 把候选图放到 `Art_Source/T15-stage1/`，把选中的图放到 `Assets/Art/` 对应目录。
@@ -25,7 +25,7 @@
 1. 主视角的遮挡件：`room_fg_table`、`room_fg_stools`、`room_fg_bed`、`room_fg_wall`
 2. 窗口第一视角：`view_window_bg`、`view_window_frame`
 3. 壁炉第一视角：`view_fireplace_out`、`view_fireplace_mid`、`view_fireplace_high`
-4. 其余 14 位客人
+4. 其余 14 位客人（每位都带上自己的设定图做参考；猞猁是备用角色，不出图）
 5. 其余图标（9 种物品里剩下的 + 9 种特殊道具里剩下的）
 6. UI 组件
 7. 玩家角色（3 个方向 × 待机 / 走路）
@@ -44,6 +44,7 @@
 ## 验收标准
 - [ ] 每张图都通过 `ART_BIBLE.md` 第 12 节的清单，特别是**没有水印和文字**
 - [ ] 文件名、尺寸、锚点和规范一致
+- [ ] 客人的造型、服装、配色、比例和 `docs/art/characters/` 里的设定图一致
 - [ ] 所有资源连同 `.meta` 一起提交；源文件和候选图只放在 `Art_Source/`
 - [ ] 在 Unity 里打开 `Main.unity`，主视角能看到完整的房间，暖光斑位置正确，拖动火势调试开关有效
 - [ ] `docs/handoff/T15.md` 记录了每张图的提示词
