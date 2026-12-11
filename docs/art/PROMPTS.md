@@ -19,6 +19,11 @@
 European storybook illustration in a hand-inked comic style. Bold, slightly wobbly dark-brown ink outlines with varied line weight, thin interior lines, loose cross-hatching only in the shadows. Mostly flat colour fills with one shadow tone, subtle paper grain. Muted, earthy winter palette: weathered honey and chestnut wood, brick red, mustard yellow, moss green, slate blue cloth, grey-violet snow, deep indigo shadows; the only saturated colour is the orange firelight. Warm pools of lantern and fire light on the floor fading quickly into cool, dim, blue-violet corners. Cozy, quiet, handmade, slightly lonely mood of a northern European woodland fairy tale. Rustic, worn, patched, imperfect objects.
 ```
 
+### [CHAR_STYLE] 角色画风（所有角色图都要带，接在 [STYLE] 后面）
+```
+Character art in a European comic and storybook style: confident dark-brown ink outlines with varied line weight and slightly broken strokes, short ink strokes along fur edges, fine ink hatching for fur direction and shadows, light muted watercolour-like washes in sepia and earth tones with small accents of brick red, mustard yellow, slate blue and olive green. Naturalistic animal anatomy with gentle anthropomorphism: upright, grounded, with believable weight. Heavy hand-made winter clothing with visible patches, seams, knitted stitches, leather straps and wooden buttons. Calm, understated, believable facial expressions. Every character must share exactly the same line weight, hatching, colouring method and paper texture, as if drawn by one artist.
+```
+
 ### [TECH] 技术段（按用途选）
 - 场景：`16:9, 3840x2160, clean edges, no text.`
 - 透明素材：`isolated on a fully transparent background, PNG with alpha, no ground, no frame, no text.`
@@ -26,7 +31,7 @@ European storybook illustration in a hand-inked comic style. Bold, slightly wobb
 
 ### [NEGATIVE] 负面词
 ```
-photorealistic, 3D render, CGI, glossy plastic, airbrush gradients, bloom, lens flare, neon, oversaturated, anime, manga big sparkly eyes, chibi, kawaii, vector flat design, modern UI, isometric 45-degree corner view, fisheye, text, letters, captions, watermark, logo, signature, frame border, extra limbs, deformed hands, blurry, noisy, pure black, pure white
+photorealistic, 3D render, CGI, glossy plastic, airbrush gradients, bloom, lens flare, neon, oversaturated, anime, manga big sparkly eyes, chibi, kawaii, blush stickers, smooth plush toy look, vector flat design, modern UI, isometric 45-degree corner view, fisheye, text, letters, captions, watermark, logo, signature, frame border, extra limbs, deformed hands, blurry, noisy, pure black, pure white
 ```
 
 ---
@@ -69,19 +74,29 @@ First-person crouching view in front of a rustic fieldstone fireplace, camera sl
 
 ## 2. 角色
 
-### 玩家 `player_*`
+### 玩家猫：设定图 `player_cat_sheet`（先出这张）
+**参考图**：传入 `docs/art/characters/guest_redfox_sheet.jpg` 和 `guest_bear_sheet.jpg`，作为**版式和画风**参考（不是造型参考）。
 ```
-[STYLE]
-A small anthropomorphic villager seen from behind, species not recognisable, bundled in a thick knitted hat, long scarf, patched wool coat, mittens and old leather boots; the face is not visible. Seen from a high angle of about 50 degrees, matching a top-down cutaway room.
-Character sprite, full body, {DIRECTION}, isolated on a fully transparent background, PNG with alpha, 256x256 per frame, feet at bottom centre.
+[STYLE] [CHAR_STYLE]
+Character turnaround sheet of the player character: a young grey-brown tabby cat with darker stripes and amber eyes with vertical pupils, a rust-red knitted hat with two holes for its pointed ears, a long mustard-yellow knitted scarf, a patched olive-green wool coat, knitted mittens, worn leather boots, its striped tail showing below the coat. Stocky build, head-to-body ratio about 1:2.5, curious and quietly determined.
+Layout: on the left, three full-body views (front, side, back) standing in light snow; on the right, six head close-ups with expressions (neutral, content, cold and shivering, sleepy, surprised, worried). Warm cream paper background with a soft grey wash, same layout as the reference sheets. 16:9, 2688x1512, no text, no watermark.
 ```
-> 玩家的物种待策划决定，定了以后替换第一句。
+
+### 玩家猫：主视角精灵 `player_cat_*`
+**参考图**：已通过的 `player_cat_sheet.jpg`（造型）+ 风格锚点。
+```
+[STYLE] [CHAR_STYLE]
+The same tabby cat from the reference sheet, identical outfit and colours, full body, {DIRECTION}, {POSE}, seen from a high angle of about 50 degrees as in a top-down cutaway room, small readable silhouette.
+Character sprite, isolated on a fully transparent background, PNG with alpha, 256x256 per frame, feet at bottom centre.
+```
+- `{DIRECTION}`：`facing the camera` / `facing away from the camera` / `facing right in profile`
+- `{POSE}`：待机 `standing idle, breathing, tail gently curling`；走路 `walking cycle frame N of 6, {contact / down / passing / up} pose`
 
 ### 十五位客人
-**必须把该角色的设定图 `docs/art/characters/guest_<名字>_sheet.jpg` 作为参考图一起传给模型**（如果模型支持参考图）。造型、服装、配色、比例以设定图为准，下面的文字只是补充。
+**参考图（必须传，如果模型支持）**：该角色的设定图 `docs/art/characters/guest_<名字>_sheet.jpg`（造型）+ 两张风格锚点：已通过的 `player_cat_sheet.jpg` 和 `guest_redfox.png`（画风）。造型、服装、配色、比例以设定图为准，下面的文字只是补充。
 
 ```
-[STYLE]
+[STYLE] [CHAR_STYLE]
 {CHARACTER}. Keep the exact design, outfit, colours and body proportions of the reference character sheet. Upright anthropomorphic animal in hand-made, patched European folk winter clothing, muted colours, a few snowflakes on the fur and clothes, a faint puff of white breath.
 Waist-up portrait, three-quarter view facing the centre, standing outdoors in snow as seen through a window, character fills 85% of the canvas height, isolated on a fully transparent background, PNG with alpha, 1024x1024.
 ```
