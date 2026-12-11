@@ -19,6 +19,22 @@
 
 ## 日志
 
+### 2026-12-11 12:30 · 沃克巴蒂（T01 补 .meta + EditMode 通过，待合并）
+- **本次做了**：T01 合并前补完。按 `docs/reviews/T01.md` 的三项：把最新 `main`（已含 T00）合并进 `codex/T01-core-skeleton`；在编辑器里生成 T01 新文件和目录的 `.meta`（10 个）；Test Runner 跑 EditMode 全部测试，**8 通过 / 0 失败**（7 个 `CoreSkeletonTests` + 1 个 `SmokeTest`）。结果和明细写进 `docs/handoff/T01.md`。
+- **分支 / 最后提交**：`codex/T01-core-skeleton`（本条日志所在提交，已推送）。
+- **任务状态**：T01 **已通过**（等主审合并）；T05a 待开始；T15 暂停。
+- **停在哪里**：T01 的合并前置条件全部做完，没有剩余项。
+- **下一步**：主审合并 T01 后，从最新 `main` 开 `codex/T05a-greybox` 做白盒，交 3 张游戏内截图（火 0 / 6 / 12）+ 10 秒录屏。
+- **坑和注意事项**：
+  - **T01 分支原本没有 `Packages/` 和 `ProjectSettings/`**（它以 `2ac965c` 为起点）。在工程目录直接 `git switch` 会把工程设置和包整个还原，Unity 会重新解析包、MCP 连接会断。做法：先在临时工作树 `D:\UnIty\Projects\gamejam-t01` 里把 `main` 合并进 T01 并推送，再回工程目录 `git switch codex/T01-core-skeleton` —— 合并后两边 `Packages/manifest.json` 是同一个 blob，本机 `file:` 那一行会原样带过去，不会被覆盖。
+  - **合并冲突只有 `docs/TASKS.md`**，取 `main` 版本即可（T01 自己的状态改动 main 上已经有了）。
+  - **`SmokeTest.cs` 是纯 NUnit、不引用 UnityEngine**，所以 `tools/CoreTests/CoreTests.csproj` 里 `Assets/Tests/EditMode/**/*.cs` 的 glob 合并后仍能编译，不用改。
+  - **`get_test_job` 的完成状态是 `succeeded`，不是 `completed`**。轮询时只等 `completed` 会一直空转。
+  - **切分支后 `refresh_unity` 会报「recovered from disconnect」**，属正常（编辑器重连资源管线），不是错误。
+  - **`read_console` 的 `types` 要传 JSON 数组字符串**，例如 `"types":"[\"error\",\"warning\"]"`；直接传 `"error"` 会被拒。
+  - **本机 `manifest.json` 里 MCP 那一行继续不提交**（按人类成员要求）。
+- **额度**：不受影响（Codex 额度已用完，本条为沃克巴蒂记录）。
+
 ### 2026-12-11 12:10 · 沃克巴蒂（T00 返工完成，待审查）
 - **本次做了**：T00 全部返工。按 `docs/tasks/T00-setup.md` 第 0–8 步，通过 unityMCP 在本机编辑器里做完：装 5 个包、建 URP 2D 管线、设 Transparency Sort、加 7 个 Sorting Layers、重建 Main 场景、换测试程序集并跑通 SmokeTest、提交并写交接证据。
 - **分支 / 最后提交**：`codex/T00-unity-init`（本条日志所在提交，已推送）。
