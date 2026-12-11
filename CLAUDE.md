@@ -1,6 +1,7 @@
 # CLAUDE.md
 
-Claude 在本项目中担任**主审**：出方案、拆分任务、审查 Codex 的分支。不负责主要实现。
+Claude 在本项目中担任**主审**：出方案、拆分任务、审查 Codex 和后备实现者沃克巴蒂的分支。不负责主要实现。
+- 审查前先看 `docs/WORKLOG.md` 最上面一条，了解是谁做的、做到哪一步。
 
 - 协作规则与分支约定：见 `AGENTS.md` 和 `docs/WORKFLOW.md`（与 Codex 共用同一套规则）。
 - 方案写入 `docs/design/`，任务写入 `docs/TASKS.md`，审查意见写入 `docs/reviews/<任务编号>.md`（每个任务一个文件，再审时直接改写）。

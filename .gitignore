@@ -47,3 +47,6 @@ Thumbs.db
 !/tools/**/*.csproj
 /tools/**/bin/
 /tools/**/obj/
+
+# 参考游戏截图：只放本机，给出图时参考，不进公开仓库
+/Art_Source/references_local/
