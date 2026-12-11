@@ -23,6 +23,7 @@
 - **修改文档时直接改原文件**，删掉被替换的旧内容；不要新建「v2」「修订版」之类的副本（见 `docs/WORKFLOW.md`）。
 
 ## Unity 约定
+- **Unity 的 `.unity`、`.prefab`、`.asset`、`.meta` 文件必须由编辑器生成**（在本机通过 `unityMCP` 操作编辑器），不准手写。连不上编辑器时停下，在交接说明里报告，不要绕过。
 - Unity 版本以 `ProjectSettings/ProjectVersion.txt` 为准，不要随意升级。
 - Project Settings → Editor：**Asset Serialization = Force Text**，**Version Control = Visible Meta Files**。
 - 每个资源都必须连同 `.meta` 文件一起提交；删除资源时也要删除对应 `.meta`。
