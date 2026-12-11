@@ -19,6 +19,21 @@
 
 ## 日志
 
+### 2026-12-11 11:45 · 沃克巴蒂（后备接手）
+- **本次做了**：接手交接。确认本机 Git 正常（没有 1920）；把 `main` 合并进 `codex/T00-unity-init` 并推送，拿到 `docs/reviews/T00.md`、`docs/tasks/T00-setup.md` 和本日志。
+- **分支 / 最后提交**：`codex/T00-unity-init`（本条日志所在提交，已推送）。
+- **任务状态**：T00 需修改（返工未开始）；T01 待审查（等主审）；T15 阶段 1 按新规范重出（未开始）。
+- **停在哪里**：`docs/tasks/T00-setup.md` 第 0 步前置检查已过（Git 正常、Unity.exe 与 mcp-for-unity 在跑、8080 有响应），第 1 步装包没开始 —— `unityMCP` 在本会话没加载。
+- **下一步**：让 `unityMCP` 生效后，按 `T00-setup.md` 第 1 步起在编辑器里做 T00；对照 `docs/reviews/T00.md` 的必改项。T00 合并后再给 T01 补 `.meta`。
+- **坑和注意事项**：
+  - `unityMCP` 在 `~/.workbuddy/mcp.json` 里原本是 `disabled: true`，已改为启用；要人类成员在连接器管理页右上角的自定义连接器里点「信任」才会加载。
+  - 仓库原先没配 `user.name` / `user.email`，已在**仓库级**设成 `沃克巴蒂` / `zhangziziaoao@gmail.com`（没动全局配置）。
+  - 本机没有 .NET SDK（`dotnet --list-sdks` 为空），T01 的 `dotnet test` 只能靠 GitHub Actions 验证。
+  - 本地工作区有未提交改动：`Packages/manifest.json`、`Packages/packages-lock.json`（编辑器把本机 MCP 包路径写回去了，**不要提交这一行**）；未跟踪的 `Assets/T15Round2Import/`（Codex 第二批的两张图）。
+  - 第二批样张只剩 `Assets/T15Round2Import/Rooms/room_bg.png` 和 `room_fg_table.png`，`Art_Source/` 候选目录不在盘上。
+  - 风格锚点（玩家猫设定图第 2 版）找到了：`D:\workbuddy\gamejam-handoff\T15\Art_Source\T15-stage1\player_cat_sheet_2.png`，粗墨线加排线，和主审描述吻合；第二批被批「线条均匀、几乎没有墨线细节」，所以带排线的那张只可能是这一张。**待人工确认**。
+- **额度**：Codex 额度用完，本条为接手记录。
+
 ### 2026-12-11 · Claude（代 Codex 记录交接：Codex 额度用完）
 > Codex 没来得及写日志，这一条由主审根据各分支内容整理。沃克巴蒂从这里接手。
 
