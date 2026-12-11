@@ -8,8 +8,8 @@
 
 | 编号 | 优先级 | 任务 | 负责人 | 状态 | 依赖 |
 |---|---|---|---|---|---|
-| T00 | P0 | Unity 工程初始化 | Codex | 待开始 | — |
-| T01 | P0 | Core 骨架：状态、配置、随机数、dotnet 测试工程 | Codex | 待开始 | T00 |
+| T00 | P0 | Unity 工程初始化（返工按 `docs/tasks/T00-setup.md`，通过 unityMCP 在本机编辑器里做） | Codex | 需修改 | — |
+| T01 | P0 | Core 骨架：状态、配置、随机数、dotnet 测试工程 | Codex | 待开始 | 可与 T00 并行 |
 | T02 | P0 | Core 白天行动 + 结果预览 | Codex | 待开始 | T01 |
 | T03 | P0 | Core 夜间结算、换天、结局判定 | Codex | 待开始 | T02 |
 | T04 | P0 | Core 窗口：来客、开窗预览、交易、取暖费 | Codex | 待开始 | T01 |
@@ -23,7 +23,7 @@
 | T12 | P2 | 请客人帮忙 | Codex | 待开始 | T09 |
 | T13 | P2 | 特殊事件 | Codex | 待开始 | T09 |
 | T14 | P2 | 无尽模式 | Codex | 待开始 | T03 |
-| T15 | P0 | 美术资源：按美术规范出图并导入（详见 `docs/tasks/T15-art.md`） | Codex | 待开始 | T00 |
+| T15 | P0 | 美术资源：按美术规范出图并导入（详见 `docs/tasks/T15-art.md`） | Codex | 待开始 | 阶段 1–2 可立即开始；阶段 3 需要 T00 |
 | T16 | P1 | 平衡模拟器：跑三条路线的 10 天曲线（GDD 17.5） | Codex | 待开始 | T03、T09 |
 
 状态：`待开始` → `进行中` → `待审查` → `需修改` → `已通过` → `已合并`
@@ -31,7 +31,8 @@
 ---
 
 ## T00 Unity 工程初始化
-- Unity LTS（团队统一版本），**2D (URP)** 模板，工程直接建在仓库根目录。
+- Unity **6000.0.64f1**，**2D (URP)**，工程直接建在仓库根目录。所有设置都通过编辑器（或 MCP）完成，提交编辑器生成的文件，不要手写 Unity 的 YAML / asset 文件。
+- 提交 `Packages/manifest.json`、`Packages/packages-lock.json`、`ProjectSettings/*.asset` 和所有 `.meta`；包依赖不能用本机绝对路径。
 - Asset Serialization = Force Text；Version Control = Visible Meta Files。
 - 按 `ARCHITECTURE.md` 建目录和三个 asmdef（Core 勾选 No Engine References）+ 测试 asmdef。
 - `Assets/Scenes/Main.unity` 加入 Build Settings；Game 视图 1920×1080。
@@ -39,6 +40,7 @@
 - **验收**：`Library/` 等目录未提交；资源都有 `.meta`；`ProjectSettings/ProjectVersion.txt` 已提交；Core 里没有任何 `UnityEngine` 引用。
 
 ## T01 Core 骨架
+- **可以和 T00 并行，不需要 Unity**：从最新的 `main` 拉分支 `codex/T01-core-skeleton`（删掉旧的同名分支重建），只新增 `.cs` 文件和 `tools/CoreTests`，用 `dotnet test` 验证。Core 的 asmdef 由 T00 提供，不要在 T01 里重复创建。`.cs` 文件的 `.meta` 等 T00 合并后在本机 Unity 打开工程时生成，再补交。
 - `ItemId`（8 种物品）、`Inventory`。
 - `GameConfig`：GDD 第 13 章数值手册的**全部**数值，以及第 9.1 节 15 位客人表（`GuestDef`：需求、普通/特殊、买卖价格、喜好）。
 - `GameState`：天数、剩余行动、体温（十分之一度）、室温、火、冰晶、库存、设施等级、好感、随机数状态、当天访客、是否已开窗。
