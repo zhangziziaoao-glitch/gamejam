@@ -41,5 +41,26 @@ TagManager:
   - name: Default
     uniqueID: 0
     locked: 0
+  - name: Background
+    uniqueID: 332801758
+    locked: 0
+  - name: Floor
+    uniqueID: 1776489660
+    locked: 0
+  - name: Props
+    uniqueID: 831116078
+    locked: 0
+  - name: Characters
+    uniqueID: 751597202
+    locked: 0
+  - name: Foreground
+    uniqueID: 812909395
+    locked: 0
+  - name: FX
+    uniqueID: 237122681
+    locked: 0
+  - name: UI
+    uniqueID: 1090737970
+    locked: 0
   m_RenderingLayers:
   - Default
