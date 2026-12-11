@@ -42,3 +42,8 @@ sysinfo.txt
 # OS
 .DS_Store
 Thumbs.db
+
+# allow the out-of-Unity test project
+!/tools/**/*.csproj
+/tools/**/bin/
+/tools/**/obj/
