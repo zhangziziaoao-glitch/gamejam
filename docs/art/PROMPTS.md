@@ -16,12 +16,12 @@
 
 ### [STYLE] 画风（每张都要带）
 ```
-European storybook illustration in a hand-inked comic style. Bold, slightly wobbly dark-brown ink outlines with varied line weight, thin interior lines, loose cross-hatching only in the shadows. Mostly flat colour fills with one shadow tone, subtle paper grain. Muted, earthy winter palette: weathered honey and chestnut wood, brick red, mustard yellow, moss green, slate blue cloth, grey-violet snow, deep indigo shadows; the only saturated colour is the orange firelight. Warm pools of lantern and fire light on the floor fading quickly into cool, dim, blue-violet corners. Cozy, quiet, handmade, slightly lonely mood of a northern European woodland fairy tale. Rustic, worn, patched, imperfect objects.
+Hand-drawn 2D game art in a European woodland-adventure comic style, like a page from a classic animal storybook graphic novel. Bold, confident dark-brown ink outlines with varied line weight and slightly broken strokes, thinner interior lines, ink hatching in the shadow areas of wood, fur and cloth. Flat colour fills with visible brush texture and a single hand-drawn shadow tone, like hand-inked cel shading, plus subtle paper grain. Moderately saturated, warm earthy palette: orange-brown wooden floorboards, honey and chestnut wood, teal-blue and brick-red fabrics, mustard yellow, moss green, grey-violet snow, deep indigo shadows; the orange firelight is the brightest colour. Soft radial pools of warm fire and lantern light on the floor, fading quickly into cool, dim, blue-violet corners. Cozy, quiet, handmade, slightly lonely mood of a northern European woodland fairy tale. Rustic, worn, patched, imperfect objects.
 ```
 
 ### [CHAR_STYLE] 角色画风（所有角色图都要带，接在 [STYLE] 后面）
 ```
-Character art in a European comic and storybook style: confident dark-brown ink outlines with varied line weight and slightly broken strokes, short ink strokes along fur edges, fine ink hatching for fur direction and shadows, light muted watercolour-like washes in sepia and earth tones with small accents of brick red, mustard yellow, slate blue and olive green. Naturalistic animal anatomy with gentle anthropomorphism: upright, grounded, with believable weight. Heavy hand-made winter clothing with visible patches, seams, knitted stitches, leather straps and wooden buttons. Calm, understated, believable facial expressions. Every character must share exactly the same line weight, hatching, colouring method and paper texture, as if drawn by one artist.
+Character art in a European comic and storybook style: confident dark-brown ink outlines with varied line weight and slightly broken strokes, short ink strokes along fur edges, fine ink hatching for fur direction and shadows, flat colour fills with visible brush texture and one hand-drawn shadow tone, matching the environment art, in earthy tones with accents of brick red, mustard yellow, teal blue and olive green. Not watercolour. Naturalistic animal anatomy with gentle anthropomorphism: upright, grounded, with believable weight. Heavy hand-made winter clothing with visible patches, seams, knitted stitches, leather straps and wooden buttons. Calm, understated, believable facial expressions. Every character must share exactly the same line weight, hatching, colouring method and paper texture, as if drawn by one artist.
 ```
 
 ### [TECH] 技术段（按用途选）
@@ -31,7 +31,7 @@ Character art in a European comic and storybook style: confident dark-brown ink 
 
 ### [NEGATIVE] 负面词
 ```
-photorealistic, 3D render, CGI, glossy plastic, airbrush gradients, bloom, lens flare, neon, oversaturated, anime, manga big sparkly eyes, chibi, kawaii, blush stickers, smooth plush toy look, vector flat design, modern UI, isometric 45-degree corner view, fisheye, text, letters, captions, watermark, logo, signature, frame border, extra limbs, deformed hands, blurry, noisy, pure black, pure white
+photorealistic, 3D render, CGI, glossy plastic, airbrushed shading on objects, soft watercolour washes, bloom, lens flare, neon, oversaturated, anime, manga big sparkly eyes, chibi, kawaii, blush stickers, smooth plush toy look, vector flat design, modern UI, isometric 45-degree corner view, fisheye, text, letters, captions, watermark, logo, signature, frame border, extra limbs, deformed hands, blurry, noisy, pure black, pure white
 ```
 
 ---
@@ -41,7 +41,7 @@ photorealistic, 3D render, CGI, glossy plastic, airbrush gradients, bloom, lens 
 ### A. 主视角房间 `room_bg.png`
 ```
 [STYLE]
-Interior of a tiny one-room log cabin on a snowed-in mountain pass at night, shown as a cutaway diorama seen from a high angle of about 50 degrees, camera facing the back wall straight on (not a corner view), very weak perspective. The front wall is removed, leaving only a low strip of log ends along the bottom edge. Back wall and both side walls visible, one or two roof beams at the top, snow and dark night around the outside edges of the cabin.
+Interior of a tiny one-room log cabin on a snowed-in mountain pass at night, shown as a cutaway diorama seen from a three-quarter top-down angle of about 30 to 35 degrees, so that a round rug on the floor appears as an ellipse about twice as wide as it is tall; camera facing the back wall straight on (not a corner view), very weak perspective. The front wall is removed, leaving only a low strip of log ends along the bottom edge. Back wall and both side walls visible, one or two roof beams at the top, snow and dark night around the outside edges of the cabin.
 Layout: on the LEFT wall a plank door half-buried by snow pushed through its cracks, a small wooden notice board with little hanging name tags beside it, a worn rug in front of the door. On the BACK wall left of centre a small square window showing a snowy slope and pine trees under a deep blue night sky, snow piled on the sill; next to it a small tea tree in a red clay pot. On the BACK wall right of centre a rustic fieldstone fireplace with an arched opening and a glowing fire, a black iron kettle on the mantel, a chimney rising to the ceiling, a stack of round split logs beside it, a wall thermometer, ladles and a small shovel hanging on the RIGHT wall. Bottom right: a simple wooden bed with a thick quilt and an old pillow. Bottom centre-left: a small wooden table with an open ledger, clay cups and a lit oil lantern, two wooden stools, a white cat asleep on one stool.
 Lighting: a large warm oval pool of firelight on the floorboards in front of the fireplace and a small warm pool under the lantern; everything else cool, dim and blue-violet. Empty floor space in the middle for a character to walk. No characters.
 16:9, 3840x2160, clean edges, no text.
@@ -87,7 +87,7 @@ Layout: on the left, three full-body views (front, side, back) standing in light
 **参考图**：已通过的 `player_cat_sheet.jpg`（造型）+ 风格锚点。
 ```
 [STYLE] [CHAR_STYLE]
-The same tabby cat from the reference sheet, identical outfit and colours, full body, {DIRECTION}, {POSE}, seen from a high angle of about 50 degrees as in a top-down cutaway room, small readable silhouette.
+The same tabby cat from the reference sheet, identical outfit and colours, full body, {DIRECTION}, {POSE}, seen from a three-quarter top-down angle of about 30 to 35 degrees, matching the cutaway room, small readable silhouette.
 Character sprite, isolated on a fully transparent background, PNG with alpha, 256x256 per frame, feet at bottom centre.
 ```
 - `{DIRECTION}`：`facing the camera` / `facing away from the camera` / `facing right in profile`
