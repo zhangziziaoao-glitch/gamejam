@@ -1,0 +1,8 @@
+{
+  "name": "GameJam.UI",
+  "rootNamespace": "GameJam.UI",
+  "references": ["GameJam.Core", "GameJam.Game"],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "autoReferenced": true
+}
