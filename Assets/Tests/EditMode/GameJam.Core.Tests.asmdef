@@ -1,0 +1,9 @@
+{
+  "name": "GameJam.Core.Tests",
+  "rootNamespace": "GameJam.Tests",
+  "references": ["GameJam.Core"],
+  "includePlatforms": ["Editor"],
+  "excludePlatforms": [],
+  "optionalUnityReferences": ["TestAssemblies"],
+  "autoReferenced": false
+}
