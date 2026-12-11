@@ -19,7 +19,8 @@
 - 一个分支只做一个任务；提交信息写清楚做了什么。
 - 完成后在 `docs/TASKS.md` 中把任务状态改为 `待审查`，并在分支里附上 `docs/handoff/<任务编号>.md`（模板见 `docs/WORKFLOW.md`）。
 - 收到审查意见后，在**同一分支**上修复，并在审查文件末尾逐条回复（已修复 / 不同意 + 理由）。
-- 不要修改 `docs/design/` 和 `docs/reviews/` 中他人写的内容（回复区除外）；对方案有异议写进 handoff 文件。
+- 不要修改 `docs/design/`、`docs/art/` 和 `docs/reviews/` 中他人写的内容（回复区除外）；对方案有异议写进 handoff 文件。
+- **修改文档时直接改原文件**，删掉被替换的旧内容；不要新建「v2」「修订版」之类的副本（见 `docs/WORKFLOW.md`）。
 
 ## Unity 约定
 - Unity 版本以 `ProjectSettings/ProjectVersion.txt` 为准，不要随意升级。
