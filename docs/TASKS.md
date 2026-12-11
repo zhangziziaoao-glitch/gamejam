@@ -1,6 +1,6 @@
 # 任务板
 
-方案：`docs/design/GDD.md`（策划案）· `docs/design/GDD-review-r1.md`（审查与待决定项）· `docs/design/ARCHITECTURE.md`（技术方案）
+方案：`docs/design/GDD.md`（策划案 v7）· `docs/art/ART_BIBLE.md`（美术规范）· `docs/art/PROMPTS.md`（出图提示词）· `docs/design/GDD-review-r1.md`（审查与待决定项）· `docs/design/ARCHITECTURE.md`（技术方案）
 
 > 数值未定的地方先按策划案 v6 原值做成配置，等审查的 D1/D2 决定后只改配置。
 > 优先级：P0 = 可玩闭环，P1 = 完整核心，P2 = 加分项（见审查第四节）。
@@ -12,7 +12,7 @@
 | T02 | P0 | Core 白天行动：添柴、摇树、做饭、生吃、行动计数 | Codex | 待开始 | T01 |
 | T03 | P0 | Core 夜间结算、换天、结局判定 | Codex | 待开始 | T02 |
 | T04 | P0 | Core 窗口：每天 2 位随机客人、交易、取暖费 | Codex | 待开始 | T01 |
-| T05 | P0 | 场景 + HUD + 四个交互点 + 面板（占位美术） | Codex | 待开始 | T02–T04 |
+| T05 | P0 | 主视角走动 + 窗口/壁炉第一视角 + HUD + 面板（GDD v7 第 2、3、15 章） | Codex | 待开始 | T02–T04 |
 | T06 | P0 | 存档 / 读档、标题、开场信、结局画面 | Codex | 待开始 | T05 |
 | T07 | P1 | 特殊动物温度门槛、窗口升级额外客人 | Codex | 待开始 | T04 |
 | T08 | P1 | 四设施升级 | Codex | 待开始 | T02 |
@@ -22,6 +22,7 @@
 | T12 | P2 | 帮忙、预报、风铃 | — | 待策划 | T09 |
 | T13 | P2 | 事件池 | — | 待策划补规则 | T09 |
 | T14 | P2 | 无尽模式 | — | 待开始 | T03 |
+| T15 | P0 | 美术资源：按美术规范出图并导入（详见 `docs/tasks/T15-art.md`） | Codex | 待开始 | T00 |
 
 状态：`待开始` → `进行中` → `待审查` → `需修改` → `已通过` → `已合并`
 

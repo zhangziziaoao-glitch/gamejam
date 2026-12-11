@@ -11,7 +11,7 @@
 开始任何工作前，先读：
 1. `docs/WORKFLOW.md` —— 分支与审查流程（必须遵守）
 2. `docs/TASKS.md` —— 当前任务板，只做分配给你的任务
-3. `docs/design/` —— 游戏设计方案（若已存在）
+3. `docs/design/` —— 游戏设计方案；`docs/art/` —— 美术规范与出图提示词；`docs/tasks/` —— 单个任务的详细说明
 4. `docs/reviews/` —— 针对你分支的审查意见
 
 ## 硬性规则
