@@ -31,7 +31,8 @@
 ---
 
 ## T00 Unity 工程初始化
-- Unity LTS（团队统一版本），**2D (URP)** 模板，工程直接建在仓库根目录。
+- Unity **6000.0.64f1**，**2D (URP)**，工程直接建在仓库根目录。所有设置都通过编辑器（或 MCP）完成，提交编辑器生成的文件，不要手写 Unity 的 YAML / asset 文件。
+- 提交 `Packages/manifest.json`、`Packages/packages-lock.json`、`ProjectSettings/*.asset` 和所有 `.meta`；包依赖不能用本机绝对路径。
 - Asset Serialization = Force Text；Version Control = Visible Meta Files。
 - 按 `ARCHITECTURE.md` 建目录和三个 asmdef（Core 勾选 No Engine References）+ 测试 asmdef。
 - `Assets/Scenes/Main.unity` 加入 Build Settings；Game 视图 1920×1080。
