@@ -8,12 +8,12 @@
 
 | 编号 | 优先级 | 任务 | 负责人 | 状态 | 依赖 |
 |---|---|---|---|---|---|
-| T00 | P0 | Unity 工程初始化 | Codex | 待开始 | — |
-| T01 | P0 | Core 骨架：状态、配置、随机数、dotnet 测试工程 | Codex | 待开始 | T00 |
+| T00 | P0 | Unity 工程初始化（返工按 `docs/tasks/T00-setup.md` 手动操作） | 人类成员 | 需修改 | — |
+| T01 | P0 | Core 骨架：状态、配置、随机数、dotnet 测试工程 | Codex | 待开始 | 可与 T00 并行 |
 | T02 | P0 | Core 白天行动 + 结果预览 | Codex | 待开始 | T01 |
 | T03 | P0 | Core 夜间结算、换天、结局判定 | Codex | 待开始 | T02 |
 | T04 | P0 | Core 窗口：来客、开窗预览、交易、取暖费 | Codex | 待开始 | T01 |
-| T05 | P0 | 主视角走动 + 窗口 / 壁炉第一视角 + HUD + 面板 | Codex | 待开始 | T02–T04 |
+| T05 | P0 | 主视角走动 + 窗口 / 壁炉第一视角 + HUD + 面板 | Codex | 待开始 | T02–T04；本地 Codex 能通过 MCP 操作 Unity（`T00-setup.md` 第 9 步） |
 | T06 | P0 | 存档、标题、开场信、日记、结局（含春归开门） | Codex | 待开始 | T05 |
 | T07 | P1 | 特殊动物温度门槛、窗口升级额外客人 | Codex | 待开始 | T04 |
 | T08 | P1 | 四设施升级 | Codex | 待开始 | T02 |
@@ -23,7 +23,7 @@
 | T12 | P2 | 请客人帮忙 | Codex | 待开始 | T09 |
 | T13 | P2 | 特殊事件 | Codex | 待开始 | T09 |
 | T14 | P2 | 无尽模式 | Codex | 待开始 | T03 |
-| T15 | P0 | 美术资源：按美术规范出图并导入（详见 `docs/tasks/T15-art.md`） | Codex | 待开始 | T00 |
+| T15 | P0 | 美术资源：按美术规范出图并导入（详见 `docs/tasks/T15-art.md`） | Codex | 待开始 | 阶段 1–2 可立即开始；阶段 3 需要 T00 和本地 Codex 接上 Unity |
 | T16 | P1 | 平衡模拟器：跑三条路线的 10 天曲线（GDD 17.5） | Codex | 待开始 | T03、T09 |
 
 状态：`待开始` → `进行中` → `待审查` → `需修改` → `已通过` → `已合并`
@@ -40,6 +40,7 @@
 - **验收**：`Library/` 等目录未提交；资源都有 `.meta`；`ProjectSettings/ProjectVersion.txt` 已提交；Core 里没有任何 `UnityEngine` 引用。
 
 ## T01 Core 骨架
+- **可以和 T00 并行，不需要 Unity**：从最新的 `main` 拉分支 `codex/T01-core-skeleton`（删掉旧的同名分支重建），只新增 `.cs` 文件和 `tools/CoreTests`，用 `dotnet test` 验证。Core 的 asmdef 由 T00 提供，不要在 T01 里重复创建。`.cs` 文件的 `.meta` 等 T00 合并后在本机 Unity 打开工程时生成，再补交。
 - `ItemId`（8 种物品）、`Inventory`。
 - `GameConfig`：GDD 第 13 章数值手册的**全部**数值，以及第 9.1 节 15 位客人表（`GuestDef`：需求、普通/特殊、买卖价格、喜好）。
 - `GameState`：天数、剩余行动、体温（十分之一度）、室温、火、冰晶、库存、设施等级、好感、随机数状态、当天访客、是否已开窗。

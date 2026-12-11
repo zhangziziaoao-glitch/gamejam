@@ -245,7 +245,7 @@
 | Max Size | 背景 4096，角色 2048，图标 512 |
 | 锚点 | 角色和家具：底部中心；图标：中心 |
 | 渲染 | URP 2D Renderer + 2D Lights |
-| 排序 | Project Settings → Graphics → Transparency Sort Mode = Custom Axis (0, 1, 0)，按 Y 轴排序 |
+| 排序 | 在 URP 的 **2D Renderer 资源**上设置 Transparency Sort Mode = Custom Axis，Axis = (0, 1, 0)，按 Y 轴排序（用 2D Renderer 时，Graphics 设置里的同名选项不生效） |
 | Sorting Layers | Background → Floor → Props → Characters → Foreground → FX → UI |
 
 **主视角分层**（让玩家能走到桌子后面）：
