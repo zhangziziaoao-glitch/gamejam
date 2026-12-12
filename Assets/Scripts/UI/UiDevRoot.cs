@@ -85,7 +85,22 @@ namespace GameJam.UI
         private void OnStateChanged(GameState state)
         {
             // 〔2026-12-12 Codex 改〕把新入袋的物品同步到底栏，数量始终从 Core 读取。
-            if (_previousInventory != null)
+            // 〔2026-12-12 沃克巴蒂 改〕首次调用（开局、读档）时 _previousInventory 还是 null，
+            // 原来整个填充块被跳过，导致开局自带的物品从来没进过底栏 —— 用户实机反馈的
+            // 「买入后物品栏没变化」就是这条。现在首次调用按库存数量降序填满后三格。
+            if (_previousInventory == null)
+            {
+                _recentItems.Clear();
+                var owned = new List<ItemId>();
+                foreach (ItemId item in AllItems)
+                {
+                    if (item == ItemId.Wood || item == ItemId.Charcoal) continue; // 前两格固定是燃料
+                    if (state.Inventory[item] > 0) owned.Add(item);
+                }
+                owned.Sort((a, b) => state.Inventory[b].CompareTo(state.Inventory[a]));
+                _recentItems.AddRange(owned);
+            }
+            else
             {
                 foreach (ItemId item in AllItems)
                 {
@@ -147,6 +162,7 @@ namespace GameJam.UI
             _guestIndex=0;
             _confirmOpen=false;
             _tradeScroll=Vector2.zero;
+            _tradeQuantity=1;
             _open = hotspot;
             _windowIntroduction = hotspot == Hotspot.Window && game != null && game.Session != null
                 && !game.Session.State.WindowOpened;
@@ -499,6 +515,7 @@ namespace GameJam.UI
         private int _guestIndex;
         private bool _confirmOpen;
         private Vector2 _tradeScroll;
+        private int _tradeQuantity = 1;   // 〔2026-12-12 沃克巴蒂 改〕一笔卖几件：1 / 3 / 5
         private string _windowReceipt;
         private float _receiptUntil;
         private static readonly Color Ink = new Color32(66, 39, 29, 255);
@@ -760,7 +777,8 @@ namespace GameJam.UI
                 _guestIndex = Mathf.Clamp(_guestIndex,0,count-1);
                 guest = FindGuest(s.TodayVisitors[_guestIndex]);
             }
-            float contentH = guest==null ? 210 : 148+47*(guest.Sells.Count+guest.Buys.Count);
+            // 〔2026-12-12 沃克巴蒂 改〕多了钱包行和数量行，起点从 148 挪到 199（+51）。
+            float contentH = guest==null ? 210 : 199+47*(guest.Sells.Count+guest.Buys.Count);
             _tradeScroll = GUI.BeginScrollView(new Rect(x, top, w + 19, height), _tradeScroll,
                 new Rect(0, 0, w, contentH), false, false, GUIStyle.none, GUI.skin.verticalScrollbar);
             if (!s.WindowOpened)
@@ -796,7 +814,14 @@ namespace GameJam.UI
                 string warmth = gap > 0 ? "离取暖需求差 " + gap + "° · 不付取暖费"
                     : "室温 " + s.RoomTemperature + "° · 取暖费 " + fee + " 冰晶";
                 Write(new Rect(0,63,w,26), warmth, 14, gap > 0 ? Rust : Pine);
-                float y=97;
+                // 〔2026-12-12 沃克巴蒂 改〕接上 Core 的新交易规则：钱包、首访标记、整批数量。
+                // 原先这版（Codex 覆盖后的 1022 行）没有交易面板，Core 有规则但界面没接。
+                Write(new Rect(0,86,w,22),
+                    "钱包 " + game.Session.GuestBudgetRemaining(guest.Id) + "/" + game.Session.GuestBudget(guest.Id) + " 冰晶"
+                    + (game.Session.IsFirstVisit(guest.Id) ? "    首访进价 −" + game.Session.Config.FirstVisitDiscount + "%" : ""),
+                    13, Ink);
+                DrawQuantityRow(w,113);
+                float y=148;
                 DrawOffers(guest.Id,guest.Sells,true,w,ref y);
                 DrawOffers(guest.Id,guest.Buys,false,w,ref y);
             }
@@ -817,24 +842,45 @@ namespace GameJam.UI
 
             foreach (var offer in offers)
             {
-                var cmd=new TradeCommand(id,offer.Item,buy);
+                // 〔2026-12-12 沃克巴蒂 改〕买入恒为 1 件；卖出按选中的数量吃整批折扣。
+                int quantity = buy ? 1 : _tradeQuantity;
+                var cmd=new TradeCommand(id,offer.Item,buy,quantity);
                 var check=game.Check(cmd);
                 string name=UiText.Item(offer.Item);
                 int owned = game.Session.State.Inventory[offer.Item];
                 int bought;
                 game.Session.State.Purchases.TryGetValue((id,offer.Item),out bought);
                 string delta=check.Preview.CrystalChange.ToString("+0;-0;0");
-                string stock = buy ? "  余 " + Mathf.Max(0, 2 - bought) + " 件" : "  持有 " + owned + " 件";
+                int unit = game.Session.UnitCrystals(id, offer.Item, buy);
+                // 限购值从 Config 读，不再写死 2。
+                string stock = buy
+                    ? "  " + unit + " 冰晶  已 " + bought + "/" + game.Session.Config.BuyLimitPerItem
+                    : "  " + unit + " 冰晶  持有 " + owned + " 件";
                 Write(new Rect(0,y,w-79,21),name+stock,15,Ink,false,true);
                 Write(new Rect(0,y+19,w-75,23),check.Ok?"冰晶 "+delta+"  ·  不耗行动":UiText.Reason(check.ReasonKey),13,check.Ok?Pine:Rust);
                 string verb=buy?"买入":"卖出";
                 if (PaperButton(new Rect(w-68,y+3,67,34),verb,check.Ok,buy?Rust:Pine))
                 {
                     var result = game.Execute(cmd);
-                    _windowReceipt = result.Check.Ok ? verb + name + " · 冰晶 " + delta : UiText.Reason(result.Check.ReasonKey);
+                    _windowReceipt = result.Check.Ok ? verb + name + (quantity>1?" ×"+quantity:"") + " · 冰晶 " + delta : UiText.Reason(result.Check.ReasonKey);
                     _receiptUntil = Time.unscaledTime + 4f;
                 }
                 y+=47;
+            }
+        }
+
+        // 〔2026-12-12 沃克巴蒂 改〕整批数量行：1 / 3 / 5 件，后两档吃折扣。
+        private void DrawQuantityRow(float w,float y)
+        {
+            int[] quantities={1,3,5};
+            float gap=4f, bw=(w-gap*2)/3f;
+            for(int i=0;i<quantities.Length;i++)
+            {
+                int q=quantities[i];
+                int discount=game.Session.BatchDiscountPercent(q);
+                string label="卖 ×"+q+(discount>0?"  −"+discount+"%":"");
+                if(PaperButton(new Rect((bw+gap)*i,y,bw,30),label,true,_tradeQuantity==q?Rust:Pine))
+                    _tradeQuantity=q;
             }
         }
 
