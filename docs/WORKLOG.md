@@ -19,6 +19,16 @@
 
 ## 日志
 
+### 2026-12-12 · 沃克巴蒂（接手 T05：整合四条线为 integrate/all）
+- **本次做了**：用户定「T05 后续全部由 wb 负责」，DSH 封口交接。wb 建整合分支 `integrate/all`，以 `main`（`e742f9b`）为基线，合入 `claude/T05a-room`（`d1d7bcf`，零冲突）和 `codex/T05-ui`（远端 `fd70c79` + DSH 沙箱未推送的 `0937324`，两份是同一批工作的两个副本）。交易规则按用户裁定**进最终版**。
+- **分支 / 最后提交**：`integrate/all`（已推送）。
+- **底栏 bug（用户实机反馈「买入后物品栏没变化」）**：根因确认有两层，缺一不可。①DSH 已改：逻辑抽成 `SyncRecentItems`，`DrawHud` 每帧调一次，不再依赖 `StateChanged` 送达；`Awake` 加 `GameController` 多实例告警。②wb 补：首次调用（开局 / 读档）时 `_previousInventory == null`，填充块整段被跳过，**开局自带的物品从来没进过底栏** —— 现在首次调用按库存数量降序填满。
+- **验证**：Core 单元测试 55 项全过（本机只有 .NET 8.0.428，仓库要 net10，用同源文件的 net8 副本 csproj 跑）；用 Unity 6000.0.64f1 引擎 DLL 编译 `Core` + `Game` + `UI` 全部 `.cs`，wb 改的 `UiDevRoot.cs` 零错误。
+- **停在哪里**：整合 + 修复 + 编译验证完成；Unity 已打开 `D:\gj-integrate`，117 张 png 的 `.meta` 全部生成，零 `error CS`。
+- **下一步（wb 自己）**：DSH 留的收尾清单 ①实机五动作验收 + 截图；③`codex/T05-ui` 的五格底栏和 `claude/T05a-room` 的八格拖放怎么接（本分支无 `RoomHotspots.cs`，两个场景别混着判断）；④GDD 9.4 五处冲突等 Claude 裁定（草案在 handoff 第 7 节）；⑤`TradeRules.cs` 的 `.meta` 随 Unity 导入一起提交。
+- **坑**：`GameState` 多了 `BudgetSpent` / `MetGuests`，T06a 存档必须一起存，否则读档后首访折扣重来、钱包复原；Core 四个文件与 `codex/T06-save` 会撞，合并顺序问 Claude。本机挖矿木马长期占满 CPU，Unity 导入会明显变慢。
+- **额度**：未中断。
+
 ### 2026-12-12 · Claude（窗口前客人放大；预览图进仓库）
 - **本次做了**：用户说「食品位置可以」（台面上货的位置定了），「人物太矮了」：窗口前的客人从 215 放大到 330 像素高（画面 486），往上抬，胸口以上露出窗台；雪地里排队的也放大一点。用户要预览图「放在项目仓库」：放在 `docs/art/previews/`，生成脚本 `tools/look/preview_window.py`（T05a 分支）。
 - **分支 / 最后提交**：`claude/T05a-room` @ `d1d7bcf`（已推送）；预览图在 `main`。
@@ -67,6 +77,25 @@
   3. 截 4 张发给 Claude：屋里窗户描边、壁炉描边、开窗前便签、开窗后交易中（拖着东西）。Console 有红字原文一起发。
   4. 把编辑器生成的文件提交推到 `claude/T05a-room`：`hl_*.png.meta`、`hlo_*.png.meta`、`WindowSill.cs.meta`，搭场景时改过导入设置的 `Characters/`、`Items/` 的 `.meta`，以及 `Main.unity`。
 - **给 DSH（T05）**：看 `docs/reviews/T05.md` 第 4 节。交易面板不用再做；窗口画面里做聊天、送礼、请帮忙，客人读 `WindowSill.FrontGuest`；窗口画面开着时把 HUD 物品栏藏起来。
+
+### 2026-12-12 · DSH（用户定：T05 全部由沃克巴蒂负责，DSH 封口交接）
+- **本次做了**：用户指示「全部由 wb 负责」。DSH 到此收手，把当前现场完整交接给沃克巴蒂。代码、测试、文档都已提交，就等 wb 接手实机验证和收尾。
+- **分支 / 最后提交**：`codex/T05-ui` @ `c017acd`（未推送）；工作区只剩无关的 `?? WindowPreview.html`。
+- **wb 接手第一件事**：读 `docs/handoff/T05.md` 顶部「交接回复（DSH）」和「接手验收」那五行，然后在 Unity 里按 Play 走五动作（买不同物品 / 重复买同种 / 卖最后一件 / 冰晶不足 / 关面板重开），看价签、冰晶、五格物品栏、背包四处是否一致，Console 有没有 GameController 多实例警告。
+- **验证命令（本机没 net10 SDK 的替代法）**：Core 测试用一份指向同源文件的 net8 副本 csproj（55 项全过）；Unity 侧编译用 `C:\Program Files\Tuanjie\Hub\Editor\2022.3.62t19\Editor\Data\Managed\UnityEngine\*.dll` 当引用编 `Assets/Scripts/**`（0 error 0 warning）。
+- **收尾清单（全归 wb）**：①实机五动作验证 + 截图存档；②决定是否推 `codex/T05-ui`；③和 `claude/T05a-room` 的八格拖放交易怎么接（本分支无 `RoomHotspots.cs`，别把两个场景混着判断）；④GDD 9.4 五处冲突由 Claude 裁定，草案在 handoff 第 7 节；⑤`TradeRules.cs` 的 `.meta` 要 Unity 导入后提交。
+- **坑**：Core 四个文件与 `codex/T06-save` 会撞，合并顺序问 Claude；`GameState` 多了 `BudgetSpent` / `MetGuests`，T06a 存档要一起存。
+- **额度**：未中断。
+
+### 2026-12-12 · DSH（接 Codex 未提交的试玩版，把交易面板合回去 + 底栏刷新不依赖事件）
+- **一起做的范围**：Codex 提交了 `209f6fe`（账单纸、房间预览、五格底栏、素材入库），交接说明里留了两项「要纠正」。两项都在这条分支上做了，**没有回退成旧版 UI**。
+- **第二项（恢复交易展示）**：钱包 `x/y`、首访 −25% 标记、`卖 ×1/×3 −10%/×5 −20%` 数量行、每行单价（含毛利/首访/3 心）、限购改成读 `Config.BuyLimitPerItem`（不再写死 2）；`contentH 178+47n`、交易行 `y=147`。
+- **第一项（买入后底栏没动）**：把「新入袋物品」逻辑抽成 `SyncRecentItems(GameState)`，`DrawHud` 每帧调一次 → 不再依赖 `StateChanged` 一定送达；`Awake` 里 `FindObjectsByType<GameController>()` 多于 1 个就 `Debug.LogWarning`，Console 直接能看出是不是「交易和底栏不在同一个 Session」。
+- **分支 / 最后提交**：`codex/T05-ui`（本条提交，未推送）
+- **停在哪里**：代码写完、编译过、Core 55 项测试过；**UI 还没在 Unity 里按过**。
+- **下一步**：人类成员按交接说明「接手验收」那行实机走一遍：买不同物品 / 重复买同种 / 卖最后一件 / 冰晶不足 / 关面板重开，看价签、冰晶、五格物品栏、背包四处是否一致；Console 里有没有那条 GameController 警告。
+- **坑和注意事项**：这个分支的 Build Settings 只有 `Main.unity`，`UI_Dev.unity` 是开发场景；本分支没有 `RoomHotspots.cs`，八格拖放交易在 `claude/T05a-room`，别把两个场景的结果混着判断。
+- **额度**：未因额度中断。
 
 ### 2026-12-12 · Codex（T05 试玩入库，交易问题交接）
 - 用户实机报告买入时底栏仍未更新。请先确认打开的是 UI_Dev 还是 Claude 正式房间，再沿交易命令到实际底栏检查。
