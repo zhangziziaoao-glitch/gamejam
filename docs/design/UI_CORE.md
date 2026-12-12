@@ -6,7 +6,7 @@
 
 1. `GameController`（`Assets/Scripts/Game/GameController.cs`）：开局 `GameSession.NewGame(种子)`，存着 `Session`；提供 `Check(cmd)` / `Execute(cmd)`，执行后转发 `Session.StateChanged`；提供 `Interact(Hotspot)` 事件（`Hotspot` = `Window / Fireplace / Bed / Tree`）。
 2. HUD：体温条、温度计（含「下一次行动后」的箭头）、剩余行动、冰晶、第几天。
-3. 窗口面板：今日来客、开窗按钮（含预览和第一天的锁）、**交易**。
+3. 窗口画面：今日来客、开窗按钮、交易改在窗台上，由 T05a 的 `WindowSill` 做（用户 2026-12-12 定「物品放在窗台上交易」，见 `docs/reviews/T05.md` 第 4 节）。T05 在窗口画面里只做**聊天、送礼、请帮忙**，当前客人读 `WindowSill.FrontGuest`。`UI_Dev` 里已有的交易面板留着测 Core 用。〔2026-12-12 Claude 改〕
 4. 壁炉面板：添木头 / 木炭、烤五种食物、煮茶。
 5. 树、床的小面板：摇树；只存档 / 睡下（带今夜预览）。
 6. 快捷键 1–5、禁用原因、「⏳1 / 免费」标记。
@@ -74,5 +74,5 @@
 
 - 分支 `codex/T05-ui`（从最新 main 拉；沿用 `codex/` 前缀，AGENTS.md）。
 - `docs/TASKS.md` T05 的验收清单逐条打勾；`docs/handoff/T05.md` 写清楚做了什么、怎么试。
-- 截图：HUD、窗口面板（开窗前 / 开窗后交易中）、壁炉面板、一次「最后一次行动」的两段预览。
+- 截图：HUD、窗口画面里的聊天 / 送礼面板、壁炉面板、一次「最后一次行动」的两段预览。〔2026-12-12 Claude 改：交易改在窗台，归 T05a〕
 - Console 没有红字；三遍自检（AGENTS.md）。

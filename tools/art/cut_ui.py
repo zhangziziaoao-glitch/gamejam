@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+"""把 ui_kit_v1.jpg（用户定的界面画风）切成游戏里用的界面图。〔2026-12-12 Claude 新建〕
+
+用法：python3 tools/art/cut_ui.py <ui_kit_v1.jpg> [输出目录，默认 Assets/Art/UI]
+
+输出（都是透明底 PNG，纸底抠掉，阴影统一重画）：
+  ui_board.png   带雪的木框告示板，里面的字擦掉了。九宫格用：边框宽见 BOARD_BORDER（按输出像素）。
+                 用在：客人名牌、便签、按钮、价签。
+  ui_bar.png     8 格物品栏。第 1 格的十字镐换成空格，右下角豆包水印擦掉。格子位置见 BAR_SLOTS。
+  ui_scroll.png  卷轴小图标（「小单子」收起时的按钮）。
+  ui_badge.png   圆形角标，里面的数字擦掉了（写按键提示用，例如「Esc」「1」）。
+
+切的位置是对着原图量的；换图后重新量一遍。
+"""
+import os
+import sys
+
+import cv2
+import numpy as np
+from PIL import Image, ImageFilter
+
+SCALE = 0.5            # 原图太大：统一缩到一半
+SHADOW_OFFSET = 5      # 重画的投影：往右下偏几像素（输出像素）
+SHADOW_BLUR = 4
+SHADOW_ALPHA = 0.30
+
+# 原图里的位置（x0, y0, x1, y1）
+BOARD_BOX = (978, 90, 1410, 488)
+BOARD_TEXT = (1036, 168, 1350, 440)          # 字和分隔线都在这个框里
+BOARD_KEEP = [(1290, 392, 1356, 452)]         # 右下角卷起的纸角：不擦
+BAR_BOX = (38, 1260, 1527, 1500)
+BAR_SLOT0 = (78, 1304, 228, 1460)            # 第 1 格（连内圈墨线）
+BAR_PITCH = 178.4
+BAR_WATERMARK = (1262, 1446, 1452, 1508)     # 水印压着的下框：用左边 3 格（535 像素）那段下框盖掉
+BAR_RIGHT_CAP = 1452                         # 这条线往右整段用左端木框左右翻过来盖（水印压到了右端）
+BAR_MIRROR = 1555                            # 左右翻：x' = BAR_MIRROR - x（让第 1 格内框 81 对上第 8 格内框 1474）
+SCROLL_BOX = (838, 84, 992, 268)
+BADGE_BOX = (387, 82, 449, 144)
+BADGE_TEXT_R = 18                            # 角标中心半径多少以内是数字
+BADGE_R = 30                                 # 角标外圈半径（外面是信封，抠掉）
+
+# 输出图上的九宫格边框（左、上、右、下，输出像素）和格子位置（0~1，相对 ui_bar.png）
+BOARD_BORDER = (26, 40, 74, 62)              # 右、下含投影；右下角卷起的纸角整个在角块里，不会被拉伸
+
+
+def paper_mask(rgb):
+    """和纸差不多颜色、并且连着图边的像素 = 背景。投影（偏灰的暗纸色）也算背景。"""
+    h, w, _ = rgb.shape
+    f = rgb.astype(np.float32)
+    border = np.concatenate([f[0], f[-1], f[:, 0], f[:, -1]])
+    paper = np.median(border, axis=0)
+    dist = np.sqrt(((f - paper) ** 2).sum(axis=2))
+    hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV).astype(np.float32)
+    sat = hsv[..., 1] / 255.0
+    val = hsv[..., 2] / 255.0
+    pv = paper.max() / 255.0
+    shadowish = (sat < 0.30) & (val > 0.45) & (val < pv + 0.02)
+    cand = ((dist < 34) | shadowish).astype(np.uint8)
+    n, labels = cv2.connectedComponents(cand, connectivity=4)
+    edge = set(np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))) - {0}
+    bg = np.isin(labels, list(edge))
+    # 背景里夹着的小岛（纸纹斑点）也算背景
+    fg = (~bg).astype(np.uint8)
+    n2, lab2, stats, _ = cv2.connectedComponentsWithStats(fg, connectivity=8)
+    for i in range(1, n2):
+        if stats[i, cv2.CC_STAT_AREA] < 60:
+            bg[lab2 == i] = True
+    return bg
+
+
+def keep_main(alpha):
+    """只留最大的那块和贴着它的碎块（雪团）；旁边别的图标漏进来的杂点去掉。"""
+    fg = (alpha > 0).astype(np.uint8)
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(fg, connectivity=8)
+    if n <= 2:
+        return alpha
+    big = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    x, y, w, h = stats[big, :4]
+    x0, y0, x1, y1 = x - 4, y - 4, x + w + 4, y + h + 4
+    for i in range(1, n):
+        if i == big:
+            continue
+        ix, iy, iw, ih = stats[i, :4]
+        inside = ix >= x0 and iy >= y0 and ix + iw <= x1 and iy + ih <= y1
+        if not inside or stats[i, cv2.CC_STAT_AREA] < 25:
+            alpha[lab == i] = 0
+    return alpha
+
+
+def cut(rgb, box):
+    x0, y0, x1, y1 = box
+    return np.ascontiguousarray(rgb[y0:y1, x0:x1])
+
+
+def to_rgba(rgb, scale=SCALE):
+    bg = paper_mask(rgb)
+    alpha = np.where(bg, 0, 255).astype(np.uint8)
+    alpha = cv2.erode(alpha, np.ones((2, 2), np.uint8))       # 去掉一圈纸色毛边
+    alpha = keep_main(alpha)
+    im = Image.fromarray(rgb).convert("RGBA")
+    im.putalpha(Image.fromarray(alpha).filter(ImageFilter.GaussianBlur(0.7)))
+    if scale != 1:
+        im = im.resize((round(im.width * scale), round(im.height * scale)), Image.LANCZOS)
+    return add_shadow(im)
+
+
+def add_shadow(im):
+    pad = SHADOW_OFFSET + SHADOW_BLUR * 2
+    out = Image.new("RGBA", (im.width + pad, im.height + pad), (0, 0, 0, 0))
+    a = im.split()[3].point(lambda v: int(v * SHADOW_ALPHA))
+    sh = Image.new("RGBA", im.size, (20, 12, 6, 0))
+    sh.putalpha(a)
+    layer = Image.new("RGBA", out.size, (0, 0, 0, 0))
+    layer.alpha_composite(sh, (SHADOW_OFFSET, SHADOW_OFFSET))
+    layer = layer.filter(ImageFilter.GaussianBlur(SHADOW_BLUR))
+    out.alpha_composite(layer)
+    out.alpha_composite(im)
+    return out
+
+
+def inpaint(rgb, mask, radius=4):
+    return cv2.inpaint(rgb, mask.astype(np.uint8) * 255, radius, cv2.INPAINT_TELEA)
+
+
+def board(kit):
+    rgb = cut(kit, BOARD_BOX).copy()
+    bx, by = BOARD_BOX[0], BOARD_BOX[1]
+    x0, y0, x1, y1 = [v - o for v, o in zip(BOARD_TEXT, (bx, by, bx, by))]
+    region = rgb[y0:y1, x0:x1]
+    lum = cv2.cvtColor(region, cv2.COLOR_RGB2GRAY).astype(np.float32)
+    local = cv2.GaussianBlur(lum, (0, 0), 9)
+    ink = (lum < local - 18) | (lum < 120)                     # 字、圆点、分隔线、箭头
+    mask = np.zeros(rgb.shape[:2], bool)
+    mask[y0:y1, x0:x1] = ink
+    for kx0, ky0, kx1, ky1 in BOARD_KEEP:
+        mask[ky0 - by:ky1 - by, kx0 - bx:kx1 - bx] = False
+    mask = cv2.dilate(mask.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
+    rgb = inpaint(rgb, mask, 6)
+    # 擦过的地方纸纹会糊：轻轻加回一点颗粒
+    noise = np.random.default_rng(3).normal(0, 3.0, rgb.shape).astype(np.float32)
+    m3 = np.repeat(mask[..., None], 3, axis=2)
+    rgb = np.where(m3, np.clip(rgb.astype(np.float32) + noise, 0, 255), rgb).astype(np.uint8)
+    return to_rgba(rgb)
+
+
+def bar(kit):
+    rgb = kit.copy()
+    # 第 1 格的十字镐：用第 2 格的空格盖掉
+    x0, y0, x1, y1 = BAR_SLOT0
+    dx = round(BAR_PITCH)
+    rgb[y0:y1, x0:x1] = kit[y0:y1, x0 + dx:x1 + dx]
+    # 水印压着右下的下框和右端：下框用左边 3 格那段盖，右端用左端翻过来盖（木框每格一样，看不出接缝）
+    wx0, wy0, wx1, wy1 = BAR_WATERMARK
+    dx3 = round(BAR_PITCH * 3)
+    rgb[wy0:wy1, wx0:wx1] = kit[wy0:wy1, wx0 - dx3:wx1 - dx3]
+    bx0, by0, bx1, by1 = BAR_BOX
+    src = rgb.copy()                                          # 第 1 格已经换成空格的那份
+    for x in range(BAR_RIGHT_CAP, bx1):
+        sx = BAR_MIRROR - x
+        rgb[by0:by1, x] = src[by0:by1, sx] if sx >= bx0 else src[by0:by1, bx1 - 1]
+    return to_rgba(cut(rgb, BAR_BOX))
+
+
+def bar_slots():
+    """8 格的内框，相对 ui_bar.png（不含投影）的 0~1 坐标。"""
+    bx0, by0, bx1, by1 = BAR_BOX
+    w, h = bx1 - bx0, by1 - by0
+    x0, y0, x1, y1 = BAR_SLOT0
+    out = []
+    for i in range(8):
+        sx = x0 + BAR_PITCH * i
+        out.append(((sx - bx0) / w, (y0 - by0) / h, (x1 - x0) / w, (y1 - y0) / h))
+    return out
+
+
+def badge(kit):
+    rgb = cut(kit, BADGE_BOX).copy()
+    h, w, _ = rgb.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    cx, cy = w / 2, h / 2
+    lum = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    mask = ((xx - cx) ** 2 + (yy - cy) ** 2 < BADGE_TEXT_R ** 2) & (lum < 170)
+    mask = cv2.dilate(mask.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+    rgb = inpaint(rgb, mask, 4)
+    circle = ((xx - cx) ** 2 + (yy - cy) ** 2 < BADGE_R ** 2).astype(np.uint8) * 255
+    im = Image.fromarray(rgb).convert("RGBA")
+    im.putalpha(Image.fromarray(circle).filter(ImageFilter.GaussianBlur(0.8)))
+    return add_shadow(im)
+
+
+def main():
+    if len(sys.argv) < 2:
+        print(__doc__)
+        sys.exit(1)
+    src = sys.argv[1]
+    out_dir = sys.argv[2] if len(sys.argv) > 2 else "Assets/Art/UI"
+    os.makedirs(out_dir, exist_ok=True)
+    kit = np.asarray(Image.open(src).convert("RGB"))
+    outs = {
+        "ui_board.png": board(kit),
+        "ui_bar.png": bar(kit),
+        "ui_scroll.png": to_rgba(cut(kit, SCROLL_BOX)),
+        "ui_badge.png": badge(kit),
+    }
+    for name, im in outs.items():
+        im.save(os.path.join(out_dir, name))
+        print("wrote", name, im.size)
+    print("bar slots (x, y, w, h 0~1, 不含投影):")
+    for s in bar_slots():
+        print("  %.4f, %.4f, %.4f, %.4f" % s)
+    print("board border (l, t, r, b):", BOARD_BORDER)
+
+
+if __name__ == "__main__":
+    main()
