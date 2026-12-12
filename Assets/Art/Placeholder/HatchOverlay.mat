@@ -29,7 +29,7 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _Darkness: 0.3825
+    - _Darkness: 0.17624998
     - _FireRadius: 9.6
     - _LineDensity: 8
     - _MaxAlpha: 0.45
