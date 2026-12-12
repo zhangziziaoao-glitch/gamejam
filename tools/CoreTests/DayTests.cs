@@ -95,6 +95,17 @@ public class DayTests
     }
 
     [Test]
+    public void LastActionQueuesWindowBeforeNight()
+    {
+        var game = GameSession.NewGame(1);
+        game.State.ActionsRemaining = 1;
+        var result = game.Execute(new DayCommand(Fuel));
+        Assert.IsTrue(game.State.NightPending);
+        Assert.AreEqual("window.auto", result.Log[1].Key);
+        Assert.AreEqual("night.pending", result.Log[2].Key);
+    }
+
+    [Test]
     public void TeaAndSapling()
     {
         var game = GameSession.NewGame(4);
