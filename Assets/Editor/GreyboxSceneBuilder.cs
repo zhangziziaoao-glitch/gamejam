@@ -762,7 +762,9 @@ public static class GreyboxSceneBuilder
         volumeGo.transform.SetParent(w, false);
         Volume volume = volumeGo.AddComponent<Volume>();
         volume.isGlobal = true;
-        volume.profile = CreatePostProcessProfile();
+        // 〔2026-12-12 Claude 改：原来写的是 volume.profile——那是运行时的临时副本，不存进场景，
+        //   Main.unity 里存下的是空的（sharedProfile: {fileID: 0}），暗角和调色从来没生效。要赋 sharedProfile。〕
+        volume.sharedProfile = CreatePostProcessProfile();
 
         // ---- 控制器 + 声音 ----
         GameObject controllerGo = new GameObject("GreyboxController");

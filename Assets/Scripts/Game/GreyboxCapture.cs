@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.IO;
 using UnityEngine;
@@ -43,6 +44,48 @@ namespace GameJam.Game
             CaptureStill(fileName);
         }
 
+        // 〔2026-12-12 Claude 新建：一键截 4 张对照图（ART_BIBLE 9.1 验收），菜单 GameJam/T05a 截 4 张对照图 会自动调用；
+        //   在 Play 里按 F12 也行。截图前藏掉调试面板，每张先把灯光跳到目标值。〕
+        public static readonly string[] ComparisonShots = { "day_fire0", "day_fire6", "night_fire0", "night_fire12" };
+        private Coroutine _comparison;
+
+        public bool CapturingComparison { get { return _comparison != null; } }
+
+        public void CaptureComparison(Action onDone)
+        {
+            if (_comparison == null && controller != null)
+                _comparison = StartCoroutine(Comparison(onDone));
+        }
+
+        private IEnumerator Comparison(Action onDone)
+        {
+            bool hud = controller.showHud;
+            controller.showHud = false;
+            // 等落雪粒子铺满画面
+            yield return new WaitForSecondsRealtime(2.5f);
+
+            TimeOfDay[] times = { TimeOfDay.Day, TimeOfDay.Day, TimeOfDay.Night, TimeOfDay.Night };
+            int[] fires = { 0, 6, 0, 12 };
+            for (int i = 0; i < ComparisonShots.Length; i++)
+            {
+                controller.SetTime(times[i]);
+                controller.SetFire(fires[i]);
+                controller.SnapToTarget();
+                yield return null;
+                yield return new WaitForEndOfFrame();
+                CaptureStill(ComparisonShots[i] + ".png");
+                // 截图在帧末才写盘，多等两帧再切下一个状态
+                yield return null;
+                yield return null;
+            }
+
+            controller.showHud = hud;
+            _comparison = null;
+            Debug.Log("T05a: 4 张对照图已存到 " + FullDir);
+            if (onDone != null)
+                onDone();
+        }
+
         public void StartCapture()
         {
             Directory.CreateDirectory(FullDir);
@@ -73,6 +116,9 @@ namespace GameJam.Game
 
         private void Update()
         {
+            if (Input.GetKeyDown(KeyCode.F12))
+                CaptureComparison(null); // 〔2026-12-12 Claude 改〕
+
             if (!_capturing || Time.time < _nextTime)
                 return;
 
