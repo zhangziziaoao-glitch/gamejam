@@ -19,6 +19,77 @@
 
 ## 日志
 
+### 2026-12-12 · Claude（客人、物品、第一视角图入库）
+- **本次做了**：用户定 `docs/art/` 里的设定图和道具图就是游戏里正式用的人物和物品。用 `tools/art/cut_assets.py` 抠好放进 `Assets/Art/`：
+  - `Characters/`：15 位客人窗口立绘（设定图右边第一张半身像，512×512 透明底）
+  - `Items/`：木头、水果、坚果（松果）、鱼、肉，烤果子 / 烤鱼 / 烤肉，9 种特殊道具（围巾那格现在是手套图）
+  - `Views/`：窗口背景 + 窗框层（窗洞挖空，客人放中间）、壁炉背景
+  - 还缺：木炭、蘑菇、茶叶、冰晶图标；壁炉火灭 / 火旺两张。清单见 `ART_BIBLE.md` 第 7 节。
+- **分支 / 最后提交**：`claude/art-import`，已快进合到 `main`（本条所在提交）
+- **下一步（沃克巴蒂，先做这一步再切别的分支）**：
+  1. 拉 `main`，打开 Unity 等它导入完这批图。
+  2. 只把 `Assets/Art/Characters`、`Assets/Art/Items`、`Assets/Art/Views` 下新生成的 `.meta`（还有这三个文件夹本身的 `.meta`）提交推到 `main`。
+  3. 然后再把 `main` 合进你的 `codex/T05-ui`。这样两条分支用的是同一份 `.meta`，以后合并不会冲突、界面里引用的图也不会丢。
+
+### 2026-12-12 · Claude（T05a 灯光重调）
+- **本次做了**：
+  - 查出后期（暗角、调色）在 Unity 里从来没生效：搭场景脚本赋的是 `volume.profile`，不存进场景，`Main.unity` 里是空的。改成 `sharedProfile`。
+  - 写了离线灯光模拟 `tools/look/light_sim.py`（按 URP 2D 的公式），和第二次实机截图逐点对过，误差 ≤ 0.03。用它对着参考视频调光：原来整体偏暗（白天地板亮度 0.16，参考 0.57；夜里火 12 地板 0.49，参考 0.68），夜色蓝得太纯。新数值见 `ART_BIBLE.md` 9.1。
+  - 生火后的暖光改成不比冷光暗（原来白天生火屋里反而变暗）。
+  - 加菜单 `GameJam/T05a 截 4 张对照图`：自动搭场景、进 Play、截 4 张、退出 Play；Play 里按 F12 也行。
+- **分支 / 最后提交**：`claude/T05a-room` @ `b30bc0a`（已推送）
+- **下一步（沃克巴蒂）**：
+  1. 拉 `claude/T05a-room` 最新；Game 视图选 1920×1080。
+  2. 点菜单 `GameJam → T05a 截 4 张对照图`，等它自己退出 Play。
+  3. 把 `Art_Source/T05a/captures/` 里的 4 张图发给 Claude；Console 有红字一起发。
+  4. 顺便来回点几下地板，看走路自不自然、会不会卡住（上一轮的修复）。
+  5. 把编辑器生成的文件提交推到 `claude/T05a-room`：`Main.unity`、`room_main_shade.png.meta`、`SoftParticle.mat` 和 `.meta`、`PostProcess_2D.asset` 和 `.meta`、新的 `T05aCaptureMenu.cs.meta`。截图不用提交。
+
+### 2026-12-12 · Claude
+- **本次做了**：看了用户发的 4 个 PDF。「场景」「道具」和仓库里的 `scenes.pdf`、`props.pdf` 是同一个文件；「杂货铺角色1」就是 `docs/art/characters/` 那 16 张设定图（像獾的那张是臭鼬·小雾，猞猁是备用）。只有「道具1」是新的，存为 `docs/art/references/props2.pdf`，在 `ART_BIBLE.md` 第 7 节加了「图标 → 参考图 → 缺什么」对照表。
+- **分支 / 最后提交**：`main`（本条所在提交，已推送）
+- **下一步**：缺参考图的图标是木炭、坚果、蘑菇、茶叶、冰晶、毛线围巾；出图的人按对照表一件一件出。T05 界面在正式图标出来前先不放临时图（TASKS「临时美术」）。
+
+### 2026-12-12 · Claude（用户安排：沃克巴蒂做 T05 玩法界面和交易，Claude 监督）
+- **分工**（用户 2026-12-12 定）：沃克巴蒂做 T05——玩法界面，包括窗口的来客和**交易货物**面板、壁炉、树、床、HUD；Claude 审查。Codex 额度约一小时后恢复。
+- **给沃克巴蒂**：先读 `docs/design/UI_CORE.md`（新写的速查：Core 命令怎么调、预览字段、禁用原因对应的字、交付清单），再读 `docs/TASKS.md` 的 T05（分工、不能碰的文件、验收清单）。分支 `codex/T05-ui`，从最新 main 拉。交易的规则 Core 已经做好（T04），界面只负责显示和调用，价格用 `Check` 的预览，不自己算。
+- **T05a 那边**还等沃克巴蒂在 Unity 里确认 `50bf834` 的走路，并提交上次那几个编辑器文件（见下面一条）。两件事别混在一个分支里：T05a 的文件提交到 `claude/T05a-room`，T05 的在 `codex/T05-ui`。
+- **如果 Claude 断线**：所有进度都在这份日志、`docs/TASKS.md` 和 `docs/reviews/` 里，接手的人从最上面一条读起即可。
+
+### 2026-12-12 · Claude（T05a 第二次实机：画面通过；改走速、修卡住）
+- **第二次实机**（沃克巴蒂，`D:/gj`，`5118840`）：上次 5 个问题全部确认修好；夜里屋里暖、屋外深蓝紫，有烟有雪，排线只在暗处，猫遮挡正确，Console 干净。三张 1920×1080 截图用户已看到。
+- **本次改了**（`claude/T05a-room` @ `50bf834`，已推送，编译 0 错误）：
+  1. **走速**：横穿地板 0.6 秒 → 1.6 秒；走路动画帧率按速度算（一个循环走 2 个猫身高，约 14 帧/秒）。GDD 3.1 同步改成「约 1.5 秒，不超过 2 秒」。
+  2. **猫卡进床里**：走动拆成小步、家具尖角也算碰到、陷进去能自己推出来。离线模拟 300 次随机走动没有一次卡住。
+- **下一步（沃克巴蒂）**：拉 `50bf834`，重新点一次 `GameJam → T05a Build Room`，Play 里来回点几次（炉边 → 桌后 → 床边），看走路是否自然、会不会卡住；没问题就把上次待提交的那几个编辑器文件（`Main.unity`、`room_main_shade.png.meta`、`SoftParticle.mat`+meta、`PostProcess_2D.asset`+meta）一起提交推送。Game 视图在编辑器里选成 1920×1080。
+
+### 2026-12-12 · Claude（T05a：按第一次实机截图修画面）
+- **实机结果**（Codex 跑的，`d8b24ac`）：三层和遮挡都对了，猫走到桌子后面只露头；添柴 3 次火 12。画面有 5 个问题。
+- **本次修了**（`claude/T05a-room` @ `5118840`，已推送；本地对着 Unity 参考 DLL 编译 0 错误 0 警告）：
+  1. **灯光**：新建的 Light2D 默认照全部 8 层，代码只往上加等于没限制 → 几盏全局光叠在同一层（Console 报冲突）、炉火照到屋外雪地。现在先清空再加需要的层，关阴影。
+  2. **雪地染暖**：除了上面那条，后期的亮部偏暖也把雪染黄了 → 亮部改成不染色；后期配置每次按代码更新。
+  3. **排线**：原来整块矩形铺满房子（像蒙了一层纱窗，屋外也有）→ 只画在暗处遮罩 `room_main_shade.png` 里（`tools/art/cut_room.py` 按原图亮度生成）。
+  4. **烟囱白方块 / 雪不落**：粒子原来朝镜头飞，烟叠成一个方块，雪落不下来 → 改成真的往上 / 往下飘，用柔和圆点，烟由小变大再淡出。
+  5. **猫两腿间白底**：5 帧走路图的白底抠成透明。另外相机加了 AudioListener。
+- **下一步（沃克巴蒂，在 Unity 里重跑一次，约 5 分钟）**：
+  1. 在干净目录拉 `claude/T05a-room` 最新（`5118840`），用 Unity 6000.0.64f1 打开，等导入完（新图 `room_main_shade.png` 会生成 `.meta`）。
+  2. **Game 视图分辨率选 1920×1080**（Free Aspect 两边会露出蓝边，那不是 bug）。
+  3. 菜单 `GameJam → T05a Build Room`，再点 Play。
+  4. 截三张：①按 3 夜里、点炉口 3 次火 12、猫在炉边；②猫在桌子后面；③按 1 白天、火 0（不添柴）。
+  5. 看 Console：不应再有全局光冲突、缺 AudioListener 的警告；有红字或黄字原文发回。
+  6. 提交编辑器生成的：`Assets/Scenes/Main.unity`、`Assets/Art/Room/room_main_shade.png.meta`、`Assets/Art/Placeholder/SoftParticle.mat`(+`.meta`)、`Assets/Settings/PostProcess_2D.asset`(+`.meta`)，推到 `claude/T05a-room`。本机 MCP `file:` 路径那行不要提交。
+- **任务**：T05 界面按 Codex 的交接改由沃克巴蒂做（TASKS 已改），分工和不能碰的文件照旧见 T05。
+
+### 2026-12-12 · Claude（T05a 接上 Core；请在 Unity 里搭场景出图）
+- **本次做了**：`claude/T05a-room` 合入 main，点壁炉改用 Core 正式的添柴命令 `DayCommand(DayAction.Fuel, ItemId.Wood)`，灯光跟着 Core 的火走；临时的 `AddWoodCommand` 删了。本地对着 Unity 参考 DLL 编译 0 错误 0 警告。
+- **分支 / 最后提交**：`claude/T05a-room` @ `8c107c7`（已推送）
+- **下一步（有 Unity 的人：沃克巴蒂或 Codex，5 分钟）**：
+  1. 拉 `claude/T05a-room` 最新，用 Unity 6000.0.64f1 打开，等编译完；Console 有红字就把原文发回来。
+  2. 菜单 `GameJam → T05a Build Room`；Console 应出现「T05a: 房间场景搭建完成，立着的东西 19 件，挡路 15 块」。
+  3. 点 Play，截两张图：①按 3 切到夜里，点壁炉 3 次把火加到 12，再点炉前地板让猫走到炉边；②点桌子后面的地板，猫只露出头。
+  4. 把 Unity 生成的 `.meta` 和 `Assets/Scenes/Main.unity` 提交推送到 `claude/T05a-room`（`Packages/manifest.json` 里本机 `file:` 路径那行不要提交）。
+  5. 截图和 Console 原文发给用户转 Claude。
+
 ### 2026-12-11 22:00 · Codex → WorkBuddy（〔2026-12-11 Codex 改〕，蒂华纳时间）
 - **本次做了**：按用户要求交接。以 claude/T05a-room 的 8c107c7 为起点，在独立 RoomCheck 副本用 Unity 6000.0.64f1 执行 GameJam/T05a Build Room，运行 Main，退出 Play。没有升级项目版本。Core T02/T04/T03 已合并，39/39 是 Claude 复审记录，本轮未重跑。
 - **分支 / 最后提交**：claude/T05a-room @ d8b24ac 已推送，未合并。37 个文件含 Main、材质、soft.png 及导入设置。仓库 https://github.com/zhangziziaoao-glitch/gamejam 。WorkBuddy 本机交接包见 WorkBuddy-Codex.zip。
