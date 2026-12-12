@@ -4,7 +4,7 @@
 
 - **分支**：从最新 `main` 拉 `codex/T06-save`。
 - **依据**：GDD 10.3（存档与读档）、`docs/design/ARCHITECTURE.md`「存档」「随机数」两条。
-- **不要碰**（别人正在改，碰了合并会打架）：`Assets/Scripts/Game/GameController.cs` 和 `Assets/Scripts/UI/`（DSH 的 T05，在 `codex/T05-ui`）、`Greybox*.cs`、`RoomHotspots.cs`、`SpriteAnimator.cs`、`Assets/Editor/GreyboxSceneBuilder.cs`、所有场景（Claude 的 T05a，在 `claude/T05a-room`）。
+- **不要碰**（别人正在改，碰了合并会打架）：`Assets/Scripts/Game/GameController.cs` 和 `Assets/Scripts/UI/`（DSH 的 T05，在 `codex/T05-ui`）、`Greybox*.cs`、`RoomHotspots.cs`、`WindowSill.cs`、`SpriteAnimator.cs`、`Assets/Editor/GreyboxSceneBuilder.cs`、所有场景（Claude 的 T05a，在 `claude/T05a-room`）。〔2026-12-12 Claude 改：加 WindowSill.cs〕
 
 ## 要做的
 
@@ -23,7 +23,10 @@
    - 单档位，路径 `Application.persistentDataPath/save.json`，用 `JsonUtility`。
    - 接口：`HasSave`、`Save(GameSession)`、`TryLoad(out GameSession session, out string reasonKey)`、`Delete()`。
    - 写入要原子：先写 `save.json.tmp` 再替换。文件坏了，`TryLoad` 返回 false、原因键 `save.corrupt`，不崩。
-   - 加一个 EditMode 测试（`Assets/Tests/EditMode/`）：`JsonUtility` 存了再读，和 Core 测试的往返结果一致。`JsonUtility` 只能在 Unity 里跑，这条要在编辑器里跑一次。
+   - 加一个 EditMode 测试：`JsonUtility` 存了再读，和 Core 测试的往返结果一致。〔2026-12-12 Claude 改：换目录〕
+     - **不要放进 `Assets/Tests/EditMode/`**：`tools/CoreTests` 会用 dotnet 编译那个目录里所有 `.cs`，那里没有 Unity，用了 `JsonUtility` 的测试会让 Core 测试编不过。
+     - 放到新目录 `Assets/Tests/EditModeGame/`，配一个新的 `GameJam.Game.Tests.asmdef`：照抄 `Assets/Tests/EditMode/GameJam.Core.Tests.asmdef`，名字改掉，`references` 里多加 `GameJam.Game`。
+     - 这条只能在 Unity 里跑：交给沃克巴蒂在编辑器的 Test Runner 里跑一次，`.meta` 也由编辑器生成，不要手写。
 
 ## 不在这次做
 
