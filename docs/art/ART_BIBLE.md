@@ -384,6 +384,8 @@
 | 排序 | 在 URP 的 **2D Renderer 资源**上设置 Transparency Sort Mode = Custom Axis，Axis = (0, 1, 0)，按 Y 轴排序（用 2D Renderer 时，Graphics 设置里的同名选项不生效） |
 | Sorting Layers | Default（屋外）→ Background → Floor → Props → Characters → Foreground → FX → UI〔2026-12-12 Claude 改〕 |
 
+**全屏大图**（主界面、结局、第一视角背景）〔2026-12-12 Claude 新建〕：放 `Assets/Art/Screens/`，至少 1920×1080。导入规则由 `Assets/Editor/ScreenArtImport.cs` 自动套用（不改尺寸、不开 mipmap、不压缩），不用手调。原图小于 1920 宽的，在游戏里一定会糊，要出大图。
+
 **主视角分层**（让玩家能走到桌子后面）：见 5.1「分层和遮挡」。〔2026-12-12 Claude 改〕
 - 碰撞体（可走的地板、家具脚下的挡路区、壁炉）按 `Assets/Art/Room/room_main.json` 里的多边形由搭场景脚本生成，不依赖图片透明度。
 
