@@ -19,6 +19,23 @@
 
 ## 日志
 
+### 2026-12-12 · Claude（T05a：按第一次实机截图修画面）
+- **实机结果**（Codex 跑的，`d8b24ac`）：三层和遮挡都对了，猫走到桌子后面只露头；添柴 3 次火 12。画面有 5 个问题。
+- **本次修了**（`claude/T05a-room` @ `5118840`，已推送；本地对着 Unity 参考 DLL 编译 0 错误 0 警告）：
+  1. **灯光**：新建的 Light2D 默认照全部 8 层，代码只往上加等于没限制 → 几盏全局光叠在同一层（Console 报冲突）、炉火照到屋外雪地。现在先清空再加需要的层，关阴影。
+  2. **雪地染暖**：除了上面那条，后期的亮部偏暖也把雪染黄了 → 亮部改成不染色；后期配置每次按代码更新。
+  3. **排线**：原来整块矩形铺满房子（像蒙了一层纱窗，屋外也有）→ 只画在暗处遮罩 `room_main_shade.png` 里（`tools/art/cut_room.py` 按原图亮度生成）。
+  4. **烟囱白方块 / 雪不落**：粒子原来朝镜头飞，烟叠成一个方块，雪落不下来 → 改成真的往上 / 往下飘，用柔和圆点，烟由小变大再淡出。
+  5. **猫两腿间白底**：5 帧走路图的白底抠成透明。另外相机加了 AudioListener。
+- **下一步（沃克巴蒂，在 Unity 里重跑一次，约 5 分钟）**：
+  1. 在干净目录拉 `claude/T05a-room` 最新（`5118840`），用 Unity 6000.0.64f1 打开，等导入完（新图 `room_main_shade.png` 会生成 `.meta`）。
+  2. **Game 视图分辨率选 1920×1080**（Free Aspect 两边会露出蓝边，那不是 bug）。
+  3. 菜单 `GameJam → T05a Build Room`，再点 Play。
+  4. 截三张：①按 3 夜里、点炉口 3 次火 12、猫在炉边；②猫在桌子后面；③按 1 白天、火 0（不添柴）。
+  5. 看 Console：不应再有全局光冲突、缺 AudioListener 的警告；有红字或黄字原文发回。
+  6. 提交编辑器生成的：`Assets/Scenes/Main.unity`、`Assets/Art/Room/room_main_shade.png.meta`、`Assets/Art/Placeholder/SoftParticle.mat`(+`.meta`)、`Assets/Settings/PostProcess_2D.asset`(+`.meta`)，推到 `claude/T05a-room`。本机 MCP `file:` 路径那行不要提交。
+- **任务**：T05 界面按 Codex 的交接改由沃克巴蒂做（TASKS 已改），分工和不能碰的文件照旧见 T05。
+
 ### 2026-12-12 · Claude（T05a 接上 Core；请在 Unity 里搭场景出图）
 - **本次做了**：`claude/T05a-room` 合入 main，点壁炉改用 Core 正式的添柴命令 `DayCommand(DayAction.Fuel, ItemId.Wood)`，灯光跟着 Core 的火走；临时的 `AddWoodCommand` 删了。本地对着 Unity 参考 DLL 编译 0 错误 0 警告。
 - **分支 / 最后提交**：`claude/T05a-room` @ `8c107c7`（已推送）
