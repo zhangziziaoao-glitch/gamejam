@@ -87,6 +87,8 @@ namespace GameJam.Core
         public int BuyLimitPerItem { get; set; } = 2;
         /// <summary>玩家卖给客人，每样每次来访最多 5 份——整批折扣要留出凑整的空间。</summary>
         public int SellLimitPerItem { get; set; } = 5;
+        /// <summary>〔2026-12-12 Claude 新建〕零卖（一次 1 件）每样每次来访最多几件；再多要整批卖，吃整批折扣。</summary>
+        public int SellLooseLimit { get; set; } = 2;
 
         /// <summary>整批折扣：3 份 −10%，5 份 −20%（整批价 = S − floor(S×d÷100)）。</summary>
         public int BatchSmallQuantity { get; set; } = 3;

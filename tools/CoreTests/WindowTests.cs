@@ -86,7 +86,9 @@ public class WindowTests
         var sell = new TradeCommand(GuestId.Tit, ItemId.Fruit, false);
         DayTests.Apply(game, sell);
         DayTests.Apply(game, sell);
-        Assert.AreEqual("trade.budget", game.Check(sell).ReasonKey);
+        Assert.AreEqual("trade.loose", game.Check(sell).ReasonKey); // 〔2026-12-12 Claude 改〕零卖最多 2 件
+        game.State.Inventory.Add(ItemId.Fruit, 3);
+        Assert.AreEqual("trade.budget", game.Check(new TradeCommand(GuestId.Tit, ItemId.Fruit, false, 3)).ReasonKey);
         Assert.AreEqual(16 - 2 * price, game.State.Crystals);
         Assert.AreEqual(8, game.State.ActionsRemaining);
         Assert.IsFalse(game.Check(new TradeCommand(GuestId.Bear, ItemId.Meat, true)).Ok);

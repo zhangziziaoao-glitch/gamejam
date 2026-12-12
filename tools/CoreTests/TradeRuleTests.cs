@@ -80,7 +80,23 @@ public class TradeRuleTests
         DayTests.Apply(game, single);
         Assert.AreEqual(5, game.GuestBudgetRemaining(GuestId.Tit));
         DayTests.Apply(game, single);
-        Assert.AreEqual("trade.budget", game.Check(single).ReasonKey);
+        Assert.AreEqual("trade.loose", game.Check(single).ReasonKey);
+        game.State.Inventory.Add(ItemId.Fruit, 3);
+        Assert.AreEqual("trade.budget", game.Check(batch).ReasonKey);
+    }
+
+    // 〔2026-12-12 Claude 新建〕零卖最多 2 件，再多只能整批；整批比零卖便宜但能多卖。
+    [Test]
+    public void LooseSalesStopAtTwoThenOnlyBatches()
+    {
+        var game = Visit(GuestId.Tit, budgetBase: 100);
+        game.State.Inventory.Add(ItemId.Fruit, 10);
+        var single = new TradeCommand(GuestId.Tit, ItemId.Fruit, false);
+        DayTests.Apply(game, single);
+        DayTests.Apply(game, single);
+        Assert.AreEqual("trade.loose", game.Check(single).ReasonKey);
+        DayTests.Apply(game, new TradeCommand(GuestId.Tit, ItemId.Fruit, false, 3));
+        Assert.AreEqual("trade.sellLimit", game.Check(single).ReasonKey);
     }
 
     [Test]

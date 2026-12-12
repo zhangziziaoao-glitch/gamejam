@@ -238,6 +238,10 @@ namespace GameJam.Core
                 int limit = command.Buying ? Config.BuyLimitPerItem : Config.SellLimitPerItem;
                 if (count + quantity > limit)
                     return command.Buying ? (count > 0 ? "trade.limit" : "trade.cap") : "trade.sellLimit";
+                // 〔2026-12-12 Claude 改〕零卖每样最多 SellLooseLimit 件，再多只能整批（3 件 / 5 件，打折）——
+                // 不然整批比一件件卖少拿钱，没人会选。
+                if (!command.Buying && quantity < Config.BatchSmallQuantity && count + quantity > Config.SellLooseLimit)
+                    return "trade.loose";
                 int unit = command.Buying
                     ? PurchaseCrystals(state, guest, offer, command.Item)
                     : SaleCrystals(offer);
