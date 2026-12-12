@@ -1,0 +1,18 @@
+{
+  "size": [
+    430,
+    1040
+  ],
+  "tubeX": 177,
+  "tubeW": 20,
+  "y0": 814.9,
+  "pxPerDeg": 7.46,
+  "tubeTop": 242,
+  "bulb": [
+    186.5,
+    815.5,
+    29.5
+  ],
+  "headX": 257,
+  "note": "都是 ui_thermometer.png 里的像素，原点左上。度数 d 的那一行 = y0 - pxPerDeg * d"
+}

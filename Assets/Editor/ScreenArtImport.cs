@@ -12,6 +12,7 @@ using UnityEngine;
 ///   ③ 默认按「普通质量」压缩（Windows 上是 DXT），渐变和毛笔字的边都起块。
 ///
 /// 规则：放在 Assets/Art/Screens/ 下的图，或者宽 ≥ 1280、长宽比 16:9 的图（Placeholder 文件夹除外）：
+///   〔2026-12-12 Claude 改〕Assets/Art/UI/ 下的界面图（温度计、告示板……）也一样，界面画上去才不发虚。
 ///   不改尺寸、不开 mipmap、双线性、不压缩、最大尺寸够装下原图（最多 4096），PC 平台的覆盖设置也一样。
 ///   贴图类型、PPU、轴心不动（Build Room 设的照旧）。
 /// 新放进来的图导入时自动套用；已经导入过的，打开工程时扫一遍、不对的重新导入；也可以点菜单「Tools/全屏图变清楚」。
@@ -21,6 +22,7 @@ using UnityEngine;
 public sealed class ScreenArtImport : AssetPostprocessor
 {
     private const string ScreensDir = "Assets/Art/Screens/";
+    private const string UiDir = "Assets/Art/UI/";   // 〔2026-12-12 Claude 改〕界面图也按这个规则
     private const string SkipDir = "Assets/Art/Placeholder/";
     private const int MinWidth = 1280;
     private const string ScannedKey = "ScreenArtImport.Scanned";
@@ -97,7 +99,7 @@ public sealed class ScreenArtImport : AssetPostprocessor
         w = h = 0;
         if (string.IsNullOrEmpty(path) || path.StartsWith(SkipDir))
             return false;
-        bool inScreens = path.StartsWith(ScreensDir);
+        bool inScreens = path.StartsWith(ScreensDir) || path.StartsWith(UiDir);   // 〔2026-12-12 Claude 改〕
         if (!ReadSize(path, out w, out h))
             return inScreens;
         if (inScreens)
