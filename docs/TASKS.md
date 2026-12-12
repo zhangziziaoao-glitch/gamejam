@@ -10,12 +10,12 @@
 |---|---|---|---|---|---|
 | T00 | P0 | Unity 工程初始化 | 沃克巴蒂 | 已合并 | — |
 | T01 | P0 | Core 骨架：状态、配置、随机数、dotnet 测试工程 | Codex → 沃克巴蒂 | 已合并 | — |
-| T05a | **P0 最先做** | **可玩场景**：房间改成一整张图分层（用户 2026-12-12 定），**第一步先在 Unity 里跑通“屋外 / 屋里 / 立着的东西”三层和遮挡**；再把“夜里、炉火旺、猫在炉边”这一个画面做到和参考视频接近〔2026-12-12 Claude 改〕 | Claude 写代码 / 沃克巴蒂 在 Unity 里跑和截图 | 第一步两次实机通过（三层、遮挡、灯光分层、烟、雪、猫都对）；走速和卡住已修（`claude/T05a-room` @ `50bf834`），等第三次实机确认后给用户看〔2026-12-12 Claude 改〕 | — |
+| T05a | **P0 最先做** | **可玩场景**：房间改成一整张图分层（用户 2026-12-12 定），**第一步先在 Unity 里跑通“屋外 / 屋里 / 立着的东西”三层和遮挡**；再把“夜里、炉火旺、猫在炉边”这一个画面做到和参考视频接近〔2026-12-12 Claude 改〕 | Claude 写代码 / 沃克巴蒂 在 Unity 里跑和截图 | 第一步两次实机通过（三层、遮挡、灯光分层、烟、雪、猫都对）；走速和卡住已修；后期一直没生效的问题已修，灯光对着参考视频重调（`claude/T05a-room` @ `b30bc0a`），等第三次实机截 4 张对照图〔2026-12-12 Claude 改〕；走近窗口 / 壁炉按 E 进第一视角、点远处自动绕路已写（`claude/T05a-room` @ `b13f04f`），等实机〔2026-12-12 Claude 改〕 | — |
 | T02 | P0 | Core 白天行动 + 结果预览（含摇树保底）〔2026-12-12 Claude 改〕 | Codex | 已合并〔2026-12-12 Claude 改〕 | T01 |
 | T03 | P0 | Core 夜间结算、换天、结局判定 | Codex | 已合并〔2026-12-12 Claude 改〕 | T02 |
 | T04 | P0 | Core 窗口：来客、开窗预览、交易、取暖费 | Codex | 已合并〔2026-12-12 Claude 改〕 | T01 |
-| T05 | P0 | 界面：HUD + 窗口 / 壁炉第一视角 + 树 / 床面板，接 Core（房间、走动、灯光在 T05a）〔2026-12-12 Claude 改〕 | 沃克巴蒂（Codex 按用户要求交接，在 Unity 里直接做）〔2026-12-12 Claude 改〕 | 待开始（Core 已合并，可以开始）〔2026-12-12 Claude 改〕 | T02–T04 |
-| T06 | P0 | 存档、标题、开场信、日记、结局（含春归开门） | Codex | 待开始 | T05 |
+| T05 | P0 | 界面：HUD + 窗口 / 壁炉第一视角 + 树 / 床面板，接 Core（房间、走动、灯光在 T05a）〔2026-12-12 Claude 改〕 | 沃克巴蒂 → DSH（Codex 按用户要求交接，在 Unity 里直接做）〔2026-12-12 Claude 改〕 | 进行中（`codex/T05-ui` @ `5f67600`，中途意见见 `docs/reviews/T05.md`；用户定界面用 `ui_kit_v1.jpg` 的画风）〔2026-12-12 Claude 改〕 | T02–T04 |
+| T06 | P0 | 存档、标题、开场信、日记、结局（含春归开门） | Codex | T06a 存档进行中（`docs/tasks/T06-save.md`）；T06b 流程画面等 T05 合并〔2026-12-12 Claude 改〕 | T06a：—；T06b：T05〔2026-12-12 Claude 改〕 |
 | T07 | P1 | 特殊动物温度门槛、窗口升级额外客人 | Codex | 待开始 | T04 |
 | T08 | P1 | 四设施升级 | Codex | 待开始 | T02 |
 | T09 | P1 | 好感、普通客人小心愿、2 心礼物、特殊物资、评级 | Codex | 待开始 | T04 |
@@ -86,7 +86,8 @@
 - 交给用户看：夜里火 12、猫在炉边的截图，再加一张猫走到桌子后面（只露出头）的截图，然后**停下**。用户看过后再做下面的事。
 
 - 场景 `Main.unity`，机位 A（`ART_BIBLE.md` 5.0–5.1）；灯光和时间参数照 `ART_BIBLE.md` 9.1。
-- **能做的事**：点地板猫走过去（约 1.5 秒走过整间屋，不超过 2 秒）〔2026-12-12 Claude 改〕；桌子、床挡住猫（Y 轴排序）；点壁炉添柴（调用 Core）；调试面板能拖火势、切白天 / 傍晚 / 夜里，并能一键隐藏。
+- **能做的事**：点地板猫走过去（约 1.5 秒走过整间屋，不超过 2 秒；被家具挡住时自动绕路）〔2026-12-12 Claude 改〕；桌子、床挡住猫（Y 轴排序）；调试面板能拖火势、切白天 / 傍晚 / 夜里（F1 / F2 / F3），并能一键隐藏。
+- **进出第一视角**〔2026-12-12 Claude 新建〕（GDD 2.3、2.4、3.1–3.3；代码 `Assets/Scripts/Game/RoomHotspots.cs`，站位和点击区在 `room_main.json` 的 `hotspots`）：走近窗口 / 壁炉，物件上方出现「E 窗口」「E 壁炉」提示，按 E 或点物件进第一视角（点远处的物件猫先走过去，到了自动进；中途点地板取消）；切换 0.4 秒推近 + 淡入淡出；`Esc` / 右键 / 右上角「回到屋里」退回，猫还站在物件前；1 / 2 随时去壁炉 / 窗口，第一视角里也能直接互切。第一视角的图按房间当前的光染色（`ART_BIBLE.md` 5.2）。壁炉里临时有个「添木头」按钮，T05 的壁炉面板来了就删。
 - **画面和氛围**：按审查文件 `docs/reviews/T05a.md` 的第 1–12 条做（删色块、炉口方块、过曝、墙不被照亮、屋外露出、暗角、下雪 / 火光闪烁 / 烟 / 呼吸、声音、调色、新灯光模型、风格化）。
 - **临时美术**：没有正式图的东西先不放；有正式图就换上（来自 T15）。
 - **交付**：代码在 `claude/T05a-room`；4 张截图（白天火 0、白天火 6、夜里火 0、夜里火 12）、一段带声音的 20 秒录屏、和参考视频的并排对比，以及三遍自检记录（`AGENTS.md`）。
@@ -94,8 +95,9 @@
 ## T05 主视角与 UI
 - **分工**〔2026-12-12 Claude 改〕：用户要求 Core 审过、合并后，Codex 直接在 Unity 编辑器里做界面。为了不和 T05a 改同一份东西：
   - **Codex 做（分支 `codex/T05-ui`）**：`GameController`（`Assets/Scripts/Game/GameController.cs`，挂在场景里，持有 `GameSession`；所有按钮都经它 `Check` / `Execute`，转发 `StateChanged`，见 `ARCHITECTURE.md`）；HUD（体温条、温度计和「下一次行动后」箭头、剩余行动、冰晶）；窗口第一视角（今日来客、开窗预览和二次确认、交易、取暖费预览）；壁炉第一视角（添柴、烤食、煮茶）；树和床的小面板（摇树；只存档 / 睡下和今夜预览）；快捷键 1–5；禁用原因；「⏳1 / 免费」标记。界面代码放 `Assets/Scripts/UI/`（`GameJam.UI` 程序集）；界面先做在单独的场景 `Assets/Scenes/UI_Dev.unity`（或 prefab）里。
-  - **Codex 不碰**：`Assets/Scenes/Main.unity`、`Assets/Editor/GreyboxSceneBuilder.cs`、`Assets/Scripts/Game/` 里已有的 `Greybox*.cs` 和 `SpriteAnimator.cs`、`Assets/Art/Room/`——这些在 `claude/T05a-room`，由 Claude 做。
-  - **两边怎么接**：Codex 在 `GameController` 里提供入口 `Interact(Hotspot)`（`Hotspot` = `Window / Fireplace / Bed / Tree`），UI 订阅它打开对应面板。入口放在 `GameController` 是因为 `GameJam.UI` 引用 `GameJam.Game`，反过来不行。Claude 在 T05a 里让猫走到这些地方时调用它，灯光读 `GameController` 里的火势。两边都合并后，由 Claude 在 `Main.unity` 里接起来。
+  - **Codex 不碰**：`Assets/Scenes/Main.unity`、`Assets/Editor/GreyboxSceneBuilder.cs`、`Assets/Scripts/Game/` 里已有的 `Greybox*.cs`、`RoomHotspots.cs` 和 `SpriteAnimator.cs`、`Assets/Art/Room/`——这些在 `claude/T05a-room`，由 Claude 做。〔2026-12-12 Claude 改：加 RoomHotspots.cs〕
+  - **第一视角拆成两半**〔2026-12-12 Claude 新建〕：走近按 E、点物件、淡入淡出、背景图、「回到屋里」、1 / 2 互切在 T05a（`RoomHotspots`）；T05 只做第一视角里的**面板**（来客、交易、添柴、烹饪……），在 `RoomHotspots.ViewOpened` 时显示、`ViewClosed` 时收起。E、Esc、右键、1、2 已经用来进出第一视角，T05 的快捷键做 3 / 4 / 5。
+  - **两边怎么接**：Codex 在 `GameController` 里提供入口 `Interact(Hotspot)`（`Hotspot` = `Window / Fireplace / Bed / Tree`），UI 订阅它打开对应面板。入口放在 `GameController` 是因为 `GameJam.UI` 引用 `GameJam.Game`，反过来不行。Claude 在 T05a 里让猫走到这些地方时调用它（`RoomHotspots.Interact` 事件转给它），灯光读 `GameController` 里的火势。两边都合并后，由 Claude 在 `Main.unity` 里接起来。〔2026-12-12 Claude 改〕
   - 场景、prefab 和 `.meta` 都由 Unity 编辑器生成，不手写。
 - **接 Core 的速查**（命令、预览字段、禁用原因对应的字、交付清单）：`docs/design/UI_CORE.md`〔2026-12-12 Claude 改〕
 - 操作与移动：GDD 第 3 章；画面与镜头：GDD 第 2 章 + `ART_BIBLE.md` 第 5 节；UI：GDD 第 15 章。
@@ -111,6 +113,7 @@
   - [ ] 室内光随火势变化（`ART_BIBLE.md` 第 9 节；T05a 由 Claude 做，Codex 不用管）〔2026-12-12 Claude 改〕
 
 ## T06 存档与流程
+- **拆成两半**〔2026-12-12 Claude 新建〕：**T06a 存档**（Core 的 `SaveData` + `SaveService`，不碰界面）现在由 Codex 做，详细要求见 `docs/tasks/T06-save.md`；**T06b 流程画面**（下面前两条和白天退出提示）等 T05 合并后做。
 - 标题界面（新游戏 / 继续）、外婆的开场信、夜间小屋日记、春归 / 长冬结局画面。
 - 春归结局的「门被铲开」演出：GDD 12.1。门外按达到 3 心的客人摆站位。
 - 床铺「只存档」与「睡下自动存档」；单档位；随机数状态一起存（GDD 10.3）。
