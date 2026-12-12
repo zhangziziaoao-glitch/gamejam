@@ -97,6 +97,7 @@
   - **Codex 不碰**：`Assets/Scenes/Main.unity`、`Assets/Editor/GreyboxSceneBuilder.cs`、`Assets/Scripts/Game/` 里已有的 `Greybox*.cs` 和 `SpriteAnimator.cs`、`Assets/Art/Room/`——这些在 `claude/T05a-room`，由 Claude 做。
   - **两边怎么接**：Codex 在 `GameController` 里提供入口 `Interact(Hotspot)`（`Hotspot` = `Window / Fireplace / Bed / Tree`），UI 订阅它打开对应面板。入口放在 `GameController` 是因为 `GameJam.UI` 引用 `GameJam.Game`，反过来不行。Claude 在 T05a 里让猫走到这些地方时调用它，灯光读 `GameController` 里的火势。两边都合并后，由 Claude 在 `Main.unity` 里接起来。
   - 场景、prefab 和 `.meta` 都由 Unity 编辑器生成，不手写。
+- **接 Core 的速查**（命令、预览字段、禁用原因对应的字、交付清单）：`docs/design/UI_CORE.md`〔2026-12-12 Claude 改〕
 - 操作与移动：GDD 第 3 章；画面与镜头：GDD 第 2 章 + `ART_BIBLE.md` 第 5 节；UI：GDD 第 15 章。
 - 美术没到位时用色块占位，尺寸、锚点、文件名和 `ART_BIBLE.md` 一致，之后直接替换。
 - **验收（人工，写进交接说明）**：
