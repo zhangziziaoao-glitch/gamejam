@@ -65,9 +65,10 @@ public class WindowTests
         Assert.IsEmpty(game.State.TodayVisitors);
     }
 
-    [TestCase(0, 5)]
-    [TestCase(6, 4)]
-    public void BuyLimitSellAndRestore(int affinity, int price)
+    // 〔2026-12-12 DSH 改〕首访进价 −25%、客人钱包封顶：卖了 2 件之后第 3 件就超预算了。
+    [TestCase(0, 4)]
+    [TestCase(6, 3)]
+    public void BuyLimitSellBudgetAndRestore(int affinity, int price)
     {
         var game = GameSession.NewGame(3);
         game.State.WindowOpened = true;
@@ -80,11 +81,14 @@ public class WindowTests
         DayTests.Apply(game, buy);
         Assert.AreEqual("trade.limit", game.Check(buy).ReasonKey);
         Assert.AreEqual(3, game.State.Inventory[ItemId.Tea]);
+
+        Assert.AreEqual(8, game.GuestBudget(GuestId.Tit));
         var sell = new TradeCommand(GuestId.Tit, ItemId.Fruit, false);
-        for (int i = 0; i < 3; i++) DayTests.Apply(game, sell);
-        Assert.AreEqual(19 - 2 * price, game.State.Crystals);
+        DayTests.Apply(game, sell);
+        DayTests.Apply(game, sell);
+        Assert.AreEqual("trade.budget", game.Check(sell).ReasonKey);
+        Assert.AreEqual(16 - 2 * price, game.State.Crystals);
         Assert.AreEqual(8, game.State.ActionsRemaining);
-        Assert.IsFalse(game.Check(sell).Ok);
         Assert.IsFalse(game.Check(new TradeCommand(GuestId.Bear, ItemId.Meat, true)).Ok);
     }
 

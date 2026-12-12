@@ -29,11 +29,15 @@ namespace GameJam.Core
         public ItemId Item { get; }
         public bool Buying { get; }
 
-        public TradeCommand(GuestId guest, ItemId item, bool buying)
+        /// <summary>〔2026-12-12 DSH 改〕一次成交几件；≥3 / ≥5 吃整批折扣。默认 1，老调用不用改。</summary>
+        public int Quantity { get; }
+
+        public TradeCommand(GuestId guest, ItemId item, bool buying, int quantity = 1)
         {
             Guest = guest;
             Item = item;
             Buying = buying;
+            Quantity = quantity < 1 ? 1 : quantity;
         }
     }
 
@@ -225,29 +229,139 @@ namespace GameJam.Core
             if (!state.WindowOpened || !state.TodayVisitors.Contains(command.Guest)) return "trade.absent";
             var guest = FindGuest(command.Guest);
             var offers = command.Buying ? guest.Sells : guest.Buys;
+            int quantity = command.Quantity < 1 ? 1 : command.Quantity;
             foreach (var offer in offers)
             {
                 if (offer.Item != command.Item) continue;
+                var key = (command.Guest, command.Item);
+                state.Purchases.TryGetValue(key, out int count);
+                int limit = command.Buying ? Config.BuyLimitPerItem : Config.SellLimitPerItem;
+                if (count + quantity > limit)
+                    return command.Buying ? (count > 0 ? "trade.limit" : "trade.cap") : "trade.sellLimit";
+                int unit = command.Buying
+                    ? PurchaseCrystals(state, guest, offer, command.Item)
+                    : SaleCrystals(offer);
+                int total = BatchTotal(unit, quantity);
                 if (command.Buying)
                 {
-                    var key = (command.Guest, command.Item);
-                    state.Purchases.TryGetValue(key, out int count);
-                    if (count >= 2) return "trade.limit";
-                    int price = offer.Crystals - (state.Affinity[guest.Id] >= 6 ? 1 : 0);
-                    if (state.Crystals < price) return "trade.funds";
-                    state.Crystals -= price;
-                    state.Inventory.Add(command.Item, 1);
-                    state.Purchases[key] = count + 1;
+                    if (state.Crystals < total) return "trade.funds";
+                    state.Crystals = checked(state.Crystals - total);
+                    state.Inventory.Add(command.Item, quantity);
                 }
                 else
                 {
-                    if (!state.Inventory.TryRemove(command.Item, 1)) return "inventory.missing";
-                    state.Crystals = checked(state.Crystals + offer.Crystals);
+                    // 卖东西：先看自己有没有这么多货，再看客人的钱包还够不够。
+                    if (state.Inventory[command.Item] < quantity) return "inventory.missing";
+                    if (total > GuestBudgetRemaining(state, command.Guest)) return "trade.budget";
+                    state.Inventory.TryRemove(command.Item, quantity);
+                    state.Crystals = checked(state.Crystals + total);
+                    state.BudgetSpent[command.Guest] = GuestSpent(state, command.Guest) + total;
                 }
+                state.Purchases[key] = count + quantity;
                 log.Add(new LogEntry(command.Buying ? "trade.bought" : "trade.sold"));
                 return null;
             }
             return "trade.unavailable";
+        }
+
+        // ---------- 定价 / 钱包（界面也只从这里取数，不自己算）〔2026-12-12 DSH 新建〕 ----------
+
+        /// <summary>玩家卖给客人一件的实际价格：基础价 × (1 + 难度毛利)。</summary>
+        private int SaleCrystals(TradePrice offer)
+        {
+            return TradeRules.ApplyPercent(offer.Crystals, Config.Trade.SalePercent);
+        }
+
+        /// <summary>
+        /// 玩家从客人手里买一件的实际价格：基础价 × 难度进价百分比，
+        /// 首访再打折扣，好感够了再减 1 冰晶；木炭走黄牛的逐日涨价。
+        /// </summary>
+        private int PurchaseCrystals(GameState state, GuestDef guest, TradePrice offer, ItemId item)
+        {
+            int price;
+            if (item == ItemId.Charcoal)
+            {
+                // 黄牛货走自己那条线：5 + floor((天数 − 1) ÷ 3)，不叠难度进价百分比。
+                price = Config.CharcoalBaseCrystals +
+                    (state.Day - 1) / Math.Max(1, Config.CharcoalStepDays) * Config.CharcoalStepCrystals;
+            }
+            else
+            {
+                int percent = Config.Trade.PurchasePercent;
+                if (!state.MetGuests.Contains(guest.Id))
+                    percent = percent * (100 - Config.FirstVisitDiscount) / 100;
+                price = TradeRules.ApplyPercent(offer.Crystals, percent);
+            }
+            if (state.Affinity[guest.Id] >= Config.AffinityDiscountThreshold)
+                price -= Config.AffinityDiscountCrystals;
+            return Math.Max(1, price);
+        }
+
+        private int GuestSpent(GameState state, GuestId guest)
+        {
+            state.BudgetSpent.TryGetValue(guest, out int spent);
+            return spent;
+        }
+
+        /// <summary>客人这一次来访能花的冰晶上限（需求温度越高，带的钱越多）。</summary>
+        public int GuestBudget(GuestId guest)
+        {
+            int steps = (FindGuest(guest).RequiredTemperature - Config.GuestBudgetBaseTemperature) /
+                Math.Max(1, Config.GuestBudgetStepTemperature);
+            if (steps < 0) steps = 0;
+            return Config.GuestBudgetBase + steps * Config.GuestBudgetStepCrystals;
+        }
+
+        /// <summary>客人钱包还剩多少；花完就买不动了，交易自然结束。</summary>
+        public int GuestBudgetRemaining(GuestId guest)
+        {
+            return GuestBudgetRemaining(State, guest);
+        }
+
+        private int GuestBudgetRemaining(GameState state, GuestId guest)
+        {
+            return GuestBudget(guest) - GuestSpent(state, guest);
+        }
+
+        /// <summary>一件的价格：买为进价，卖为售价；这位客人不做这样东西时返回 −1。</summary>
+        public int UnitCrystals(GuestId guest, ItemId item, bool buying)
+        {
+            var def = FindGuest(guest);
+            var offers = buying ? def.Sells : def.Buys;
+            foreach (var offer in offers)
+            {
+                if (offer.Item != item) continue;
+                return buying ? PurchaseCrystals(State, def, offer, item) : SaleCrystals(offer);
+            }
+            return -1;
+        }
+
+        /// <summary>整批折扣百分比：3 份 −10%、5 份 −20%，其余 0。</summary>
+        public int BatchDiscountPercent(int quantity)
+        {
+            if (quantity >= Config.BatchLargeQuantity) return Config.BatchLargeDiscount;
+            if (quantity >= Config.BatchSmallQuantity) return Config.BatchSmallDiscount;
+            return 0;
+        }
+
+        /// <summary>整批价 = 报价合计 S − floor(S × 折扣 ÷ 100)。</summary>
+        public int BatchTotal(int unitCrystals, int quantity)
+        {
+            if (unitCrystals <= 0 || quantity <= 0) return 0;
+            return TradeRules.ApplyBatch(unitCrystals * quantity, BatchDiscountPercent(quantity));
+        }
+
+        /// <summary>一笔交易一共多少钱（含整批折扣）；界面显示用，和 Execute 的结果一致。</summary>
+        public int TradeTotal(GuestId guest, ItemId item, bool buying, int quantity)
+        {
+            int unit = UnitCrystals(guest, item, buying);
+            return unit < 0 ? -1 : BatchTotal(unit, quantity < 1 ? 1 : quantity);
+        }
+
+        /// <summary>这位客人是不是第一次来（首访折扣只在第一次有效）。</summary>
+        public bool IsFirstVisit(GuestId guest)
+        {
+            return !State.MetGuests.Contains(guest);
         }
 
         private GuestDef FindGuest(GuestId id)
@@ -290,8 +404,12 @@ namespace GameJam.Core
             bodyChange = state.BodyTemperature - body;
             if (state.BodyTemperature <= Config.LongWinterThreshold) state.Ending = Ending.LongWinter;
             else if (state.Day >= Config.DaysToSurvive) state.Ending = Ending.Spring;
+            // 〔2026-12-12 DSH 改〕今天接待过的客人算「来过」：明天起就没有首访折扣了。
+            foreach (var visitor in state.TodayVisitors)
+                state.MetGuests.Add(visitor);
             state.TodayVisitors.Clear();
             state.Purchases.Clear();
+            state.BudgetSpent.Clear();
             state.WindowOpened = false;
             state.SaplingUses = 0;
             state.HelpUsed = false;
