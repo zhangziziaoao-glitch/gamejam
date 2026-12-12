@@ -27,6 +27,8 @@ public static class GreyboxSceneBuilder
     private static Material _unlit;
     private static Sprite _block;
     private static Sprite _soft;
+    private const float CrossSeconds = 1.6f;      // 〔2026-12-12 Claude 新建〕横穿整块地板用几秒（GDD 3.1：约 1.5 秒，不超过 2 秒）
+    private const float StrideCatHeights = 2f;    // 〔2026-12-12 Claude 新建〕走路动画一个循环走几个猫身高
 
     private const string RoomDir = "Assets/Art/Room";
     private const string RoomJson = RoomDir + "/room_main.json";
@@ -740,7 +742,7 @@ public static class GreyboxSceneBuilder
         SpriteAnimator animator = playerGo.AddComponent<SpriteAnimator>();
         animator.target = playerRenderer;
         animator.frames = walkFrames;
-        animator.fps = 10f;
+        animator.fps = 10f; // 下面按走路速度重新算〔2026-12-12 Claude 改〕
 
         // ---- 灯光：屋外光只照 Default；屋里环境光照屋里各层；炉火和马灯照屋里（ART_BIBLE 9.1）----
         string[] indoorLayers = new string[] { "Floor", "Props", "Characters", "Foreground", "FX" };
@@ -784,9 +786,12 @@ public static class GreyboxSceneBuilder
         controller.glowBaseScale = glowGo.transform.localScale;
         controller.playerBaseScale = playerGo.transform.localScale;
         controller.firePosition = mouth;
-        // 火光外半径上限 = 画面宽的一半；猫横穿整块地板 0.6 秒（TASKS T05a 要求 ≤ 0.8 秒）
+        // 火光外半径上限 = 画面宽的一半
         controller.fireRadiusMax = viewW * 0.5f;
-        controller.moveSpeed = floor.bounds.size.x / 0.6f;
+        // 〔2026-12-12 Claude 改：用户和实机都说 0.6 秒横穿太快、腿跟不上，像贴地滑。
+        //   改成横穿整块地板 CrossSeconds 秒（GDD 3.1），走路动画的帧率跟着速度算：一个循环（5 帧）走 StrideCatHeights 个猫身高。〕
+        controller.moveSpeed = floor.bounds.size.x / CrossSeconds;
+        animator.fps = Mathf.Clamp(walkFrames.Length * controller.moveSpeed / (StrideCatHeights * _catH), 10f, 20f);
 
         controller.fireSource = MakeLoop(controllerGo, "Assets/Audio/fire_loop.wav", 0f);
         controller.windSource = MakeLoop(controllerGo, "Assets/Audio/wind_loop.wav", 0.5f);

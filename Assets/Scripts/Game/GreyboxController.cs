@@ -49,7 +49,7 @@ namespace GameJam.Game
         public AudioSource bgmSource;
 
         [Header("数值")]
-        public float moveSpeed = 22f;
+        public float moveSpeed = 9.65f; // 〔2026-12-12 Claude 改：搭场景时按「横穿地板 1.6 秒」重算，这里只是默认值〕
         public int maxFire = 12;
         [Range(0f, 0.4f)] public float fireIntensityMax = 0.4f;
         [Range(0f, 12f)] public float fireRadiusMax = 9.6f;
@@ -390,22 +390,63 @@ namespace GameJam.Game
                 return;
             }
 
+            // 〔2026-12-12 Claude 改：实机里猫滑进床的碰撞区后哪儿都走不了。
+            //   ①一帧拆成几小步，每步不超过脚下框高度的一半，不会一步跨进家具；
+            //   ②已经陷进去时，只要下一步不更深就放行，能自己走出来；③家具多边形的尖角戳进脚下框也算碰到。〕
             Vector2 pos = player.position;
-            Vector2 next = Vector2.MoveTowards(pos, _target, moveSpeed * dt);
+            float total = moveSpeed * dt;
+            float stepLen = Mathf.Max(0.01f, FeetHalfSize().y);
+            int steps = Mathf.Max(1, Mathf.CeilToInt(total / stepLen));
+            bool movedAny = false;
+            for (int k = 0; k < steps; k++)
+            {
+                Vector2 next = Vector2.MoveTowards(pos, _target, total / steps);
+                int here = Penetration(pos);
+                Vector2 chosen = pos;
+                bool ok = false;
+                Vector2[] tries = { next, new Vector2(next.x, pos.y), new Vector2(pos.x, next.y) };
+                for (int t = 0; t < tries.Length && !ok; t++)
+                {
+                    if ((tries[t] - pos).sqrMagnitude < 1e-8f)
+                        continue;
+                    int there = Penetration(tries[t]);
+                    if (there == 0 || (here > 0 && there <= here))
+                    {
+                        chosen = tries[t];
+                        ok = true;
+                    }
+                }
+                if (!ok && here > 0)
+                {
+                    // 陷在家具里、朝目标怎么走都更深：先往八个方向里陷得最浅的那边挪一步，把自己推出来
+                    int best = here;
+                    for (int a = 0; a < 8; a++)
+                    {
+                        float ang = a * Mathf.PI * 0.25f;
+                        Vector2 tryPos = pos + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * stepLen;
+                        int there = Penetration(tryPos);
+                        if (there < best)
+                        {
+                            best = there;
+                            chosen = tryPos;
+                            ok = true;
+                        }
+                    }
+                }
+                if (!ok)
+                    break;
+                pos = chosen;
+                movedAny = true;
+            }
 
-            if (!Blocked(next))
-                player.position = next;
-            else if (!Blocked(new Vector2(next.x, pos.y)))
-                player.position = new Vector2(next.x, pos.y);
-            else if (!Blocked(new Vector2(pos.x, next.y)))
-                player.position = new Vector2(pos.x, next.y);
-            else
+            if (!movedAny)
             {
                 _hasTarget = false;
                 if (animator != null)
                     animator.Stop();
                 return;
             }
+            player.position = pos;
 
             IsMoving = true;
             player.localScale = playerBaseScale;
@@ -429,35 +470,56 @@ namespace GameJam.Game
         }
 
         /// <summary>
-        /// 脚下那块框的 9 个点（四角、四边中点、中心）都要在地板里，且不碰任何家具。
-        /// 〔2026-12-12 Claude 改：地板和家具改成多边形，不能再用外接矩形判断〕
+        /// 脚下那块框陷进去多少：框上 5×3 个采样点里，出了地板或落在家具里的个数，
+        /// 再加上戳进框里的家具多边形顶点个数。0 = 能站。
+        /// 〔2026-12-12 Claude 改：原来只看 9 个点、只回答能不能站，家具尖角会从点之间戳进来，陷进去后就出不来〕
         /// </summary>
-        private bool Blocked(Vector2 candidate)
+        private int Penetration(Vector2 candidate)
         {
             if (playerCollider == null)
-                return false;
+                return 0;
 
             Vector2 center = candidate + PlayerColliderOffset();
-            Vector2 half = playerCollider.bounds.extents;
+            Vector2 half = FeetHalfSize();
+            int count = 0;
 
-            for (int ix = -1; ix <= 1; ix++)
+            for (int ix = -2; ix <= 2; ix++)
             {
                 for (int iy = -1; iy <= 1; iy++)
                 {
-                    Vector2 p = center + new Vector2(ix * half.x, iy * half.y);
+                    Vector2 p = center + new Vector2(ix * half.x * 0.5f, iy * half.y);
                     if (floor != null && !floor.OverlapPoint(p))
-                        return true;
+                        count++;
 
                     for (int i = 0; i < blockers.Count; i++)
                     {
                         Collider2D c = blockers[i];
                         if (c != null && c.OverlapPoint(p))
-                            return true;
+                            count++;
                     }
                 }
             }
 
-            return false;
+            for (int i = 0; i < blockers.Count; i++)
+            {
+                PolygonCollider2D poly = blockers[i] as PolygonCollider2D;
+                if (poly == null)
+                    continue;
+                Vector2[] pts = poly.points;
+                for (int j = 0; j < pts.Length; j++)
+                {
+                    Vector2 v = poly.transform.TransformPoint(pts[j] + poly.offset);
+                    if (Mathf.Abs(v.x - center.x) < half.x && Mathf.Abs(v.y - center.y) < half.y)
+                        count++;
+                }
+            }
+
+            return count;
+        }
+
+        private Vector2 FeetHalfSize()
+        {
+            return playerCollider != null ? (Vector2)playerCollider.bounds.extents : Vector2.zero;
         }
 
         /// <summary>碰撞框相对脚底的偏移（世界单位）。offset 是本地坐标，猫的精灵是缩放过的，要乘上缩放。</summary>
