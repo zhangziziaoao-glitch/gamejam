@@ -19,6 +19,15 @@
 
 ## 日志
 
+### 2026-12-12 · Claude（Codex 回来了：分工）
+- **分工**：
+  - **Codex**：做 Core，按顺序 T02 → T04 → T03（`docs/TASKS.md`）。T02 新加了摇树保底（GDD 7.1、10.3）。只改 `Assets/Scripts/Core/` 和 `tools/CoreTests/`，每个任务一个分支 `codex/Txx-<简短名>`，从最新 main 拉。
+  - **Claude**：T05a 场景、灯光和美术效果的代码照旧由 Claude 写，在 `claude/T05a-room`。**Codex 不改这个分支**，免得两边改同一份代码。
+  - **沃克巴蒂**：照旧在 Unity 里跑 T05a、截图、报错（步骤见下面“房间换成整张图分层”那条日志）。
+  - **Claude 审查** Codex 的分支（`docs/reviews/Txx.md`）。
+- **交接注意**：T05a 的 `GreyboxController.cs` 里有一个临时的 `AddWoodCommand`（在 `GameJam.Game` 命名空间），只为点壁炉能调 Core。T02 在 Core 里做正式的添柴命令后，由 Claude 在 T05a 里换过去，Codex 不用管。
+- **规则提醒（给 Codex）**：改文档和代码要在改动处标 `〔日期 Codex 改〕`（`docs/WORKFLOW.md`「文档修改规则」）；交付前三遍自检（`AGENTS.md`）。
+
 ### 2026-12-12 · Claude（房间不重绘，继续用 room_main.jpg）
 - **本次做了**：用户按 `PROMPTS.md` 1.A 在豆包里试了一张同构图重绘，自己判断“还是第一版好看”。对比结果：重绘图把构图改了（门挪到右墙，扶手椅、餐具架、箱子、木桶都没了），地板空成一大片，颜色发白，线条变成细铅笔线，右下角还有水印。定下：**房间继续用 `Assets/Art/Room/room_main.jpg`，不再重绘**；画风往参考游戏靠，交给 Unity 里的轮廓、排线、灯光和调色。改了 `ART_BIBLE.md` 5.1、`PROMPTS.md` 1.A（提示词留着备用，加了挑图要查的几条）、`TASKS.md` T15、`docs/tasks/T15-art.md`（阶段 1 改成“房间已定”）、`docs/reviews/T15.md`。
 - **分支 / 最后提交**：main（文档）。
