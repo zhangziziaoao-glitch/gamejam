@@ -39,7 +39,7 @@
 
 | # | 改什么 | 在哪 | 谁做 | 状态 |
 |---|---|---|---|---|
-| 13 | 主界面（开始画面）重画；好坏结局用整屏大图（`screen_end_good.png` / `screen_end_bad.jpg`） | WinterUI；图在 `Assets/Art/Screens/` | 沃克巴蒂（〔2026-12-12 Claude 改〕用户：「这些交给 WB」，指令见 `docs/tasks/T06b-screens.md`）；主界面要重画的话 DSH 出图 | 待做 |
+| 13 | 主界面（开始画面）重画；好坏结局用整屏大图。〔2026-12-12 Claude 改〕用户：「结局图清晰还是不够，字体都要有漂浮立体感」「主界面清晰继续优化」→ 三个画面的图已重做：底图锐化，字拆成单独一层做成立体字（描边 + 厚度），影子单独一张，游戏里字浮、影子不动；两行小字原图太糊，用思源宋体重排。预览 `img/screens_2026-12-12.jpg`，怎么摆见 `docs/tasks/T06b-screens.md` | WinterUI；图在 `Assets/Art/Screens/` | 沃克巴蒂（〔2026-12-12 Claude 改〕用户：「这些交给 WB」，指令见 `docs/tasks/T06b-screens.md`）；主界面要重画的话 DSH 出图 | 待做 |
 | 14 | 字体替换（全游戏统一一套手写感中文字体，字体文件进 `Assets/Art/Fonts/`） | 两边：`UiKit.Font`、WinterUI | Claude（main）、Codex（WinterUI） | 待做：先定字体，要能商用 |
 | 15 | 第一天新手教程：一步步指（添柴 → 摇树 → 烤 → 开窗 → 交易 → 睡觉），做完一步才指下一步，可跳过 | 两边；Core 已有 `TutorialStep` | Claude | 待做 |
 | 16 | 壁炉火光遮挡阴影现在是长方形，改成贴合壁炉拱口的半弧形 | main：房间遮挡图 `occ_*.png` / `FireplaceView` | Claude | 待做 |

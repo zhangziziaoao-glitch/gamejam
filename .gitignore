@@ -54,3 +54,6 @@ Thumbs.db
 # Python 缓存（跑 tools/ 下的脚本会生成）〔2026-12-12 Claude 新建〕
 __pycache__/
 *.pyc
+
+# 〔2026-12-12 Claude 新建〕出图用的字体（思源宋体 12 MB，下载地址见 tools/art/split_endings.py），不进 git
+tools/art/fonts/
