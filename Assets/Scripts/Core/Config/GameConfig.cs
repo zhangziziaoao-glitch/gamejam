@@ -57,8 +57,7 @@ namespace GameJam.Core
         {
             { Fruit, 30 }, { Nut, 20 }, { Mushroom, 35 }, { Fish, 45 }, { Meat, 60 }
         };
-        public int TeaBodyGain { get; set; } = 50;
-        public int UpgradedTeaBodyGain { get; set; } = 70;
+        public int TeaBodyGain { get; set; } = 70; // 〔2026-12-12 Codex 改〕
         public int DriedFruitBodyGain { get; set; } = 40;
         public int PremiumTeaBonus { get; set; } = 30;
         public int WarmNightBodyChange { get; set; } = 10;

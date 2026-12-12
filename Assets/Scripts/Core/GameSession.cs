@@ -40,6 +40,16 @@ namespace GameJam.Core
     // 〔2026-12-12 Codex 改〕
     public sealed class SleepCommand : IGameCommand { }
 
+    // 〔2026-12-12 Codex 改〕Shared by sleeping and the last paid action.
+    public sealed class NightPreview
+    {
+        public int Loss { get; internal set; }
+        public int MorningRoomTemperature { get; internal set; }
+        public int MorningBodyTemperature { get; internal set; }
+        public int BodyChange { get; internal set; }
+        public Ending Ending { get; internal set; }
+    }
+
     public sealed class Preview
     {
         public Preview(int fire, int roomTemperature, int bodyTemperature)
@@ -50,6 +60,9 @@ namespace GameJam.Core
         }
 
         public IReadOnlyList<GuestId> Visitors { get; internal set; } = Array.Empty<GuestId>();
+        public NightPreview Night { get; internal set; }
+        public bool EndsDay => Night != null;
+        // T07 supplies special guests and the confirmation prompt.
         public GuestId? NextGuest { get; internal set; }
         public int? DegreesNeeded { get; internal set; }
         public bool RequiresConfirmation { get; internal set; }
@@ -112,14 +125,23 @@ namespace GameJam.Core
 
         public static GameSession NewGame(uint seed, GameConfig config = null)
         {
-            return new GameSession(seed, config ?? new GameConfig());
+            var game = new GameSession(seed, config ?? new GameConfig());
+            game.State.GuestRandomState = game.State.RandomState ^ 0x9E3779B9u;
+            game.DrawOrdinaryGuests(game.State);
+            return game;
         }
 
         // 〔2026-12-12 Codex 改〕Only Execute publishes the evaluated snapshot.
         public static GameSession Restore(GameState saved, GameConfig config = null)
         {
             if (saved == null) throw new ArgumentNullException(nameof(saved));
-            return new GameSession(saved.RandomState, config ?? new GameConfig()) { State = saved.Snapshot() };
+            var game = new GameSession(saved.RandomState, config ?? new GameConfig()) { State = saved.Snapshot() };
+            if (game.State.TodayOrdinaryGuests.Count == 0 && game.State.Ending == Ending.None)
+            {
+                game.State.GuestRandomState = saved.RandomState ^ 0x9E3779B9u;
+                game.DrawOrdinaryGuests(game.State);
+            }
+            return game;
         }
 
         public CheckResult Check(IGameCommand command) => Evaluate(command, false).Check;
@@ -141,15 +163,28 @@ namespace GameJam.Core
             else if (command is OpenWindowCommand) reason = OpenWindow(next, log);
             else if (command is TradeCommand trade) reason = Trade(next, trade, log);
             else reason = UnsupportedCommand;
-            if (reason == null && (command is SleepCommand || next.ActionsRemaining == 0 && costs))
-                SettleNight(next, log, out loss, out bodyChange);
+            // 〔2026-12-12 Codex 改〕Freeze the action values before settlement.
             bool ok = reason == null;
             var result = ok ? next : State;
+            bool settle = ok && (command is SleepCommand || costs && next.ActionsRemaining == 0);
             var preview = new Preview(result.Fire, result.RoomTemperature, result.BodyTemperature);
+            if (settle)
+            {
+                SettleNight(next, log, out loss, out bodyChange);
+                if (command is SleepCommand)
+                    preview = new Preview(next.Fire, next.RoomTemperature, next.BodyTemperature);
+                preview.Night = new NightPreview
+                {
+                    Loss = loss, BodyChange = bodyChange, Ending = next.Ending,
+                    MorningRoomTemperature = next.RoomTemperature,
+                    MorningBodyTemperature = next.BodyTemperature
+                };
+            }
             preview.NightLoss = loss;
             preview.NightBodyChange = bodyChange;
             preview.Ending = result.Ending;
-            preview.Visitors = result.TodayVisitors.AsReadOnly();
+            preview.Visitors = command is OpenWindowCommand
+                ? result.TodayOrdinaryGuests.AsReadOnly() : result.TodayVisitors.AsReadOnly();
             preview.CrystalChange = result.Crystals - State.Crystals;
             var check = new CheckResult(ok, reason, preview, costs);
             if (!ok || !commit) return new ExecResult(check, Array.Empty<LogEntry>());
@@ -157,23 +192,29 @@ namespace GameJam.Core
             return new ExecResult(check, log.AsReadOnly());
         }
 
-        // 〔2026-12-12 Codex 改〕Sample without replacement on the preview snapshot.
-        private string OpenWindow(GameState state, List<LogEntry> log, bool automatic = false)
+        // 〔2026-12-12 Codex 改〕Draw once per morning, even when the tutorial is locked.
+        private void DrawOrdinaryGuests(GameState state)
         {
-            if (state.WindowOpened) return "window.open";
-            if (!automatic && state.Day == 1 && state.TutorialStep < 6) return "window.tutorial";
             var pool = new List<GuestId>();
             foreach (var guest in Config.Guests)
                 if (!guest.IsSpecial) pool.Add(guest.Id);
-            var random = new GameRandom(state.RandomState);
-            state.TodayVisitors.Clear();
+            var random = new GameRandom(state.GuestRandomState);
+            state.TodayOrdinaryGuests.Clear();
             for (int i = 0; i < 2; i++)
             {
                 int index = random.NextInt(pool.Count);
-                state.TodayVisitors.Add(pool[index]);
+                state.TodayOrdinaryGuests.Add(pool[index]);
                 pool.RemoveAt(index);
             }
-            state.RandomState = random.State;
+            state.GuestRandomState = random.State;
+        }
+
+        private string OpenWindow(GameState state, List<LogEntry> log, bool automatic = false)
+        {
+            if (state.WindowOpened) return "window.open";
+            if (!automatic && state.Day == 1 && state.MealsCookedToday < 2 &&
+                Config.ActionsPerDay - state.ActionsRemaining < 6) return "window.tutorial";
+            state.TodayVisitors.AddRange(state.TodayOrdinaryGuests);
             state.WindowOpened = true;
             log.Add(new LogEntry(automatic ? "window.auto" : "window.opened"));
             return null;
@@ -264,6 +305,8 @@ namespace GameJam.Core
                 return;
             }
             state.Day++;
+            state.MealsCookedToday = 0;
+            DrawOrdinaryGuests(state);
             state.ActionsRemaining = Config.ActionsPerDay;
             log.Add(new LogEntry($"day.start.{state.Day}"));
             log.Add(new LogEntry("forecast.request"));
@@ -301,8 +344,8 @@ namespace GameJam.Core
                     fireCost = Config.CookingFireCostByLevel[stove - 1];
                     int cost = -Array.Find(Config.CookingBodyChanges, band => state.RoomTemperature >= band.Minimum).Change;
                     if (stove >= 3) cost = Math.Max(Config.MinimumCookingBodyCost, cost - Config.FireplaceLevelThreeBodyCostReduction);
-                    int tea = stove >= 3 ? Config.UpgradedTeaBodyGain : Config.TeaBodyGain;
-                    body += (item == ItemId.Tea ? tea : Config.CookedBodyGains[item]) - cost;
+                    state.MealsCookedToday++;
+                    body += (item == ItemId.Tea ? Config.TeaBodyGain : Config.CookedBodyGains[item]) - cost;
                     break;
                 case DayAction.Shake:
                     body += Config.TreeBodyChangesByLevel[state.FacilityLevels[FacilityId.Tree] - 1];

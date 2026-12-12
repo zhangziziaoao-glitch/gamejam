@@ -99,7 +99,17 @@ public class DayTests
     {
         var game = GameSession.NewGame(1);
         game.State.ActionsRemaining = 1;
-        var result = game.Execute(new DayCommand(Fuel));
+        // 〔2026-12-12 Codex 改〕
+        var command = new DayCommand(Fuel);
+        var preview = game.Check(command).Preview;
+        Assert.IsTrue(preview.EndsDay);
+        Assert.AreEqual((4,43,560), (preview.Fire,preview.RoomTemperature,preview.BodyTemperature));
+        Assert.AreEqual((2,41,10), (preview.Night.Loss,preview.Night.MorningRoomTemperature,preview.Night.BodyChange));
+        Assert.AreEqual(1, game.State.Day);
+        var result = game.Execute(command);
+        Assert.AreEqual(preview.Night.MorningRoomTemperature, game.State.RoomTemperature);
+        Assert.AreEqual(preview.Night.MorningBodyTemperature, game.State.BodyTemperature);
+        Assert.AreEqual(preview.Night.Ending, game.State.Ending);
         Assert.AreEqual(2, game.State.Day);
         Assert.AreEqual("window.auto", result.Log[1].Key);
         StringAssert.StartsWith("night.fee.", result.Log[2].Key);
