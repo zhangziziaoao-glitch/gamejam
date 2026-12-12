@@ -266,30 +266,29 @@ namespace GameJam.Core
 
         // ---------- 定价 / 钱包（界面也只从这里取数，不自己算）〔2026-12-12 DSH 新建〕 ----------
 
-        /// <summary>玩家卖给客人一件的实际价格：基础价 × (1 + 难度毛利)。</summary>
+        /// <summary>玩家卖给客人一件的实际价格：报价 × (1 + 毛利)。〔2026-12-12 Claude 改：毛利读 SaleMarkupPercent〕</summary>
         private int SaleCrystals(TradePrice offer)
         {
-            return TradeRules.ApplyPercent(offer.Crystals, Config.Trade.SalePercent);
+            return TradeRules.ApplyPercent(offer.Crystals, 100 + Config.SaleMarkupPercent);
         }
 
         /// <summary>
-        /// 玩家从客人手里买一件的实际价格：基础价 × 难度进价百分比，
-        /// 首访再打折扣，好感够了再减 1 冰晶；木炭走黄牛的逐日涨价。
+        /// 玩家从客人手里买一件的实际价格：就是客人报价（GDD 9.1），
+        /// 首访打折扣，好感够了再减 1 冰晶；木炭按天数涨价。
+        /// 〔2026-12-12 Claude 改：去掉难度进价百分比〕
         /// </summary>
         private int PurchaseCrystals(GameState state, GuestDef guest, TradePrice offer, ItemId item)
         {
             int price;
             if (item == ItemId.Charcoal)
             {
-                // 黄牛货走自己那条线：5 + floor((天数 − 1) ÷ 3)，不叠难度进价百分比。
+                // 木炭走自己那条线：5 + floor((天数 − 1) ÷ 3)，不打首访折扣。
                 price = Config.CharcoalBaseCrystals +
                     (state.Day - 1) / Math.Max(1, Config.CharcoalStepDays) * Config.CharcoalStepCrystals;
             }
             else
             {
-                int percent = Config.Trade.PurchasePercent;
-                if (!state.MetGuests.Contains(guest.Id))
-                    percent = percent * (100 - Config.FirstVisitDiscount) / 100;
+                int percent = state.MetGuests.Contains(guest.Id) ? 100 : 100 - Config.FirstVisitDiscount;
                 price = TradeRules.ApplyPercent(offer.Crystals, percent);
             }
             if (state.Affinity[guest.Id] >= Config.AffinityDiscountThreshold)

@@ -78,12 +78,10 @@ namespace GameJam.Core
         public int WindowLevelThreeFirstChance { get; set; } = 70;
         public int WindowLevelThreeSecondChance { get; set; } = 40;
 
-        // 〔2026-12-12 DSH 改〕交易：难度、限购、整批折扣、客人钱包、黄牛涨价。
-        public GameDifficulty Difficulty { get; set; } = GameDifficulty.Normal;
-        public TradeRules Trade
-        {
-            get { return TradeRules.For(Difficulty); }
-        }
+        // 〔2026-12-12 DSH 改〕交易：毛利、限购、整批折扣、客人钱包、木炭涨价。
+        // 〔2026-12-12 Claude 改〕去掉四档难度：只有一套数，进价就是客人报价（GDD 9.1 已含 +1），卖货多赚 15%。
+        /// <summary>玩家卖东西给客人：报价再加这个百分比（四舍五入）。</summary>
+        public int SaleMarkupPercent { get; set; } = 15;
 
         /// <summary>玩家从客人手里买，每样每次来访最多 2 份（GDD 14、UI_CORE 4）。</summary>
         public int BuyLimitPerItem { get; set; } = 2;
@@ -96,7 +94,7 @@ namespace GameJam.Core
         public int BatchLargeQuantity { get; set; } = 5;
         public int BatchLargeDiscount { get; set; } = 20;
 
-        /// <summary>首访进价便宜（%）：客人的第一次来访，进货价打这个折扣，换他下次还来。</summary>
+        /// <summary>首访进价便宜（%）：客人第一次来，从他手里买东西便宜这么多。</summary>
         public int FirstVisitDiscount { get; set; } = 25;
         /// <summary>好感 ≥ 这个数，每件进价再便宜 1 冰晶。</summary>
         public int AffinityDiscountThreshold { get; set; } = 6;
@@ -108,7 +106,7 @@ namespace GameJam.Core
         public int GuestBudgetStepTemperature { get; set; } = 10;
         public int GuestBudgetStepCrystals { get; set; } = 4;
 
-        /// <summary>黄牛货（木炭）：基础 5 冰晶，每 3 天涨 1 冰晶。</summary>
+        /// <summary>木炭越往后越贵：基础 5 冰晶，每 3 天涨 1 冰晶（逼玩家早囤）。</summary>
         public int CharcoalBaseCrystals { get; set; } = 5;
         public int CharcoalStepDays { get; set; } = 3;
         public int CharcoalStepCrystals { get; set; } = 1;
