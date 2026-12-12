@@ -41,9 +41,9 @@ photorealistic, 3D render, CGI, glossy plastic, airbrushed shading on objects, s
 ### A. 主视角房间：一整张图 `room_main`〔2026-12-12 Claude 改：整节重写，原来的“分块生成”作废〕
 用户定了一整张图画全屋（`ART_BIBLE.md` 4.1、5.1）。现在用的是 `Assets/Art/Room/room_main.jpg`（豆包出的转角剖面小木屋）；下一步把它按同一构图重绘成更像参考游戏的画风。会挡住猫的家具**不单独生成**，重绘图出来后从同一张图里抠（`tools/art/cut_room.py`）。
 
-**A1 重绘**（豆包、即梦这类能上传参考图的工具）：上传 `room_main.jpg`，提示词：
+**A1 重绘**（豆包、即梦这类能上传参考图的工具）〔2026-12-12 Claude 改〕：上传两张图——第 1 张 `room_main.jpg`（管构图），第 2 张一张《林间暖巢》原图（管画风，本机 `Art_Source/references_local/`）；提示词：
 ```
-参考图重绘，保持构图、机位和每件家具的位置、大小完全不变，只换画风。
+按第 1 张图重绘，保持构图、机位和每件家具的位置、大小完全不变；第 2 张图只学它的画风（线条、上色、排线），不要照搬第 2 张图里的任何家具、角色和摆设。
 冬天雪地里的一间小木屋，转角斜俯视剖面，看得见后墙和右墙，没有屋顶和屋梁，矮原木墙的切口上压着雪，四周是雪地。
 画风：手绘绘本插画；粗细不匀、略带手抖的深褐色墨线，每件家具的外轮廓线比里面的线更粗；平涂上色，颜色偏灰、低饱和；暗部和墙根用密集的钢笔排线；造型更圆润敦厚；带一点纸张纹理。
 把窗边的小松树换成红陶盆里的一棵阔叶小茶树；门边墙上挂一块空白小木牌。
@@ -52,7 +52,7 @@ photorealistic, 3D render, CGI, glossy plastic, airbrushed shading on objects, s
 ```
 **挑图标准**：门的大小和原图一样（猫高 = 门高 ÷ 1.6）；地板中间空着；没有光斑；线条有粗细变化、家具外轮廓更粗；过 `ART_BIBLE.md` 第 12 节清单。挑中后按 `ART_BIBLE.md` 5.1「换图怎么做」重量坐标。
 
-> 只学画风，不照抄参考游戏的家具造型和构图；参考游戏的截图不要上传给出图工具（`docs/tasks/T15-art.md` 第 1 条）。
+> 只学画风，不照抄参考游戏的家具造型、角色和构图；挑图时逐件查，出现它那边的东西就不用（`docs/tasks/T15-art.md` 第 1 条）。〔2026-12-12 Claude 改〕
 
 ### B. 窗口第一视角 `view_window_bg.png` + `view_window_frame.png`
 ```
@@ -90,7 +90,7 @@ Layout: on the left, three full-body views (front, side, back) standing in light
 ```
 
 ### 玩家猫：主视角精灵 `player_cat_*`
-**参考图**：已通过的 `player_cat_sheet.jpg`（造型）+ 风格锚点。
+**参考图**：玩家猫设定图（管造型；Codex 第一阶段那张只参考造型）+ 一张《林间暖巢》原图（管画风）。〔2026-12-12 Claude 改〕
 ```
 [STYLE] [CHAR_STYLE]
 The same tabby cat from the reference sheet, identical outfit and colours, full body, {DIRECTION}, {POSE}, seen from a three-quarter top-down angle of about 30 to 35 degrees, matching the cutaway room, small readable silhouette.
@@ -106,7 +106,7 @@ Character sprite, isolated on a fully transparent background, PNG with alpha, 25
 - 不需要表情：脸保持两点眼睛和小鼻子，所有帧一致。
 
 ### 十五位客人
-**参考图（必须传，如果模型支持）**：该角色的设定图 `docs/art/characters/guest_<名字>_sheet.jpg`（造型）+ 两张风格锚点：已通过的 `player_cat_sheet.jpg` 和 `guest_redfox.png`（画风）。造型、服装、配色、比例以设定图为准，下面的文字只是补充。
+**参考图（必须传，如果模型支持）**：该角色的设定图 `docs/art/characters/guest_<名字>_sheet.jpg`（造型）+ 一张《林间暖巢》原图（画风）。〔2026-12-12 Claude 改〕造型、服装、配色、比例以设定图为准，下面的文字只是补充。
 
 ```
 [STYLE] [CHAR_STYLE]
