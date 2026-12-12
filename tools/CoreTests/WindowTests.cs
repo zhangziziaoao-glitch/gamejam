@@ -9,9 +9,9 @@ public class WindowTests
     {
         var game = GameSession.NewGame(31);
         var open = new OpenWindowCommand();
-        game.State.TutorialStep = 5;
+        game.State.ActionsRemaining = 3;
         Assert.AreEqual("window.tutorial", game.Check(open).ReasonKey);
-        game.State.TutorialStep++;
+        game.State.ActionsRemaining--;
         var check = game.Check(open);
         Assert.IsFalse(check.CostsAction);
         Assert.IsFalse(check.Preview.RequiresConfirmation);
@@ -23,6 +23,46 @@ public class WindowTests
         foreach (var guest in game.Config.Guests)
             if (guest.IsSpecial) CollectionAssert.DoesNotContain(game.State.TodayVisitors, guest.Id);
         Assert.IsFalse(game.Check(open).Ok);
+    }
+
+    // 〔2026-12-12 Codex 改〕
+    [TestCase(false)]
+    [TestCase(true)]
+    public void CookingUnlocksRegardlessOfOrder(bool tea)
+    {
+        var game = GameSession.NewGame(11);
+        DayTests.Apply(game, new DayCommand(DayAction.Fuel, ItemId.Charcoal));
+        DayTests.Apply(game, new DayCommand(DayAction.Fuel));
+        DayTests.Apply(game, new DayCommand(DayAction.Cook, ItemId.Nut));
+        Assert.IsFalse(game.Check(new OpenWindowCommand()).Ok);
+        if (tea) game.State.FacilityLevels[FacilityId.Fireplace] = 3;
+        DayTests.Apply(game, new DayCommand(DayAction.Cook, tea ? ItemId.Tea : ItemId.Fruit));
+        DayTests.Apply(game, new OpenWindowCommand());
+    }
+
+    [Test]
+    public void SixShakesUnlockAndDoNotRerollVisitors()
+    {
+        var game = GameSession.NewGame(12);
+        var other = GameSession.NewGame(12);
+        var open = new OpenWindowCommand();
+        var dawn = game.Check(open).Preview.Visitors;
+        Assert.AreEqual(2, dawn.Count);
+        for (int i = 0; i < 6; i++)
+        {
+            Assert.IsFalse(game.Check(open).Ok);
+            DayTests.Apply(game, new DayCommand(DayAction.Shake));
+            CollectionAssert.AreEqual(dawn, game.Check(open).Preview.Visitors);
+        }
+        game = GameSession.Restore(game.State);
+        DayTests.Apply(game, open);
+        CollectionAssert.AreEqual(other.State.TodayOrdinaryGuests, game.State.TodayVisitors);
+        DayTests.Apply(game, new SleepCommand());
+        DayTests.Apply(other, new SleepCommand());
+        Assert.AreEqual(10, other.State.Crystals);
+        Assert.AreEqual(2, game.State.TodayOrdinaryGuests.Count);
+        CollectionAssert.AreEqual(other.State.TodayOrdinaryGuests, game.State.TodayOrdinaryGuests);
+        Assert.IsEmpty(game.State.TodayVisitors);
     }
 
     [TestCase(0, 5)]

@@ -32,6 +32,10 @@ namespace GameJam.Core
 
         // 〔2026-12-12 Codex 改〕Drop protection and RNG are part of the same save snapshot.
         public bool LastTreeShakeEmpty { get; internal set; }
+        // 〔2026-12-12 Codex 改〕Keep the dawn roster independent of tree rolls.
+        public uint GuestRandomState { get; internal set; }
+        public List<GuestId> TodayOrdinaryGuests { get; private set; } = new List<GuestId>();
+        public int MealsCookedToday { get; internal set; }
         public int TutorialStep { get; internal set; }
         public Ending Ending { get; internal set; }
         public int ColdWaveBonus { get; internal set; }
@@ -47,6 +51,7 @@ namespace GameJam.Core
             copy.Inventory = new Inventory(Inventory.Counts);
             copy.FacilityLevels = new Dictionary<FacilityId, int>(FacilityLevels);
             copy.Affinity = new Dictionary<GuestId, int>(Affinity);
+            copy.TodayOrdinaryGuests = new List<GuestId>(TodayOrdinaryGuests);
             copy.TodayVisitors = new List<GuestId>(TodayVisitors);
             copy.Purchases = new Dictionary<(GuestId, ItemId), int>(Purchases);
             return copy;
