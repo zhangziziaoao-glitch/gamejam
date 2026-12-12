@@ -43,6 +43,10 @@ namespace GameJam.UI
             if (game == null)
                 game = FindFirstObjectByType<GameController>();
 
+            _kit = Resources.Load<Texture2D>("T05UiKit");
+            _visitorBoard = Resources.Load<Texture2D>("T05VisitorBoard");
+            _windowView = Resources.Load<Texture2D>("T05WindowView");
+            _windowForeground = Resources.Load<Texture2D>("T05WindowForeground");
             _font = Font.CreateDynamicFontFromOSFont("Microsoft YaHei", 18);
         }
 
@@ -66,7 +70,7 @@ namespace GameJam.UI
 
         private void OnInteract(Hotspot hotspot)
         {
-            _open = hotspot;
+            OpenPanel(hotspot);
         }
 
         private void OnStateChanged(GameState state)
@@ -87,6 +91,9 @@ namespace GameJam.UI
             // 点场景物件：点一下高亮，再点同一个打开面板。〔2026-12-12 DSH 改〕
             if (Input.GetMouseButtonDown(0))
             {
+                var point = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
+                if (_open == Hotspot.Window ? BillRect.Contains(point) :
+                    (_open.HasValue ? point.x >= Screen.width*.5f : TicketRect.Contains(point))) return;
                 Camera cam = Camera.main;
                 if (cam == null)
                     return;
@@ -108,6 +115,10 @@ namespace GameJam.UI
 
         private void OpenPanel(Hotspot hotspot)
         {
+            _guestIndex=0;
+            _confirmOpen=false;
+            _tradeScroll=Vector2.zero;
+            _tradeQuantity=1;
             _open = hotspot;
             ClearHighlight();
         }
@@ -193,11 +204,16 @@ namespace GameJam.UI
 
             EnsureStyles();
 
+            // 〔2026-12-12 Codex 改〕先画窗台，再叠告示板和状态。
+            if (_open == Hotspot.Window && _windowView != null)
+                DrawWindowView();
+
             if (showHud)
                 DrawHud();
 
             if (_open.HasValue)
                 DrawPanel(_open.Value);
+            else if (showHud) DrawTicket();
 
             if (!string.IsNullOrEmpty(_message))
                 GUI.Label(new Rect(24f, Screen.height - 46f, Screen.width - 48f, 30f), _message, _label);
@@ -241,7 +257,7 @@ namespace GameJam.UI
             switch (hotspot)
             {
                 case Hotspot.Window:
-                    DrawWindowPanel(x, y, w);
+                    DrawWindowPanel();
                     break;
                 case Hotspot.Fireplace:
                     DrawFireplacePanel(x, y, w);
@@ -255,89 +271,237 @@ namespace GameJam.UI
             }
         }
 
-        private void DrawWindowPanel(float x, float y, float w)
+        // 〔2026-12-12 Codex 改〕账单只取原稿的边框和空白纸纹，数字由 Core 提供。
+        private Texture2D _kit;
+        private Texture2D _visitorBoard;
+        private Texture2D _windowView;
+        private Texture2D _windowForeground;
+        private readonly Dictionary<GuestId, Texture2D> _portraits = new Dictionary<GuestId, Texture2D>();
+        private int _guestIndex;
+        private bool _confirmOpen;
+        private Vector2 _tradeScroll;
+        // 〔2026-12-12 DSH 改〕一笔成交几件：1 / 3 / 5，3 和 5 吃整批折扣。
+        private int _tradeQuantity = 1;
+        private static readonly Color Ink = new Color32(66, 39, 29, 255);
+        private static readonly Color Rust = new Color32(143, 54, 37, 255);
+        private static readonly Color Pine = new Color32(44, 89, 78, 255);
+
+        private Rect TicketRect => new Rect(Screen.width - 94, 91, 76, 70);
+        private Rect BillRect
         {
-            GameState s = game.Session.State;
-            GUI.Label(new Rect(x, y, w, 30f), "窗口", _title);
-            y += 38f;
-
-            // 开窗按钮：一直显示「现在开窗会来……」，第一天锁着也能预览。
-            CheckResult openCheck = game.Check(new OpenWindowCommand());
-            string who = GuestNames(openCheck.Preview.Visitors);
-            GUI.Label(new Rect(x, y, w, 26f), "现在开窗会来：" + (who.Length > 0 ? who : "（还没有）"), _label);
-            y += 32f;
-
-            DrawCommandButton(new Rect(x, y, w, 54f), "开窗", new OpenWindowCommand(), openCheck);
-            y += 66f;
-
-            if (!s.WindowOpened)
+            get
             {
-                GUI.Label(new Rect(x, y, w, 26f), "窗还关着。开了窗才能交易。", _label);
-                return;
-            }
-
-            if (s.TodayVisitors.Count == 0)
-            {
-                GUI.Label(new Rect(x, y, w, 26f), "今天没有客人进门。", _label);
-                return;
-            }
-
-            for (int i = 0; i < s.TodayVisitors.Count; i++)
-            {
-                GuestId id = s.TodayVisitors[i];
-                GuestDef def = FindGuest(id);
-                if (def == null)
-                    continue;
-
-                GUI.Label(new Rect(x, y, w, 28f), def.Name + "  " + UiText.Hearts(s.Affinity[id]) +
-                    "    要 " + def.RequiredTemperature + "°", _title);
-                y += 32f;
-
-                int fee = game.Session.HeatingFee(id, s.RoomTemperature);
-                GUI.Label(new Rect(x, y, w, 26f), "取暖费（按现在的室温）" + fee + " 冰晶", _label);
-                y += 32f;
-
-                y = DrawTradeRow(x, y, w, id, def.Sells, true);
-                y = DrawTradeRow(x, y, w, id, def.Buys, false);
-                y += 12f;
+                float w = Mathf.Min(410, Screen.width * .36f);
+                return new Rect(Screen.width - w - 14, 86, w, Mathf.Min(512, Screen.height - 142));
             }
         }
 
-        private float DrawTradeRow(float x, float y, float w, GuestId id, IReadOnlyList<TradePrice> offers, bool buying)
+        private void Patch(Rect rect, float x, float y, float w, float h)
+        {
+            if (_kit == null) return;
+            GUI.DrawTextureWithTexCoords(rect, _kit,
+                new Rect(x / 1535f, 1 - (y+h) / 1536f, w / 1535f, h / 1536f));
+        }
+
+        private void Board(Rect r)
+        {
+            if (_visitorBoard == null)
+            {
+                Fill(r, new Color32(241, 224, 192, 255));
+                return;
+            }
+
+            GUI.DrawTexture(r, _visitorBoard, ScaleMode.StretchToFill, true);
+        }
+
+        private static void Fill(Rect r, Color color)
+        {
+            Color old = GUI.color;
+            GUI.color = color;
+            GUI.DrawTexture(r, Texture2D.whiteTexture);
+            GUI.color = old;
+        }
+
+        private void Write(Rect r, string text, int size, Color ink, bool center=false, bool bold=false)
+        {
+            var style = new GUIStyle(_label);
+            style.fontSize = size;
+            style.alignment = center ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft;
+            style.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
+            style.normal.textColor = ink;
+            GUI.Label(r,text,style);
+        }
+
+        private void DrawTicket()
+        {
+            Rect r = TicketRect;
+            if (r.Contains(Event.current.mousePosition)) r.y -= 2;
+            Board(r);
+            for (int i=0; i<3; i++)
+            {
+                Fill(new Rect(r.x+15,r.y+19+i*8,3,3),Ink);
+                Fill(new Rect(r.x+22,r.y+19+i*8,30-i*4,2),Ink);
+            }
+            Write(new Rect(r.x,r.y+38,76,20),"来客",13,Rust,true,true);
+            if (GUI.Button(TicketRect, GUIContent.none, GUIStyle.none)) OpenPanel(Hotspot.Window);
+        }
+
+        private bool PaperButton(Rect r, string text, bool enabled, Color color)
+        {
+            bool hover = enabled && r.Contains(Event.current.mousePosition);
+            Fill(r, enabled ? color : new Color32(149,128,105,255));
+            Fill(new Rect(r.x+1,r.y+1,r.width-2,r.height-2),
+                hover ? new Color32(255,235,185,255) : new Color32(236,213,176,255));
+            Write(r,text,15,enabled ? color : Ink,true,true);
+            return enabled && GUI.Button(r,GUIContent.none,GUIStyle.none);
+        }
+
+        // 〔2026-12-12 Codex 改〕雪景、窗外客人和室内窗台依次叠放。
+        private void DrawWindowView()
+        {
+            float scale = Mathf.Max((float)Screen.width / _windowView.width, (float)Screen.height / _windowView.height);
+            float width = _windowView.width * scale;
+            float height = _windowView.height * scale;
+            var view = new Rect((Screen.width - width) * .5f, Screen.height - height, width, height);
+            GUI.DrawTexture(view, _windowView);
+
+            GameState state = game.Session.State;
+            if (!state.WindowOpened || state.TodayVisitors.Count == 0 || _windowForeground == null)
+                return;
+
+            GuestId id = state.TodayVisitors[Mathf.Clamp(_guestIndex, 0, state.TodayVisitors.Count - 1)];
+            if (!_portraits.TryGetValue(id, out Texture2D portrait))
+            {
+                string name = id.ToString().ToLowerInvariant();
+                portrait = Resources.Load<Texture2D>("T05Visitors/window_" + name)
+                    ?? Resources.Load<Texture2D>("T05Visitors/guest_" + name);
+                _portraits[id] = portrait;
+            }
+
+            if (portrait != null)
+            {
+                bool hasHalfBody = portrait.name.StartsWith("window_", StringComparison.Ordinal);
+                float portraitHeight = height * (hasHalfBody ? .62f : .444f);
+                float footLine = hasHalfBody ? .923f : .93f;
+                float portraitWidth = portraitHeight * portrait.width / portrait.height;
+                var position = new Rect(view.x + width * .48f - portraitWidth * .5f,
+                    view.y + height * footLine - portraitHeight, portraitWidth, portraitHeight);
+
+                Color previousColor = GUI.color;
+                GUI.color = new Color(.91f, .94f, 1f);
+                GUI.DrawTexture(position, portrait, ScaleMode.ScaleToFit, true);
+                GUI.color = previousColor;
+                GUI.DrawTexture(view, _windowForeground, ScaleMode.StretchToFill, true);
+            }
+        }
+
+        private void DrawWindowPanel()
         {
             GameState s = game.Session.State;
-            GUI.Label(new Rect(x, y, w, 26f), buying ? "他卖（点一下买）：" : "他收（点一下卖）：", _label);
-            y += 30f;
-
-            if (offers.Count == 0)
+            Rect r = BillRect;
+            Board(r);
+            GUI.BeginGroup(r);
+            float x = r.width*.12f, w = r.width-2*x;
+            Write(new Rect(x,r.height*.063f,w-25,29),"第 " + s.Day + " 天   ·   来 客 簿",18,new Color32(255,242,208,255),true,true);
+            if (PaperButton(new Rect(r.width - 68, r.height * .076f, 29, 25), "×", true, Rust)) ClosePanel();
+            float top = 96;
+            var open = new OpenWindowCommand();
+            CheckResult check = game.Check(open);
+            int count = s.TodayVisitors.Count;
+            float height = Mathf.Max(65,r.height-top-60);
+            GuestDef guest = null;
+            if (s.WindowOpened && count>0)
             {
-                GUI.Label(new Rect(x, y, w, 26f), buying ? "（这位不卖东西）" : "（这位不收东西）", _label);
-                return y + 32f;
+                _guestIndex = Mathf.Clamp(_guestIndex,0,count-1);
+                guest = FindGuest(s.TodayVisitors[_guestIndex]);
             }
-
-            int count = offers.Count;
-            float gap = 8f;
-            float buttonWidth = (w - gap * (count - 1)) / count;
-            float cx = x;
-
-            for (int i = 0; i < count; i++)
+            float contentH = guest==null ? 210 : 164+44*(guest.Sells.Count+guest.Buys.Count);
+            _tradeScroll = GUI.BeginScrollView(new Rect(x,top,w+14,height), _tradeScroll, new Rect(0,0,w,contentH));
+            if (!s.WindowOpened)
             {
-                ItemId item = offers[i].Item;
-                TradeCommand command = new TradeCommand(id, item, buying);
-                CheckResult check = game.Check(command);
+                Write(new Rect(0,5,w,28),"今日预计来客",18,Ink,false,true);
+                Write(new Rect(0,37,w,45),GuestNames(check.Preview.Visitors),20,Pine,false,true);
+                Fill(new Rect(0,88,w,1),new Color(0.45f,.26f,.14f,.45f));
+                string reason = check.ReasonKey == "window.tutorial"
+                    ? "首日烹饪 2 次或用掉 6 次行动后可开窗"
+                    : UiText.Reason(check.ReasonKey);
+                Write(new Rect(0,94,w,53),check.Ok ? PreviewText(s,check.Preview,true) : reason,15,Ink);
+                string cost = check.CostsAction ? "行动 −1" : "免费";
+                if (PaperButton(new Rect(0,153,w,39), check.Ok ?
+                    (_confirmOpen ? "确认开窗" : "打开窗户") + "   ·   " + cost : "暂未解锁",check.Ok,Rust))
+                {
+                    if (_confirmOpen) { ExecuteReceipt(open,"开窗"); _confirmOpen=false; }
+                    else _confirmOpen=true;
+                }
+            }
+            else if (guest==null) Write(new Rect(0,10,w,45),"今天没有客人进门。",17,Ink);
+            else
+            {
+                float tab=w/count;
+                for(int i=0;i<count;i++)
+                {
+                    var def=FindGuest(s.TodayVisitors[i]);
+                    if (PaperButton(new Rect(tab*i,0,tab-3,32),def.Name,true,i==_guestIndex?Rust:Pine))
+                    { _guestIndex=i; _tradeScroll=Vector2.zero; }
+                }
+                Write(new Rect(0,37,w,25),guest.Name+"   "+UiText.Hearts(s.Affinity[guest.Id]),16,Rust,false,true);
+                Write(new Rect(0,63,w,26),"需要 "+guest.RequiredTemperature+"°    取暖费 "+game.Session.HeatingFee(guest.Id,s.RoomTemperature)+" 冰晶",15,Ink);
+                // 〔2026-12-12 DSH 改〕客人的钱包和首访标记：预算扣完就买不动了。
+                Write(new Rect(0,86,w,22),"钱包 "+game.Session.GuestBudgetRemaining(guest.Id)+"/"+game.Session.GuestBudget(guest.Id)
+                    +" 冰晶"+(game.Session.IsFirstVisit(guest.Id)?"    首访进价 −"+game.Session.Config.FirstVisitDiscount+"%":""),13,Ink);
+                DrawQuantityRow(w,113);
+                float y=150;
+                DrawOffers(guest.Id,guest.Sells,true,w,ref y);
+                DrawOffers(guest.Id,guest.Buys,false,w,ref y);
+            }
+            GUI.EndScrollView();
+            GUI.EndGroup();
+        }
 
+        /// <summary>一笔几件：1 / 3 / 5。3 和 5 的按钮上直接写折扣。〔2026-12-12 DSH 新建〕</summary>
+        private void DrawQuantityRow(float w,float y)
+        {
+            int[] quantities={1,3,5};
+            float gap=4f;
+            float bw=(w-gap*2)/3f;
+            for(int i=0;i<quantities.Length;i++)
+            {
+                int q=quantities[i];
+                int discount=game.Session.BatchDiscountPercent(q);
+                string label="卖 ×"+q+(discount>0?"  −"+discount+"%":"");
+                if(PaperButton(new Rect((bw+gap)*i,y,bw,30),label,true,_tradeQuantity==q?Rust:Pine))
+                    _tradeQuantity=q;
+            }
+        }
+
+        private void DrawOffers(GuestId id,IReadOnlyList<TradePrice> offers,bool buy,float w,ref float y)
+        {
+            int quantity=buy?1:_tradeQuantity;
+            foreach (var offer in offers)
+            {
+                var cmd=new TradeCommand(id,offer.Item,buy,quantity);
+                var check=game.Check(cmd);
+                string name=UiText.Item(offer.Item);
                 int bought;
-                s.Purchases.TryGetValue((id, item), out bought);
-
-                string label = (buying ? "买 " : "卖 ") + UiText.Item(item) + " " + check.Preview.CrystalChange;
-                if (buying)
-                    label += "（" + bought + "/2）";
-
-                DrawCommandButton(new Rect(cx, y, buttonWidth, 54f), label, command, check, compact: true);
-                cx += buttonWidth + gap;
+                game.Session.State.Purchases.TryGetValue((id,offer.Item),out bought);
+                int limit=buy?game.Session.Config.BuyLimitPerItem:game.Session.Config.SellLimitPerItem;
+                int unit=game.Session.UnitCrystals(id,offer.Item,buy);
+                string delta=check.Preview.CrystalChange.ToString("+0;-0;0");
+                Write(new Rect(0,y,w-79,21),name+"  "+unit+" 冰晶  已 "+bought+"/"+limit,15,Ink,false,true);
+                Write(new Rect(0,y+19,w-75,23),check.Ok?
+                    "冰晶 "+delta+"  ·  "+(quantity>1?quantity+" 件整批  ·  不耗行动":"不耗行动"):
+                    UiText.Reason(check.ReasonKey),13,check.Ok?Pine:Rust);
+                string verb=buy?"买入":"卖出";
+                if(PaperButton(new Rect(w-68,y+3,67,34),verb,check.Ok,buy?Rust:Pine))
+                    ExecuteReceipt(cmd,verb+name);
+                y+=44;
             }
+        }
 
-            return y + 62f;
+        private void ExecuteReceipt(IGameCommand cmd,string name)
+        {
+            var result=game.Execute(cmd);
+            _message=result.Check.Ok?name+"成功":UiText.Reason(result.Check.ReasonKey);
         }
 
         private void DrawFireplacePanel(float x, float y, float w)

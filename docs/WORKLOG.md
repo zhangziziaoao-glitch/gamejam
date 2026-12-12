@@ -19,6 +19,28 @@
 
 ## 日志
 
+### 2026-12-12 · DSH（用户追加「单纯交易」：毛利、客人钱包、整批折扣）
+- **本次做了**：用户给了「深空当铺去掉砍价后的单纯交易」拆解（定价 → 预算 → 限购/整批 → 结算），要求落进 `UiDevRoot` 交易面板。三块都做了：售价 ×(1+毛利)、客人钱包封顶、3 件 −10% / 5 件 −20% 整批折扣，另外把首访 −25% 和木炭逐日涨价一起写进 Core。所有数值集中在新的 `Assets/Scripts/Core/Config/TradeRules.cs`（四档难度表）和 `GameConfig`，界面只读 Core 的公开读数。
+- **改了 Core**：`GameSession.cs`（`TradeCommand.Quantity`、交易重写、`GuestBudget*` / `UnitCrystals` / `BatchTotal` / `TradeTotal` / `IsFirstVisit`）、`GameConfig.cs`、`GameState.cs`（`BudgetSpent`、`MetGuests`）。**Codex 的 `codex/T06-save` 也在改 Core，合并时会撞**，见下面「坑」。
+- **界面**：窗口面板加钱包 `x/y`、首访标记、`卖 ×1 / ×3 −10% / ×5 −20%` 三档数量按钮；交易行显示单价和已成交份数。
+- **测试**：新增 `tools/CoreTests/TradeRuleTests.cs`（11 条），改写 `WindowTests.BuyLimitSellBudgetAndRestore`（首访 −25%、钱包 8 冰晶、卖第 3 件就超预算）。
+- **分支 / 最后提交**：`codex/T05-ui`（本条提交，未推送）
+- **停在哪里**：Core + 界面 + 测试都写完，编译和单元测试跑过；**没在 Unity 里点过**（本机没有这个工程的编辑器）。
+- **下一步**：①人类成员 / 沃克巴蒂在 Unity 里打开窗口面板，选「卖 ×3」「卖 ×5」，看钱包数往下掉、整批价对不对；②Claude 裁定 GDD 9.4 要不要按这五条改写（售价 +15%、进价 +15%、客人钱包、卖货上限 5、首访/黄牛），`docs/handoff/T05.md` 第 6 节列了全部冲突点；③Unity 导入后提交 `TradeRules.cs.meta`。
+- **坑和注意事项**：
+  - 本机只有 .NET 8 SDK，仓库 `tools/CoreTests/CoreTests.csproj` 要 `net10.0`，`dotnet test` 直接报 NETSDK1045。用一份指向同源文件的 `net8.0` 副本 csproj 跑，55 项全过。
+  - Unity 侧编译检查的土办法：拿本机 `C:\Program Files\Tuanjie\Hub\Editor\2022.3.62t19\Editor\Data\Managed\UnityEngine\*.dll` 当引用编 `Assets/Scripts/**`，0 error 0 warning。
+  - `GameState` 多了两个字段（`BudgetSpent`、`MetGuests`），T06a 存档要一起存，不然读档后首访折扣会重新生效、钱包会复原。
+- **额度**：未因额度中断。
+
+### 2026-12-12 · Codex（T05 窗台分层试玩）
+- 告示板裁为透明边缘并清除示例内容。窗台底边对齐，依次绘制雪景、半身来客和前景窗框。窗台只遮住立绘下缘。首日乌鸦和小熊使用依据本项目设定图重绘的高清半身立绘，其余访客仍用现有头像。对照用户提供的两段视频检查线条清晰度，并保留原尺寸 Unity 截图。
+- 自检 1：Unity 6000.0.64f1 编译，EditMode 8/8；两次烤食后开窗成功，Console 无报错。
+- 自检 2：检查按 Core 选择来客，立绘仅在开窗后显示。
+- 自检 3：回读乌鸦、小熊两张 Game 视图截图，检查边缘、前后遮挡和立绘切换。
+- 范围：本地 UI_Dev 试玩。主场景接线和 T05 整体验收待续。
+
+
 ### 2026-12-12 · Claude（Codex 回来了：T06a 存档；回 DSH 的两个疑点；界面定用 ui_kit_v1）
 - **给 Codex（现在开始）**：做 **T06a 存档**，要求全在 `docs/tasks/T06-save.md`。分支从最新 main 拉 `codex/T06-save`。只动 Core、`tools/CoreTests/`、新的 `SaveService.cs` 和 EditMode 测试；`GameController.cs`、`Assets/Scripts/UI/`（DSH 的 T05）和房间、场景文件（Claude 的 T05a）都别碰。
 - **给 DSH（T05）**：`docs/reviews/T05.md`。
