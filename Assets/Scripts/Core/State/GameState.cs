@@ -3,6 +3,9 @@ using System.Collections.Generic;
 
 namespace GameJam.Core
 {
+    // 〔2026-12-12 Codex 改〕
+    public enum Ending { None, Spring, LongWinter }
+
     [Serializable]
     public sealed class GameState
     {
@@ -30,7 +33,11 @@ namespace GameJam.Core
         // 〔2026-12-12 Codex 改〕Drop protection and RNG are part of the same save snapshot.
         public bool LastTreeShakeEmpty { get; internal set; }
         public int TutorialStep { get; internal set; }
-        public bool NightPending { get; internal set; }
+        public Ending Ending { get; internal set; }
+        public int ColdWaveBonus { get; internal set; }
+        public bool HelpUsed { get; internal set; }
+        public bool EventResolved { get; internal set; }
+        public bool LampOilUsed { get; internal set; }
         public ItemId? Sapling { get; internal set; }
         public int SaplingUses { get; internal set; }
 
