@@ -14,7 +14,7 @@ namespace GameJam.Core
         public int version = 1;
         // 〔2026-12-12 Codex 改〕旧存档缺少格子时由原始库存恢复。
         public int[] Cells, Chest;
-        public int Exchanged, StoryDay;
+        public int Exchanged;
         public bool Endless;
         public bool LastTreeShakeEmpty;
         public uint GuestRandomState;
@@ -62,7 +62,7 @@ namespace GameJam.Core
             Crystals = state.Crystals,
             RandomState = state.RandomState,
             WindowOpened = state.WindowOpened,
-            Chest = (int[])state.Chest.Clone(), Cells = (int[])state.Cells.Clone(), Exchanged = state.Exchanged, StoryDay = state.StoryDay, Endless = state.Endless,
+            Cells = (int[])state.Cells.Clone(), Exchanged = state.Exchanged, Endless = state.Endless,
             hasSapling = state.Sapling.HasValue,
             sapling = state.Sapling.GetValueOrDefault(),
             Inventory = (int[])state.Inventory.Counts.Clone(),
@@ -137,16 +137,35 @@ namespace GameJam.Core
                 if (!state.MetGuests.Add(guest)) return false;
             state.TodayVisitors.AddRange(TodayVisitors);
             state.TodayOrdinaryGuests.AddRange(TodayOrdinaryGuests);
-            if (Chest != null && Chest.Length != 0) state.Chest = (int[])Chest.Clone();
             state.Exchanged = Exchanged;
             state.Endless = Endless;
-            if (StoryDay > 0) state.StoryDay = StoryDay;
             if (Cells == null || Cells.Length == 0)
             {
                 state.Cells = new int[Pack.Initial];
                 if (!Pack.Sync(state)) return false;
             }
             else state.Cells = (int[])Cells.Clone();
+            // 旧测试存档保留现有物资。超过九格时拒绝载入，防止静默丢失。
+            if (state.Cells.Length == 13 || state.Cells.Length == 17 || state.Cells.Length == 21 || state.Cells.Length == 25)
+            {
+                var old = state.Cells;
+                state.Cells = new int[Pack.Limit];
+                for(int i=0;i<old.Length;i++)
+                {
+                    int value=old[i];
+                    if(value==0)continue;
+                    if(value/100>=15 && value/100<=19)value=901+value%100-1;
+                    if(i<Pack.Quick)state.Cells[i]=value;
+                    else if(!Pack.Add(state.Cells,value/100,value%100))return false;
+                }
+                if(Chest!=null)foreach(int value in Chest)
+                    if(value!=0){
+                        int k=value/100;
+                        if(k<1 || k>19 || value%100<1 || value%100>10)return false;
+                        if(!Pack.Add(state.Cells,k>14?9:k,value%100))return false;
+                        if(k<=8)state.Inventory.Add((ItemId)(k-1),value%100);
+                    }
+            }
             if (!Pack.Valid(state)) return false;
             session = GameSession.Restore(state, config);
             reasonKey = null;

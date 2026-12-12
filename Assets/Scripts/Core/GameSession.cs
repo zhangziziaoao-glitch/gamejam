@@ -284,7 +284,9 @@ namespace GameJam.Core
             }
         }
 
-        private string Trade(GameState state, TradeCommand command, List<LogEntry> log)
+        public static int CookedPrice(int raw) => Math.Max(raw+1,(raw*14+5)/10);
+
+        private string Trade(GameState state, TradeCommand command, List<LogEntry> log, int cookedSlot=-1)
         {
             if (!state.WindowOpened || !state.TodayVisitors.Contains(command.Guest)) return "trade.absent";
             var guest = FindGuest(command.Guest);
@@ -305,6 +307,7 @@ namespace GameJam.Core
                 int unit = command.Buying
                     ? PurchaseCrystals(state, guest, offer, command.Item)
                     : SaleCrystals(offer);
+                if(cookedSlot>=0)unit=CookedPrice(unit);
                 int total = BatchTotal(unit, quantity);
                 if (command.Buying)
                 {
@@ -315,9 +318,10 @@ namespace GameJam.Core
                 else
                 {
                     // 卖东西：先看自己有没有这么多货，再看客人的钱包还够不够。
-                    if (state.Inventory[command.Item] < quantity) return "inventory.missing";
+                    if (cookedSlot<0 && state.Inventory[command.Item] < quantity) return "inventory.missing";
                     if (total > GuestBudgetRemaining(state, command.Guest)) return "trade.budget";
-                    state.Inventory.TryRemove(command.Item, quantity);
+                    if(cookedSlot<0)state.Inventory.TryRemove(command.Item, quantity);
+                    else state.Cells[cookedSlot]=state.Cells[cookedSlot]%100==1?0:state.Cells[cookedSlot]-1;
                     state.Crystals = checked(state.Crystals + total);
                     state.BudgetSpent[command.Guest] = GuestSpent(state, command.Guest) + total;
                 }

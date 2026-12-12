@@ -362,7 +362,7 @@ namespace GameJam.Game
                     DrawPreview(game, st, item, fb, s);
                 float sz = 86f * s;
                 Rect r = new Rect(m.x - sz * 0.5f, m.y - sz * 0.5f, sz, sz);
-                Sprite sp = (int)item>=0 && (int)item<8 ? itemSprites[(int)item] : null;
+                Sprite sp = (int)item>=0 && (int)item<8 ? WinterUI.DragIcon((int)item+1,itemSprites[(int)item]) : null;
                 if (sp != null)
                     UiKit.DrawSprite(r, sp, Color.white);
                 else

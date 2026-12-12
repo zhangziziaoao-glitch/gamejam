@@ -297,9 +297,10 @@ namespace GameJam.Game
             CheckResult c = game.Check(new SleepCommand());
             NightPreview n = c.Preview != null ? c.Preview.Night : null;
 
-            float a = Mathf.Clamp01(_cardT / 0.18f);
+            float a = Mathf.Clamp01(_cardT / 0.40f);
             Rect screen = new Rect(0f, 0f, Screen.width, Screen.height);
             WinterUI.BedScene(a);
+            a=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.35f,1f,a));
             UiKit.Block(screen);
             UiKit.Fill(screen, new Color(0.04f, 0.03f, 0.05f, 0.55f * a));
 

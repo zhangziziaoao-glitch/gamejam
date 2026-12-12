@@ -10,11 +10,13 @@ namespace GameJam.Game
     [DefaultExecutionOrder(-400)]
     public sealed class WinterUI : MonoBehaviour
     {
-        enum Page { Room, Title, Pause, Settings, Bag, Upgrade, Story, End, Confirm }
+        enum Page { Room, Title, Pause, Settings, Bag, Upgrade, End, Confirm }
         Page page, back;
         static bool restart;
         GreyboxController c;
         DayHud hud;
+        RoomActions room;
+        public static bool AtBed => current && current.room && current.room.BedOpen;
         WindowSill window;
         FireplaceView stove;
         GameSession resume;
@@ -27,14 +29,14 @@ namespace GameJam.Game
         string message = "";
         float volume;
         int selected = -1;
-        bool discard;
+        bool discard,dragging;
         static float S => Mathf.Min(Screen.width/1280f, Screen.height/720f);
         static float X => (Screen.width-1280*S)/2;
         static float Y => (Screen.height-720*S)/2;
         static Rect R(float x,float y,float w,float h) => new Rect(X+x*S,Y+y*S,w*S,h*S);
         static Rect ScreenRect => new Rect(0,0,Screen.width,Screen.height);
         static readonly Color Gold = new Color(1,.87f,.59f);
-        static readonly string[] foods = { "烤果子","烤坚果","烤蘑菇","热茶","烤鱼","烤肉","雪兔糖","狐火蜜","月桂茶","狼莓干","霜花酥" };
+        static readonly string[] foods = { "烤果子","烤坚果","烤蘑菇","热茶","烤鱼","烤肉" };
         static string Name(int kind) => kind == 0 ? "空格" : kind <= 8 ? GameText.Item((ItemId)(kind-1)) : foods[kind-9];
         static string[] places = {"壁炉","床铺","茶树","窗口"};
         static string[][] benefits = {
@@ -43,15 +45,93 @@ namespace GameJam.Game
             new[]{"摇树体温消耗 2 → 1","摇树不再消耗体温"},
             new[]{"每位付费客人多付 1 冰晶","每位付费客人再多付 1 冰晶"}
         };
-        Texture2D leather,slot;
-        Texture2D title,spring,winter,bed,dark;
-        readonly Sprite[] icons=new Sprite[20];
+        Texture2D leather,slot,gear,bagButton,crystal;
+        Collider2D upgradeTarget;
+        public static Texture2D Crystal => current ? current.crystal : null;
+        float spin;
+        // 只从边缘向内去除纸白，保留雪花内部高光。
+        static Texture2D ClearPaper(Texture2D original,bool pack=false)
+        {
+            if(!original)return null;
+            int w=original.width,h=original.height;
+            var tmp=RenderTexture.GetTemporary(w,h,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+            var prev=RenderTexture.active;
+            var tex=new Texture2D(w,h,TextureFormat.RGBA32,true);
+            try{
+                Graphics.Blit(original,tmp);RenderTexture.active=tmp;
+                tex.ReadPixels(new Rect(0,0,w,h),0,0,false);
+            }finally{RenderTexture.active=prev;RenderTexture.ReleaseTemporary(tmp);}
+            var pixels=tex.GetPixels32();
+            // 〔2026-12-12 Codex 改〕纸边有一根细墨线，先按邻域区分皮革和纸张，再回填轮廓。
+            var outside=new bool[pixels.Length];
+            var queue=new System.Collections.Generic.Queue<int>();
+            bool Paper(int i){
+                var c=pixels[i];
+                return c.a<32 || (c.r>143 && c.g>119 && c.b>86 && c.g*100>c.r*74);
+            }
+            bool Border(int i){
+                if(Paper(i))return true;
+                int x=i%w,y=i/w;
+                if(y<h*.021f)return true;
+                if(x<5||x>=w-5||y<5||y>=h-5)return false;
+                return (Paper(i-4)&&Paper(i+4)) || (Paper(i-4*w)&&Paper(i+4*w));
+            }
+            void Push(int i){
+                var p=pixels[i];
+                if(outside[i])return;
+                if(pack?!Border(i):p.a>0 && Math.Min(p.r,Math.Min(p.g,p.b))<228)return;
+                outside[i]=true;queue.Enqueue(i);
+            }
+            for(int i=0;i<w;i++){Push(i);Push(i+w*(h-1));}
+            for(int i=0;i<h;i++){Push(i*w);Push(i*w+w-1);}
+            while(queue.Count>0){
+                int i=queue.Dequeue();
+                if(i%w>0)Push(i-1);
+                if(i%w<w-1)Push(i+1);
+                if(i>=w)Push(i-w);
+                if(i+w<pixels.Length)Push(i+w);
+            }
+            for(int i=0;i<pixels.Length;i++){
+                if(!outside[i])continue;
+                pixels[i]=new Color32(52,31,22,0);
+            }
+            if(pack){
+                for(int y=1;y<h-1;y++)for(int x=1;x<w-1;x++){
+                    int i=y*w+x;
+                    if(!outside[i] && (outside[i-1]||outside[i+1]||outside[i-w]||outside[i+w]))
+                        pixels[i]=new Color32(47,26,20,200);
+                }
+            }
+            tex.wrapMode=TextureWrapMode.Clamp;
+            tex.SetPixels32(pixels);tex.Apply(true,true);return tex;
+        }
+        bool ArtButton(Rect r,Texture2D tex,string hint,bool turn=false)
+        {
+            UiKit.Block(r);
+            bool hover=r.Contains(Event.current.mousePosition);
+            var m=GUI.matrix;
+            if(turn){
+                if(Event.current.type==EventType.Repaint)spin=Mathf.MoveTowards(spin,hover?180:0,Time.unscaledDeltaTime*680);
+                GUIUtility.RotateAroundPivot(spin,r.center);
+            }
+            var color=GUI.color;
+            GUI.color=hover?Color.white:new Color(.88f,.88f,.88f);
+            if(tex)GUI.DrawTexture(r,tex,ScaleMode.ScaleToFit);
+            else Label(r,hint,16,Gold);
+            GUI.color=color;GUI.matrix=m;
+            return GUI.Button(r,new GUIContent("",hint),GUIStyle.none);
+        }
+        Texture2D title,titleLogo,titlePlay,spring,winter,bed,dark;
+        readonly Sprite[] icons=new Sprite[15];
+        readonly Sprite[] moving=new Sprite[15];
+        public static Sprite DragIcon(int kind,Sprite fallback) =>
+            current && kind>0 && kind<15 && current.moving[kind] ? current.moving[kind] : fallback;
         static Texture2D Art(string key) => Resources.Load<Texture2D>("Winter/"+key);
         public void Init(GreyboxController controller)
         {
             current = this;
             c=controller;
-            title=Art("Title"); spring=Art("Spring"); winter=Art("Winter");
+            title=Art("title_bg");titleLogo=Art("title_logo");titlePlay=Art("title_play"); spring=Art("screen_end_good")??Art("Spring"); winter=Art("screen_end_bad")??Art("Winter");
             bed=Art("Bed"); dark=Art("Dark"); 
             volume=PlayerPrefs.GetFloat("winter.volume",0.8f);
             AudioListener.volume=volume;
@@ -62,16 +142,25 @@ namespace GameJam.Game
         void Start()
         {
             hud=GetComponent<DayHud>();
+            room=FindFirstObjectByType<RoomActions>(FindObjectsInactive.Include);
             window=FindFirstObjectByType<WindowSill>(FindObjectsInactive.Include);
             stove=FindFirstObjectByType<FireplaceView>(FindObjectsInactive.Include);
-            leather=Art("Leather");
+            leather=ClearPaper(Art("ui_bag_grid"),true); gear=Art("ui_gear");bagButton=Art("ui_bag");crystal=ClearPaper(Art("Crystal"));
             slot=Art("EmptySlot");
-            string[] keys={"Snow",null,null,null,null,"Mushroom","TeaBox",null,null,null,null,"Roast","TeaBox",null,null};
+            string[] keys={"Crystal","item_wood","item_charcoal","item_fruit","item_nut","item_mushroom","item_tea","item_fish","item_meat","cooked_fruit","cooked_nut","cooked_mushroom","cooked_tea","cooked_fish","cooked_meat"};
             for(int k=0;k<keys.Length;k++)
             {
                 if(keys[k]==null)continue;
-                var tex=Art(keys[k]);
+                var tex=k==0?crystal:Art(keys[k]);
                 if(tex)icons[k]=Sprite.Create(tex,new Rect(0,0,tex.width,tex.height),new Vector2(.5f,.5f),100,0,SpriteMeshType.FullRect);
+                if(k==0 || !icons[k])continue;
+                var drag=Art(keys[k]+"_drag");
+                if(drag)moving[k]=Sprite.Create(drag,new Rect(0,0,drag.width,drag.height),Vector2.one*.5f,100,0,SpriteMeshType.FullRect);
+                if(k<=8){
+                    if(hud)hud.itemSprites[k-1]=icons[k];
+                    if(stove)stove.itemSprites[k-1]=icons[k];
+                    if(window)window.itemSprites[k-1]=icons[k];
+                }else if(stove)stove.cookedSprites[k-7]=icons[k];
             }
             Extend(GameObject.Find("World/Room/Outside")?.GetComponent<SpriteRenderer>());
             if(window)
@@ -89,7 +178,10 @@ namespace GameJam.Game
             {
                 var part=new GameObject("Border").AddComponent<SpriteRenderer>();
                 part.transform.SetParent(source.transform,false);
-                part.transform.localPosition=Vector3.right*(side*(source.sprite.bounds.size.x-.025f));
+                // 〔2026-12-12 Codex 改〕宽屏只延展雪地边缘，避免左右出现第二栋小屋。
+                float stretch=source.name=="Outside"?5f:2f;
+                part.transform.localScale=new Vector3(stretch,1,1);
+                part.transform.localPosition=Vector3.right*(side*(source.sprite.bounds.size.x*(1+stretch)*.5f-.012f));
                 part.sprite=source.sprite;
                 part.flipX=true;
                 part.sharedMaterial=source.sharedMaterial;
@@ -100,8 +192,9 @@ namespace GameJam.Game
         }
         void OnDestroy()
         {
-            foreach(var icon in bagIcons)if(icon){Destroy(icon.texture);Destroy(icon);}
+            foreach(var sp in moving)if(sp)Destroy(sp);
             foreach(var sp in icons)if(sp)Destroy(sp);
+            if(leather)Destroy(leather);if(crystal)Destroy(crystal);
             if(current!=this)return;
             Time.timeScale=1; AudioListener.pause=false; current=null;
         }
@@ -110,7 +203,7 @@ namespace GameJam.Game
         #endif
         void Go(Page p)
         {
-            page=p; t0=Time.unscaledTime;
+            dragging=false;page=p; t0=Time.unscaledTime;
             Time.timeScale=p==Page.Room?1:0;
             AudioListener.pause=p==Page.Pause || p==Page.Settings;
             selected=-1; discard=false;
@@ -141,6 +234,11 @@ namespace GameJam.Game
         }
         bool Confirm(PackAction action,int a=0,int b=0)
         {
+            if(action==PackAction.Upgrade && upgradeTarget){
+                var pt=c.cam.WorldToScreenPoint(upgradeTarget.bounds.center);
+                UiKit.MarkAction(new Vector2(pt.x,Screen.height-pt.y));
+            }
+            if(action==PackAction.Expand)UiKit.MarkAction(R(213,25,435,524).center);
             var r=c.Run(new PackCommand(action,a,b));
             if(!r.Check.Ok) Say(GameText.Reason(r.Check.ReasonKey));
             return r.Check.Ok;
@@ -152,7 +250,7 @@ namespace GameJam.Game
             if(page==Page.Room)
             {
                 if(State.Ending!=Ending.None){c.hotspots.ForceClose();UiKit.Modal=false;Go(Page.End);return;}
-                if(UiKit.Modal)return;
+                if(UiKit.Modal || AtBed)return;
                 if((esc && c.hotspots.Open==RoomHotspot.None) || Input.GetKeyDown(KeyCode.P)){ Go(Page.Pause);return; }
                 if(Input.GetKeyDown(KeyCode.B) || Input.GetKeyDown(KeyCode.Tab)){ Go(Page.Bag);return; }
                 if(c.hotspots.Open==RoomHotspot.None && Input.GetMouseButtonDown(1))
@@ -161,7 +259,7 @@ namespace GameJam.Game
                     foreach(var spot in c.hotspots.spots)
                     {
                         if(!spot.clickArea || !spot.clickArea.OverlapPoint(pt))continue;
-                        if(Enum.TryParse(spot.id.ToString(),out facility)) Go(Page.Upgrade);
+                        if(Enum.TryParse(spot.id.ToString(),out facility)) {upgradeTarget=spot.clickArea;Go(Page.Upgrade);}
                         break;
                     }
                 }
@@ -179,15 +277,15 @@ namespace GameJam.Game
             for(int i=0;i<5;i++) current.Cell(i,R(443+i*79,642,73,62),false);
         }
         public static void DrawCell(int i,Rect rect) { if(current)current.Cell(i,rect,false,false); }
-        int Value(int i) => i<0?0:i>=Pack.ChestStart?State.Chest[i-Pack.ChestStart]:State.Cells[i];
+        int Value(int i) => i<0?0:State.Cells[i];
         void Cell(int i,Rect rect,bool bag,bool interactive=true)
         {
             int cell=Value(i),kind=cell/100;
             bool hover=rect.Contains(Event.current.mousePosition);
             UiKit.Fill(rect,selected==i ? new Color(.86f,.57f,.25f) : hover?Gold:new Color(.63f,.46f,.28f,.38f));
             var inner=new Rect(rect.x+2*S,rect.y+2*S,rect.width-4*S,rect.height-4*S);
-            UiKit.Fill(inner,new Color(.96f,.89f,.74f,.88f));
-            if(bag && slot){
+            UiKit.Fill(inner,bag && i>=5?new Color(.99f,.92f,.90f,.91f):new Color(.96f,.89f,.74f,.88f));
+            if(bag && i<5 && slot){
                 GUI.DrawTexture(inner,slot);
                 if(selected==i || hover)UiKit.Fill(inner,new Color(1,.62f,.12f,.25f));
             }
@@ -198,15 +296,14 @@ namespace GameJam.Game
                 if(index<8 && kind<=8 && hud)sp=hud.itemSprites[index];
                 if(kind>8 && kind<15 && stove)sp=stove.cookedSprites[index];
                 var pic=new Rect(rect.x+6*S,rect.y+3*S,rect.width-12*S,rect.height-22*S);
-                if(bag && (kind==2 || kind==5 || kind==6 || kind==11 || kind==12) && (icons[kind] || sp))UiKit.DrawSprite(pic,BagIcon(kind,icons[kind]?icons[kind]:sp),Color.white);
-                else if(icons[kind])UiKit.DrawSprite(pic,icons[kind],Color.white);
+                if(icons[kind])UiKit.DrawSprite(pic,icons[kind],Color.white);
                 else if(sp)UiKit.DrawSprite(pic,sp,Color.white);
                 else Label(pic,kind==2?"◆":kind==6?"叶":kind==12?"茶":"✦",24,UiKit.Ink,true);
                 Label(new Rect(rect.x,rect.yMax-22*S,rect.width,21*S),(bag && sp || bag && icons[kind]?"":Name(kind))+" ×"+cell%100,14,UiKit.Ink,true);
             }
             if(!interactive || !hover)return;
             var e=Event.current;
-            if(e.type==EventType.MouseDown && e.button==1 && kind>0 && i<Pack.ChestStart)
+            if(e.type==EventType.MouseDown && e.button==1 && kind>0)
             {
                 if(Confirm(PackAction.Eat,i)){selected=-1;discard=false;Say("已食用 · "+Name(kind));}
                 e.Use();
@@ -223,72 +320,49 @@ namespace GameJam.Game
                 Confirm(PackAction.Swap,selected,i);selected=-1;discard=false;e.Use();
             }
         }
-        readonly Sprite[] bagIcons=new Sprite[20];
-        Sprite BagIcon(int kind,Sprite original)
-        {
-            if(!original || bagIcons[kind])return bagIcons[kind];
-            // 仅处理背包显示副本，保留原始贴图。
-            var rt=RenderTexture.GetTemporary(192,192,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
-            var prev=RenderTexture.active;
-            var tex=new Texture2D(192,192,TextureFormat.RGBA32,true);
-            try {
-                var uv=original.textureRect;
-                var src=original.texture;
-                Graphics.Blit(src,rt,new Vector2(uv.width/src.width,uv.height/src.height),new Vector2(uv.x/src.width,uv.y/src.height));
-                RenderTexture.active=rt;
-                tex.ReadPixels(new Rect(0,0,192,192),0,0,false);
-            } finally {RenderTexture.active=prev;RenderTexture.ReleaseTemporary(rt);}
-            var pixels=tex.GetPixels32();
-            for(int j=0;j<pixels.Length;j++){
-                var p=pixels[j];
-                int white=Math.Min(p.r,Math.Min(p.g,p.b));
-                if(white>220)pixels[j].a=(byte)(p.a*Mathf.Clamp01((244-white)/24f));
-            }
-            tex.SetPixels32(pixels);
-            tex.Apply(true,true);
-            return bagIcons[kind]=Sprite.Create(tex,new Rect(0,0,192,192),Vector2.one*.5f,100,0,SpriteMeshType.FullRect);
-        }
         void Bag()
         {
             // 〔2026-12-12 Codex 改〕皮具只作外框。格子与文字按屏幕分辨率单独绘制。
-            UiKit.Board(R(32,47,403,619),S);
-            Label(R(65,96,337,48),"小屋储物箱",28,UiKit.Ink,true);
-            for(int j=0;j<State.Chest.Length;j++)
-                Cell(Pack.ChestStart+j,R(76+j%4*80,161+j/4*88,78,84),true);
-
-            if(leather)GUI.DrawTexture(R(435,84,448,399),leather);
-            UiKit.Fill(R(603,134,111,32),new Color(.94f,.88f,.79f));
-            Label(R(603,134,111,32),"背 包",21,UiKit.Ink,true);
-            UiKit.Fill(R(543,171,236,287),new Color(.21f,.15f,.13f));
-            for(int j=0;j<20;j++){
-                var r=R(544+j%4*58,172+j/4*57,58,57);
+            if(leather)GUI.DrawTexture(R(213,25,435.5f,524.5f),leather);
+            Label(R(365,74,137,44),"背 包",27,Gold,true);
+            for(int j=0;j<9;j++){
+                var r=R(298+j%3*94,159+j/3*119, j%3==0?73:81,100);
                 if(j+5<State.Cells.Length)Cell(j+5,r,true);
                 else {
-                    r.width-=S;r.height-=S;
-                    UiKit.Fill(r,new Color(.32f,.27f,.26f));
-                    Label(r,"·",22,new Color(.6f,.5f,.44f));
+                    UiKit.Fill(r,new Color(.18f,.12f,.14f,.78f));
+                    Label(r,"+",22,Gold);
                 }
             }
-            Label(R(475,484,370,36),"背包  "+(State.Cells.Length-5)+" 格    ·    随身栏  5 格",19,Gold,true);
-            var bar=R(459,525,400,93);
-            UiKit.Bar(bar);
-            for(int i=0;i<5;i++)Cell(i,UiKit.SlotRect(bar,i),true);
-            Label(R(442,624,432,34),"拖动或点两格交换    /    右键食用",17,Gold);
-
-            UiKit.Board(R(884,47,365,619),S);
-            if(icons[0])UiKit.DrawSprite(R(969,100,43,43),icons[0],Color.white);
-            Label(R(1014,99,149,45),"冰晶   "+State.Crystals,23,UiKit.Ink,true);
+            UiKit.Board(R(683,61,381,570),S);
+            if(icons[0])UiKit.DrawSprite(R(780,108,53,53),icons[0],Color.white);
+            Label(R(839,110,129,45),"冰晶   "+State.Crystals,23,UiKit.Ink,true);
             int value=Value(selected),kind=value/100;
-            Label(R(920,168,293,43),kind==0?"选择物品":Name(kind)+"   "+value%100+" / 10",23,UiKit.Ink,true);
-            Label(R(915,221,303,40),kind==0?"每格最多存放 10 份":selected>=Pack.ChestStart?"存放在小屋":selected<5?"随身携带":"存放在背包",18,UiKit.Ink);
-            if(Button(943,287,248,"食用一份",kind>0 && selected<Pack.ChestStart) && Confirm(PackAction.Eat,selected)){selected=-1;discard=false;}
-            if(Button(943,361,248,discard?"确认遗弃整格？":"垃圾桶 · 遗弃",kind>0))
-            {
+            Label(R(724,181,299,43),kind==0?"背包   "+(State.Cells.Length-5)+" / 9":Name(kind)+"   "+value%100+" / 10",23,UiKit.Ink,true);
+            Label(R(722,231,303,40),kind==0?"每格最多存放 10 份":selected<5?"随身携带":"存放在背包",18,UiKit.Ink);
+            if(Button(749,292,248,"食用一份",kind>0) && Confirm(PackAction.Eat,selected)){selected=-1;discard=false;}
+            Rect bin=R(749,359,248,56);
+            var e=Event.current;
+            if(e.type==EventType.MouseUp && e.button==0 && dragging && selected>=0 && bin.Contains(e.mousePosition)){
+                if(Confirm(PackAction.Discard,selected))selected=-1;
+                discard=false;e.Use();
+            }
+            if(Button(749,359,248,discard?"确认遗弃整格？":"垃圾桶 · 拖入丢弃",kind>0)){
                 if(discard){Confirm(PackAction.Discard,selected);selected=-1;}
                 discard=!discard;
             }
-            if(Button(943,470,248,State.Cells.Length==Pack.Limit?"背包已满级":"扩充 4 格 · 12 冰晶",State.Cells.Length<Pack.Limit))Confirm(PackAction.Expand);
-            if(Button(943,548,248,"收起背包   B"))Go(Page.Room);
+            if(Button(749,439,248,State.Cells.Length==Pack.Limit?"背包已满级":"扩充 3 格 · 12 冰晶",State.Cells.Length<Pack.Limit))Confirm(PackAction.Expand);
+            if(Button(749,507,248,"收起背包   B"))Go(Page.Room);
+            var bar=R(232,553,400,93);
+            UiKit.Bar(bar);
+            for(int i=0;i<5;i++)Cell(i,UiKit.SlotRect(bar,i),true);
+            Label(R(212,654,432,34),"拖动或点两格交换    /    右键食用",17,Gold);
+            if(e.rawType==EventType.MouseDrag && selected>=0 && e.button==0)dragging=true;
+            if(e.rawType==EventType.MouseUp)dragging=false;
+            if(dragging && selected>=0){
+                var p=e.mousePosition;
+                int k=Value(selected)/100;
+                UiKit.DrawSprite(new Rect(p.x-32*S,p.y-32*S,64*S,64*S),DragIcon(k,icons[k]),Color.white);
+            }
         }
 
         void Trade()
@@ -296,19 +370,32 @@ namespace GameJam.Game
             if(!window || !window.FrontGuest.HasValue || !State.WindowOpened)return;
             var id=window.FrontGuest.Value;
             var g=c.Session.Config.Guests.First(x=>x.Id==id);
-            int cost=(int)(g.FavoriteItem??ItemId.Fruit)+1, gift=Pack.Gift(id);
+            int cost=(int)(g.FavoriteItem??ItemId.Fruit)+1, gift=Pack.Gift(cost);
             int i=Array.FindIndex(State.Cells,x=>x/100==cost);
+            int y=385;
+            for(int k=9;k<=14;k++){
+                int saleSlot=Array.FindIndex(State.Cells,x=>x/100==k);
+                if(saleSlot<0)continue;
+                int raw=c.Session.UnitCrystals(id,Pack.Ingredient(k),false);
+                if(raw<0)continue;
+                UiKit.Block(R(15,y,326,56));
+                if(Button(15,y,326,"卖 "+Name(k)+"  +"+GameSession.CookedPrice(raw)+" 冰晶")){
+                    Confirm(PackAction.SellCooked,saleSlot,State.TodayVisitors.IndexOf(id));
+                    return;
+                }
+                y-=58;
+            }
+            if(window.CanCallNext){
+                UiKit.Block(R(15,515,326,56));
+                if(Button(15,515,326,"请下一位客人")){window.CallNext();return;}
+            }
             bool done=(State.Exchanged & (1<<(int)id))!=0;
             UiKit.Block(R(15,452,326,60));
-            if(Button(15,452,326,done?"今日已换过":"换物  "+Name(cost)+" → "+Name(gift)+(gift<=8?" ×2":""),!done))
+            if(Button(15,452,326,done?"今日已换过":"换物  "+Name(cost)+" → "+Name(gift)+" ×1",!done))
             {
                 if(i<0)Say("缺少"+Name(cost));
                 else if(Confirm(PackAction.Exchange,i,State.TodayVisitors.IndexOf(id))) Say("收到"+Name(gift));
             }
-        }
-        public static void OpenStory()
-        {
-            if(current && current.State.StoryDay==current.State.Day)current.Go(Page.Story);
         }
         void Upgrade()
         {
@@ -325,17 +412,24 @@ namespace GameJam.Game
         void Title()
         {
             SceneArt(title);
+            if(titleLogo)GUI.DrawTexture(R(883/1.5f,64/1.5f+5*Mathf.Sin(Time.unscaledTime*1.6f),811/1.5f,758/1.5f),titleLogo,ScaleMode.ScaleToFit);
+            Rect play=R(836/1.5f,883/1.5f,302/1.5f,161/1.5f);
+            bool over=play.Contains(Event.current.mousePosition);
+            var old=GUI.color;
+            GUI.color=over?Color.white:new Color(.84f,.84f,.84f);
+            if(titlePlay)GUI.DrawTexture(play,titlePlay,ScaleMode.ScaleToFit);
+            GUI.color=old;
             for(int i=0;i<44;i++)
             {
                 float a=Time.unscaledTime*(12+i%7*3);
                 UiKit.Dot(R((i*329+Mathf.Sin(i+a*.02f)*14)%1280,(i*181+a)%720,3+i%4,3+i%4),new Color(1,1,1,.65f));
             }
-            if(GUI.Button(R(495,571,292,126),GUIContent.none,GUIStyle.none)||Input.GetKeyDown(KeyCode.Return))
+            if(GUI.Button(play,GUIContent.none,GUIStyle.none)||Input.GetKeyDown(KeyCode.Return))
             {
                 if(resume==null || resume.State.Ending==Ending.LongWinter) {c.NewGame();Go(Page.Room);}
                 else Go(Page.Confirm);
             }
-            if(Button(1080,20,175,"设置")){back=Page.Title;Go(Page.Settings);}
+            if(ArtButton(new Rect(Screen.width-100*S/1.5f,28*S/1.5f,48*S,48*S),gear,"设置",true)){back=Page.Title;Go(Page.Settings);}
         }
         void Pause()
         {
@@ -395,14 +489,15 @@ namespace GameJam.Game
         {
             if(!c || c.Session==null)return;
             GUI.depth=-80;
+            if(page==Page.Room && AtBed)return;
             if(page==Page.Room && !UiKit.Modal)
             {
                 UiKit.Vignette(new Color(.56f,.68f,.81f),.22f);
                 if(c.hotspots.Open==RoomHotspot.Window)Trade();
                 float left=c.hotspots.Open==RoomHotspot.None?988:806;
                 UiKit.Block(R(left,1,284,59));
-                if(Button(left,4,130,"背包 B"))Go(Page.Bag);
-                if(Button(left+134,4,144,"设置 / 暂停"))Go(Page.Pause);
+                if(ArtButton(R(left+144,4,60,54),bagButton,"背包 B"))Go(Page.Bag);
+                if(ArtButton(R(left+216,4,54,54),gear,"暂停 P",true))Go(Page.Pause);
             }
             else if(Blocked)
             {
@@ -419,11 +514,6 @@ namespace GameJam.Game
                         Label(R(362,279,556,58),"第 "+resume.State.Day+" 天    ·    冰晶 "+resume.State.Crystals,26,UiKit.Ink);
                         if(Button(391,367,235,"继续")){c.ReplaceSession(resume);Go(State.Ending==Ending.Spring?Page.End:Page.Room);}
                         if(Button(652,367,235,"新游戏")){c.NewGame();Go(Page.Room);}
-                        break;
-                    case Page.Story:
-                        UiKit.Paper(R(266,401,748,255),S);
-                        Label(R(320,446,640,80),"「老板，林子里的雪已经没过了路牌。\n我把来时的脚印留给了后来的人。」",23,UiKit.Ink);
-                        if(Button(503,552,274,"请进，先暖暖手"))Go(Page.Room);
                         break;
                     default: Pause(); break;
                 }

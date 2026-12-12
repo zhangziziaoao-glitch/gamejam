@@ -41,6 +41,7 @@ namespace GameJam.Game
         private readonly float[] _bounce = new float[8];
         private GuestDef _goal;
         private int _fuelsToday, _shakesToday;
+        private bool tutorialSkipped;
 
         // 上一帧各块界面的位置（飘字从这里冒）
         private Rect _bodyRect, _fireRect, _crystalRect, _barRect;
@@ -251,7 +252,8 @@ namespace GameJam.Game
                 Vector2 p = (1f - e) * (1f - e) * f.from + 2f * (1f - e) * e * mid + e * e * f.to;
                 float sz = (14f + 6f * Mathf.Sin(t * Mathf.PI)) * s;
                 UiKit.Glow(new Rect(p.x - sz, p.y - sz, sz * 2f, sz * 2f), UiKit.FrostBlue, 0.7f);
-                UiKit.Dot(new Rect(p.x - sz * 0.5f, p.y - sz * 0.5f, sz, sz), new Color(0.92f, 0.97f, 1f));
+                if(WinterUI.Crystal)GUI.DrawTexture(new Rect(p.x-sz,p.y-sz,sz*2,sz*2),WinterUI.Crystal);
+                else UiKit.Dot(new Rect(p.x - sz * 0.5f, p.y - sz * 0.5f, sz, sz), new Color(0.92f, 0.97f, 1f));
             }
         }
 
@@ -445,7 +447,7 @@ namespace GameJam.Game
 
         private void OnGUI()
         {
-            if (WinterUI.FullScreen) return;
+            if (WinterUI.FullScreen || WinterUI.AtBed) return;
             GUI.depth = -20; // 最上面：日记要盖住一切
             GameSession game = _session;
             if (game == null)
@@ -550,7 +552,11 @@ namespace GameJam.Game
             float cpk = 1f + 0.14f * _crystalPulse; // 冰晶落进去时牌子鼓一下
             Rect cpr = new Rect(_crystalRect.center.x - _crystalRect.width * cpk * 0.5f, _crystalRect.center.y - _crystalRect.height * cpk * 0.5f, _crystalRect.width * cpk, _crystalRect.height * cpk);
             Rect cp = UiKit.Board(cpr, 0.36f * s);
-            GUI.Label(cp, "冰晶 " + Mathf.RoundToInt(_shownCrystals), UiKit.Text(Mathf.RoundToInt(20f * s), UiKit.Ink, TextAnchor.MiddleCenter, true));
+            if(WinterUI.Crystal){
+                GUI.DrawTexture(new Rect(cp.x,cp.center.y-16*s,32*s,32*s),WinterUI.Crystal);
+                cp.xMin+=30*s;
+            }
+            GUI.Label(cp, Mathf.RoundToInt(_shownCrystals).ToString(), UiKit.Text(Mathf.RoundToInt(20f * s), UiKit.Ink, TextAnchor.MiddleCenter, true));
 
             Vector2 m = Event.current.mousePosition;
             if (_bodyRect.Contains(m))
@@ -657,10 +663,15 @@ namespace GameJam.Game
             int want = RoomActions.SuggestedSleep(game.Config, st.Day);
             if (st.Day == 1)
             {
-                tasks.Add(Task("添一根木头、一块木炭", _fuelsToday >= 2 || st.TutorialStep >= 2 ? 1 : 0));
-                tasks.Add(Task("摇两下小茶树", _shakesToday >= 2 || st.TutorialStep >= 4 ? 1 : 0));
-                tasks.Add(Task("烹饪两次，按 B 取用", st.MealsCookedToday >= 2 ? 1 : 0));
-                tasks.Add(Task("走到窗口，开窗迎客", st.WindowOpened ? 1 : 0));
+                if(!tutorialSkipped){
+                    string hint = st.WindowOpened
+                        ? (st.Purchases.Count>0 || st.Exchanged!=0 ? "点击床铺，确认入睡" : "在窗台和客人做一次交易")
+                        : st.MealsCookedToday>=2 || st.ActionsRemaining<=2 ? "点击窗口，开窗迎客"
+                        : _fuelsToday==0 && st.TutorialStep<1 ? "到壁炉添一根木柴"
+                        : _shakesToday==0 && st.TutorialStep<3 ? "摇一摇小茶树"
+                        : "烹饪两次（"+st.MealsCookedToday+"/2）";
+                    tasks.Add(Task(hint,0));
+                }
             }
             else
             {
@@ -672,7 +683,7 @@ namespace GameJam.Game
                 }
                 tasks.Add(Task(st.WindowOpened ? "开窗迎客（来了 " + st.TodayVisitors.Count + " 位）" : "开窗迎客", st.WindowOpened ? 1 : 0));
             }
-            tasks.Add(Task("睡前屋里保持 " + want + "° 以上，再上床", st.RoomTemperature >= want ? 2 : 0));
+            if(st.Day!=1 || tutorialSkipped)tasks.Add(Task("睡前屋里保持 " + want + "° 以上，再上床", st.RoomTemperature >= want ? 2 : 0));
 
             float s2 = s;
             float lineH = 34f * s2;
@@ -680,6 +691,8 @@ namespace GameJam.Game
             float h = 100f * s2 + lineH * tasks.Count; // 〔2026-12-12 Codex 改〕末行避开边框
             Rect box = new Rect(Screen.width - w - 14f * s2, 95f * s2, w, h);
             Rect paper = UiKit.Board(box, 0.55f * s2);
+            if(st.Day==1 && !tutorialSkipped && !WinterUI.Blocked &&
+                UiKit.Button(new Rect(paper.xMax-92*s2,paper.y,89*s2,30*s2),"跳过",null,Mathf.RoundToInt(16*s2)))tutorialSkipped=true;
             GUI.Label(new Rect(paper.x + 6f * s2, paper.y, paper.width, 30f * s2), "外婆的便签",
                 UiKit.Text(Mathf.RoundToInt(18f * s2), UiKit.InkSoft, TextAnchor.MiddleLeft, true));
             float y = paper.y + 32f * s2;

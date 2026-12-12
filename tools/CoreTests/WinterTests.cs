@@ -14,20 +14,39 @@ public class WinterTests
     }
 
     [Test]
+    public void NewPackLimitsAndPrices()
+    {
+        var g=GameSession.NewGame(1);
+        g.State.Crystals=24;
+        Ok(g,new PackCommand(PackAction.Expand));
+        Ok(g,new PackCommand(PackAction.Expand));
+        Assert.AreEqual(14,g.State.Cells.Length);
+        Assert.AreEqual(0,g.State.Crystals);
+        Assert.False(g.Check(new PackCommand(PackAction.Expand)).Ok);
+        for(int k=1;k<=8;k++){
+            Assert.AreNotEqual(k,Pack.Gift(k));
+            Assert.That(Pack.Gift(k),Is.InRange(1,8));
+        }
+        Assert.AreEqual(4,GameSession.CookedPrice(3));
+        Assert.AreEqual(6,GameSession.CookedPrice(4));
+        Assert.AreEqual(8,GameSession.CookedPrice(6));
+    }
+
+    [Test]
     public void SplitSwapTrashUpgradeAndReload()
     {
         var g=GameSession.NewGame(4);
-        Assert.AreEqual(13,g.State.Cells.Length);
+        Assert.AreEqual(8,g.State.Cells.Length);
         g.State.Crystals=100;
         g.State.Inventory.Add(ItemId.Wood,8);
         Assert.True(Pack.Sync(g.State));
         Assert.AreEqual(2,g.State.Cells.Count(x=>x/100==1));
-        Ok(g,new PackCommand(PackAction.Swap,0,12));
-        var count=g.State.Cells[12]%100;
-        Ok(g,new PackCommand(PackAction.Discard,12));
+        Ok(g,new PackCommand(PackAction.Swap,0,7));
+        var count=g.State.Cells[7]%100;
+        Ok(g,new PackCommand(PackAction.Discard,7));
         Assert.AreEqual(12-count,g.State.Inventory[ItemId.Wood]);
         Ok(g,new PackCommand(PackAction.Expand));
-        Assert.AreEqual(17,g.State.Cells.Length);
+        Assert.AreEqual(11,g.State.Cells.Length);
         foreach(FacilityId f in Enum.GetValues(typeof(FacilityId)))
         {
             Ok(g,new PackCommand(PackAction.Upgrade,(int)f));
@@ -47,7 +66,7 @@ public class WinterTests
         g.State.Fire=8;
         g.State.Inventory.Add(ItemId.Tea,9);
         Assert.True(Pack.Sync(g.State));
-        for(int i=0;i<13;i++)if(g.State.Cells[i]==0)g.State.Cells[i]=1410;
+        for(int i=0;i<g.State.Cells.Length;i++)if(g.State.Cells[i]==0)g.State.Cells[i]=1410;
         var before=g.State;
         Assert.AreEqual("pack.full",g.Execute(new TradeCommand(GuestId.Tit,ItemId.Tea,true)).Check.ReasonKey);
         Assert.AreEqual("pack.full",g.Execute(new DayCommand(DayAction.Cook,ItemId.Fruit)).Check.ReasonKey);
@@ -64,7 +83,7 @@ public class WinterTests
         int fruit=Array.FindIndex(g.State.Cells,x=>x/100==3);
         var trade=new PackCommand(PackAction.Exchange,fruit,index);
         Ok(g,trade);
-        Assert.Contains(1601,g.State.Cells);
+        Assert.AreEqual(3,g.State.Inventory[ItemId.Mushroom]);
         Assert.True(SaveData.From(g.State).TryRestore(out var copy,out _));
         Assert.AreEqual("pack.once",copy.Check(trade).ReasonKey);
         Assert.AreEqual(10,copy.State.Crystals);

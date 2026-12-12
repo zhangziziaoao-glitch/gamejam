@@ -108,6 +108,15 @@ namespace GameJam.Game
         private readonly List<GuestId> _visitors = new List<GuestId>();
         private readonly List<Walker> _walkers = new List<Walker>();
         private int _front;
+        // 〔2026-12-12 Codex 改〕当日离队的客人继续向左走，不挤回等待区。
+        readonly HashSet<GuestId> departed=new HashSet<GuestId>();
+        int queueDay=-1;
+        public bool CanCallNext => !_preview && _front>=0 && _walkers.Exists(w=>w.id!=FrontGuest && !departed.Contains(w.id));
+        public void CallNext(){
+            if(!CanCallNext)return;
+            int next=_walkers.FindIndex(w=>w.id!=FrontGuest && !departed.Contains(w.id));
+            if(next>=0)SetFront(next);
+        }
         private readonly List<ItemId> _shown = new List<ItemId>();
         /// <summary>物品栏 5 格里各放什么（null = 空格）。〔2026-12-12 Claude 新建〕</summary>
         private readonly ItemId?[] _slots = new ItemId?[UiKit.BarSlots];
@@ -247,6 +256,7 @@ namespace GameJam.Game
             GameState state = s.State;
             bool preview = !state.WindowOpened;
             List<GuestId> now = preview ? new List<GuestId>(s.VisitorsIfOpened(state)) : state.TodayVisitors;
+            if(queueDay!=state.Day){queueDay=state.Day;departed.Clear();_walkers.Clear();_visitors.Clear();_front=-1;}
             bool same = preview == _preview && now.Count == _visitors.Count;
             for (int i = 0; same && i < now.Count; i++)
                 same = now[i] == _visitors[i];
@@ -289,7 +299,7 @@ namespace GameJam.Game
             else
             {
                 int f = oldFront.HasValue ? _visitors.IndexOf(oldFront.Value) : -1;
-                _front = f >= 0 ? f : 0;
+                _front = f >= 0 ? f : _walkers.FindIndex(w=>!departed.Contains(w.id));
             }
             Retarget();
             // 新来的一个个从右边窗柱后面走进来：开窗后先是窗口前那位，后面的隔一会儿
@@ -317,11 +327,14 @@ namespace GameJam.Game
         {
             for (int i = 0; i < _walkers.Count; i++)
             {
-                if (i == _front)
+                if(departed.Contains(_walkers[i].id))
+                    _walkers[i].target=new Vector3(-Mathf.Abs(enterX)-2,frontSlot.y,frontSlot.z);
+                else if (i == _front)
                     _walkers[i].target = frontSlot;
                 else
                 {
-                    int j = Mathf.Clamp(Order(i), 0, Mathf.Max(0, waitSlots.Length - 1));
+                    int rank=0;for(int a=0;a<i;a++)if(a!=_front && !departed.Contains(_walkers[a].id))rank++;
+                    int j = Mathf.Clamp(rank, 0, Mathf.Max(0, waitSlots.Length - 1));
                     _walkers[i].target = waitSlots.Length > 0 ? waitSlots[j] : frontSlot;
                 }
             }
@@ -331,6 +344,8 @@ namespace GameJam.Game
         {
             if (i == _front || i < 0 || i >= _walkers.Count)
                 return;
+            if(departed.Contains(_walkers[i].id))return;
+            if(_front>=0 && _front<_walkers.Count)departed.Add(_walkers[_front].id);
             _front = i;
             Retarget();
             _walkers[i].pos = new Vector3(enterX + frontSlot.z * 0.3f,frontSlot.y,frontSlot.z);
@@ -628,6 +643,7 @@ namespace GameJam.Game
             int bestOrder = int.MinValue;
             for (int i = 0; i < _walkers.Count && i < guests.Length; i++)
             {
+                if(i<_walkers.Count && departed.Contains(_walkers[i].id))continue;
                 if (waitingOnly && i == _front)
                     continue;
                 SpriteRenderer r = guests[i];
@@ -912,7 +928,7 @@ namespace GameJam.Game
                 UiKit.Play(UiKit.Sound.Refuse, 0.9f);
             }
             else
-                { Gust(); WinterUI.OpenStory(); } // 〔2026-12-12 Claude 改〕推开窗：冷风灌进来
+                { Gust(); } // 〔2026-12-12 Claude 改〕推开窗：冷风灌进来
         }
 
         // ---------- 〔2026-12-12 Claude 新建〕敲窗、冷风 ----------
@@ -1371,7 +1387,7 @@ namespace GameJam.Game
 
             float size = 84f * sc;
             Rect r = new Rect(m.x - size * 0.5f, m.y - size * 0.5f, size, size);
-            Sprite sp = itemSprites[(int)_dragItem];
+            Sprite sp = WinterUI.DragIcon((int)_dragItem+1,itemSprites[(int)_dragItem]);
             if (sp != null)
                 GUI.DrawTexture(r, sp.texture, ScaleMode.ScaleToFit);
             else

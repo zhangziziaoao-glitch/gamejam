@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace GameJam.Core
 {
-    public enum PackAction { Swap, Discard, Eat, Upgrade, Expand, Exchange, Continue }
+    public enum PackAction { Swap, Discard, Eat, Upgrade, Expand, Exchange, Continue, SellCooked }
     public sealed class PackCommand : IGameCommand
     {
         public readonly PackAction Action;
@@ -12,18 +12,17 @@ namespace GameJam.Core
         public PackCommand(PackAction action, int a = 0, int b = 0) { Action = action; A = a; B = b; }
     }
 
-    // Each nonempty cell encodes (kind * 100 + count). Kinds 1..8 raw, 9..14 prepared, 15..19 keepsakes.
+    // Each nonempty cell encodes (kind * 100 + count). Kinds 1..8 raw, 9..14 prepared.
     public static class Pack
     {
-        public const int Quick = 5, Initial = 13, Limit = 25, ChestStart = 25;
+        public const int Quick = 5, Initial = 8, Limit = 14;
         public static int Cooked(ItemId id) => (int)id + 7;
         public static ItemId Ingredient(int kind) => (ItemId)(kind - 7);
-        public static int Gift(GuestId guest) => guest switch {
-            GuestId.Rabbit => 15, GuestId.RedFox => 16, GuestId.Owl => 17,
-            GuestId.Wolf => 18, GuestId.WhiteFox => 19, GuestId.Crow => 2,
-            GuestId.Squirrel => 4, GuestId.Bear => 8, _ => 5
+        // 〔2026-12-12 Codex 改〕等价组内一换一，不产出同种物资。
+        public static int Gift(int cost) => cost switch {
+            1 => 4, 4 => 1, 2 => 7, 7 => 2, 3 => 5, 5 => 3, 6 => 8, 8 => 6,
+            _ => throw new ArgumentOutOfRangeException(nameof(cost))
         };
-
         public static int Price(FacilityId f, int level) => 4 + (int)f + level * 4;
         public static bool Add(int[] cells, int kind, int amount, bool bagFirst = true)
         {
@@ -63,8 +62,8 @@ namespace GameJam.Core
 
         public static bool Valid(GameState s)
         {
-            if (s.Cells.Length < Initial || s.Cells.Length > Limit || (s.Cells.Length-Initial)%4 != 0 ||
-                s.Chest.Length != 20 || s.Cells.Concat(s.Chest).Any(x => x != 0 && (x/100 < 1 || x/100 > 19 || x%100 < 1 || x%100 > 10))) return false;
+            if (s.Cells.Length < Initial || s.Cells.Length > Limit || (s.Cells.Length-Initial)%3 != 0 ||
+                s.Cells.Any(x => x != 0 && (x/100 < 1 || x/100 > 14 || x%100 < 1 || x%100 > 10))) return false;
             for (int i=1;i<=8;i++)
                 if (s.Cells.Where(x => x/100 == i).Sum(x=>x%100) != s.Inventory.Counts[i-1]) return false;
             return true;
@@ -104,27 +103,8 @@ namespace GameJam.Core
                 if (cells.Length >= Pack.Limit) return "upgrade.max";
                 if (s.Crystals < 12) return "pack.cost";
                 s.Crystals -= 12;
-                Array.Resize(ref cells, cells.Length + 4);
+                Array.Resize(ref cells, cells.Length + 3);
                 s.Cells = cells;
-                return null;
-            }
-            // 〔2026-12-12 Codex 改〕用固定编号避免扩容引起储物箱下标改变。
-            if (cmd.Action == PackAction.Swap && (a>=Pack.ChestStart || b>=Pack.ChestStart))
-            {
-                var from=a>=Pack.ChestStart?s.Chest:cells;
-                var to=b>=Pack.ChestStart?s.Chest:cells;
-                if(a>=Pack.ChestStart)a-=Pack.ChestStart;
-                if(b>=Pack.ChestStart)b-=Pack.ChestStart;
-                if(a<0 || b<0 || a>=from.Length || b>=to.Length || from[a]==0)return "inventory.missing";
-                (from[a],to[b])=(to[b],from[a]);
-                Array.Clear(s.Inventory.Counts,0,s.Inventory.Counts.Length);
-                foreach(int value in cells)
-                    if(value/100 is >=1 and <=8)s.Inventory.Add((ItemId)(value/100-1),value%100);
-                return null;
-            }
-            if (cmd.Action == PackAction.Discard && a>=Pack.ChestStart && a<Pack.ChestStart+s.Chest.Length)
-            {
-                s.Chest[a-Pack.ChestStart]=0;
                 return null;
             }
             if (a < 0 || a >= cells.Length || cells[a] == 0) return "inventory.missing";
@@ -135,6 +115,11 @@ namespace GameJam.Core
                 (cells[a],cells[b]) = (cells[b],cells[a]);
                 return null;
             }
+            if(cmd.Action==PackAction.SellCooked)
+            {
+                if(kind<9 || kind>14 || b<0 || b>=s.TodayVisitors.Count)return "trade.unavailable";
+                return Trade(s,new TradeCommand(s.TodayVisitors[b],Pack.Ingredient(kind),false),new System.Collections.Generic.List<LogEntry>(),a);
+            }
             if (cmd.Action == PackAction.Exchange)
             {
                 if (!s.WindowOpened || b < 0 || b >= s.TodayVisitors.Count) return "trade.absent";
@@ -144,20 +129,13 @@ namespace GameJam.Core
                 int flag = 1 << (int)id;
                 if ((s.Exchanged & flag) != 0) return "pack.once";
                 s.Exchanged |= flag;
-                int gift = Pack.Gift(id);
-                if (gift <= 8) s.Inventory.Add((ItemId)(gift-1),2);
-                else
-                {
-                    s.Inventory.TryRemove((ItemId)(kind-1),1);
-                    cells[a] = count == 1 ? 0 : cells[a]-1;
-                    return Pack.Add(cells,gift,1) ? null : "pack.full";
-                }
+                int gift = Pack.Gift(kind);
+                s.Inventory.Add((ItemId)(gift-1),1);
             }
             else if (cmd.Action == PackAction.Eat)
             {
                 int gain;
-                if (kind >= 15) gain = 60 + 10*(kind-15);
-                else if (kind > 8)
+                if (kind > 8)
                 {
                     ItemId food = Pack.Ingredient(kind);
                     gain = food == ItemId.Tea ? Config.TeaBodyGain : Config.CookedBodyGains[food];

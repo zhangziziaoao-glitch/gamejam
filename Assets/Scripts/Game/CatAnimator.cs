@@ -163,8 +163,29 @@ namespace GameJam.Game
             _actT = 0f;
         }
 
+        // 〔2026-12-12 Codex 改〕沿用窗台物品的软阴影贴图，跳上床时隐藏。
+        SpriteRenderer footShadow;
+        void Start()
+        {
+            var sill=FindFirstObjectByType<WindowSill>(FindObjectsInactive.Include);
+            if(!target || !sill || sill.shadows==null)return;
+            foreach(var source in sill.shadows){
+                if(!source || !source.sprite)continue;
+                footShadow=new GameObject("CatFootShadow").AddComponent<SpriteRenderer>();
+                footShadow.transform.SetParent(target.transform,false);
+                footShadow.sprite=source.sprite;
+                footShadow.sharedMaterial=source.sharedMaterial;
+                footShadow.color=new Color(1,1,1,.52f);
+                footShadow.sortingLayerID=target.sortingLayerID;
+                footShadow.sortingOrder=target.sortingOrder-1;
+                float k=.38f/Mathf.Max(.01f,source.sprite.bounds.size.x);
+                footShadow.transform.localScale=new Vector3(k,k,1);
+                break;
+            }
+        }
         private void LateUpdate()
         {
+            if(footShadow)footShadow.enabled=target && target.enabled && _mode==Mode.Normal;
             if (target == null)
                 return;
             float dt = Time.deltaTime;
