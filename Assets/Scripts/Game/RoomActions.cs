@@ -29,6 +29,19 @@ namespace GameJam.Game
         private Quaternion _treeRot = Quaternion.identity;
         private bool _card;
         private float _cardT;
+        // 〔2026-12-12 Codex 改〕仅开局允许继续，游戏中不能回滚。
+        private GameSession _resume;
+        private void Start()
+        {
+            if (!SaveService.HasSave) return;
+            if (!SaveService.TryLoad(out _resume, out string reason))
+            {
+                Debug.LogWarning(reason);
+                return;
+            }
+            if (_resume.State.Ending == Ending.None) UiKit.Modal = true;
+            else _resume = null;
+        }
 
         private GameSession Session
         {
@@ -199,6 +212,27 @@ namespace GameJam.Game
 
         private void OnGUI()
         {
+            if (_resume != null)
+            {
+                GUI.depth = -25;
+                var resumeScreen = new Rect(0, 0, Screen.width, Screen.height);
+                UiKit.Block(resumeScreen);
+                UiKit.Fill(resumeScreen, new Color(0.04f, 0.03f, 0.05f, 0.55f));
+                float k = Mathf.Min(Screen.width / 1280f, Screen.height / 720f);
+                var b = UiKit.Board(new Rect(resumeScreen.center.x - 300*k, resumeScreen.center.y - 120*k, 600*k, 240*k), k);
+                GUI.Label(new Rect(b.x, b.y, b.width, b.height*0.5f),
+                    "第 " + _resume.State.Day + " 天   ·   还剩 " + _resume.State.ActionsRemaining + " 根火柴",
+                    UiKit.Text(Mathf.RoundToInt(26*k), UiKit.Ink, TextAnchor.MiddleCenter));
+                int font = Mathf.RoundToInt(22*k);
+                bool resume = UiKit.Button(new Rect(b.center.x-205*k, b.center.y, 195*k, 60*k), "继续", "", font);
+                if (resume || UiKit.Button(new Rect(b.center.x+10*k, b.center.y, 195*k, 60*k), "重新开始", "", font))
+                {
+                    if (resume) controller.ReplaceSession(_resume);
+                    _resume = null;
+                    UiKit.Modal = false;
+                }
+                return;
+            }
             if (!_card || Session == null)
                 return;
             GUI.depth = -15; // 盖住房间和第一视角的按钮；DayHud（-20）的夜里日记再盖住它
@@ -260,9 +294,14 @@ namespace GameJam.Game
                 y += 33f * s;
             }
 
-            float bw = 220f * s, bh = 62f * s;
-            Rect yes = new Rect(paper.center.x - bw - 10f * s, paper.yMax - bh - 4f * s, bw, bh);
-            Rect no = new Rect(paper.center.x + 10f * s, yes.y, bw, bh);
+            float bw = (paper.width - 32f * s) / 3f, bh = 62f * s;
+            Rect yes = new Rect(paper.x + 8f*s, paper.yMax - bh - 4f * s, bw, bh);
+            Rect no = new Rect(paper.xMax - bw - 8f*s, yes.y, bw, bh);
+            if (UiKit.Button(new Rect(paper.center.x - bw/2, yes.y, bw, bh), "只存档", "", Mathf.RoundToInt(22f*s)))
+            {
+                CloseCard();
+                controller.SaveProgress();
+            }
             if (UiKit.Button(yes, "睡下", "Enter", Mathf.RoundToInt(24f * s), c.Ok))
                 Sleep();
             if (UiKit.Button(no, "再坐一会儿", "Esc", Mathf.RoundToInt(22f * s)))
