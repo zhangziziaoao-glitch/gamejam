@@ -33,6 +33,13 @@ public static class GreyboxSceneBuilder
     private const string RoomDir = "Assets/Art/Room";
     private const string RoomJson = RoomDir + "/room_main.json";
     private const string ViewDir = "Assets/Art/Views"; // 〔2026-12-12 Claude 新建〕窗口、壁炉第一视角的图
+    private const string CharDir = "Assets/Art/Characters"; // 〔2026-12-12 Claude 新建〕客人立绘（窗台交易）
+    private const string ItemDir = "Assets/Art/Items";      // 〔2026-12-12 Claude 新建〕物品图标（窗台交易）
+    private const int HighlightMargin = 10; // 〔2026-12-12 Claude 新建〕要和 tools/art/cut_room.py 的 HL_MARGIN 一致
+
+    // 〔2026-12-12 Claude 新建〕窗框图 view_window_frame.png（864×486）上量的位置，像素，原点左上：窗洞左右、窗洞上沿（横撑下面）、窗台面
+    private const float FrameW = 864f, FrameH = 486f;
+    private const float OpeningLeftPx = 238f, OpeningRightPx = 588f, OpeningTopPx = 160f, SillTopPx = 425f;
 
     private static RoomData _room;
     private static float _ppu;
@@ -179,6 +186,46 @@ public static class GreyboxSceneBuilder
             if (AssetImporter.GetAtPath(path) != null)
                 ConfigureSprite(path, 100f, SpriteAlignment.Center, 2048, TextureImporterCompression.Uncompressed);
         }
+
+        // 交互点高亮：提亮图和描边图，和房间图同一个像素每单位〔2026-12-12 Claude 新建〕
+        if (_room.hotspots != null)
+        {
+            for (int i = 0; i < _room.hotspots.Length; i++)
+            {
+                string n = _room.hotspots[i].name.ToLowerInvariant();
+                string[] files = { RoomDir + "/hl_" + n + ".png", RoomDir + "/hlo_" + n + ".png" };
+                for (int f = 0; f < files.Length; f++)
+                {
+                    if (AssetImporter.GetAtPath(files[f]) != null)
+                        ConfigureSprite(files[f], _ppu, SpriteAlignment.Center, 2048, TextureImporterCompression.Uncompressed);
+                }
+            }
+        }
+
+        // 窗台交易用的客人立绘（轴心在底边）和物品图标（居中）〔2026-12-12 Claude 新建〕
+        for (int i = 0; i < 15; i++)
+        {
+            string path = GuestFile((GameJam.Core.GuestId)i);
+            if (AssetImporter.GetAtPath(path) != null)
+                ConfigureSprite(path, 100f, SpriteAlignment.BottomCenter, 1024, TextureImporterCompression.Uncompressed);
+        }
+        for (int i = 0; i < 8; i++)
+        {
+            string path = ItemFile((GameJam.Core.ItemId)i);
+            if (AssetImporter.GetAtPath(path) != null)
+                ConfigureSprite(path, 100f, SpriteAlignment.Center, 512, TextureImporterCompression.Uncompressed);
+        }
+    }
+
+    // 〔2026-12-12 Claude 新建〕客人立绘、物品图标的文件名（ART_BIBLE 第 11 节）
+    private static string GuestFile(GameJam.Core.GuestId id)
+    {
+        return CharDir + "/guest_" + id.ToString().ToLowerInvariant() + ".png";
+    }
+
+    private static string ItemFile(GameJam.Core.ItemId id)
+    {
+        return ItemDir + "/item_" + id.ToString().ToLowerInvariant() + ".png";
     }
 
     private static void ConfigureSprite(string path, float ppu, SpriteAlignment alignment, int maxSize, TextureImporterCompression compression)
@@ -837,7 +884,7 @@ public static class GreyboxSceneBuilder
         hotspots.controller = controller;
         hotspots.cam = cam;
         controller.hotspots = hotspots;
-        BuildHotspots(hotspots, w, viewW, viewH);
+        BuildHotspots(hotspots, w, room, controller, cam, viewW, viewH);
 
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene, ScenePath);
@@ -851,7 +898,7 @@ public static class GreyboxSceneBuilder
     /// 再给窗口、壁炉各搭一个第一视角画面（UI 排序层、不吃灯光，运行时由 RoomHotspots 按房间的光染色），默认隐藏。
     /// 〔2026-12-12 Claude 新建〕
     /// </summary>
-    private static void BuildHotspots(RoomHotspots hotspots, Transform parent, float viewW, float viewH)
+    private static void BuildHotspots(RoomHotspots hotspots, Transform parent, Transform room, GreyboxController controller, Camera cam, float viewW, float viewH)
     {
         hotspots.spots.Clear();
         if (_room.hotspots == null || _room.hotspots.Length == 0)
@@ -894,13 +941,42 @@ public static class GreyboxSceneBuilder
             else
                 def.lightPoint = def.promptPoint;
 
-            BuildView(def, viewRoot.transform, viewW, viewH);
+            // 点一下的高亮：提亮图吃灯光、描边图不吃，都放在 Props 层（屋里层上面、猫和立着的东西下面，不会盖住猫）〔2026-12-12 Claude 新建〕
+            if (hasArea)
+            {
+                RectInt hb = Box(h.area, HighlightMargin);
+                Vector2 hc = W(hb.x + hb.width * 0.5f, hb.y + hb.height * 0.5f);
+                string n = h.name.ToLowerInvariant();
+                Sprite fill = AssetDatabase.LoadAssetAtPath<Sprite>(RoomDir + "/hl_" + n + ".png");
+                Sprite edge = AssetDatabase.LoadAssetAtPath<Sprite>(RoomDir + "/hlo_" + n + ".png");
+                if (fill != null)
+                {
+                    GameObject go = MakeLayer(h.name + "Highlight", fill, "Props", 0, room);
+                    go.transform.position = hc;
+                    def.highlight = go.GetComponent<SpriteRenderer>();
+                    def.highlight.enabled = false;
+                }
+                if (edge != null)
+                {
+                    GameObject go = MakeLayer(h.name + "Outline", edge, "Props", 1, room);
+                    go.transform.position = hc;
+                    def.outline = go.GetComponent<SpriteRenderer>();
+                    if (_unlit != null)
+                        def.outline.sharedMaterial = _unlit;
+                    def.outline.enabled = false;
+                }
+                if (fill == null || edge == null)
+                    Debug.LogWarning("T05a: 缺少 hl_" + n + ".png / hlo_" + n + ".png，先在仓库根目录跑 python3 tools/art/cut_room.py " + RoomJson);
+            }
+
+            BuildView(def, viewRoot.transform, viewW, viewH, controller, hotspots, cam);
             hotspots.spots.Add(def);
         }
     }
 
     /// <summary>窗口：窗外（吃屋外光）→ 窗外落雪 → 窗框和墙（吃屋里光，窗洞是透明的）；壁炉：一张图（吃屋里光和炉火）。〔2026-12-12 Claude 新建〕</summary>
-    private static void BuildView(RoomHotspotDef def, Transform parent, float viewW, float viewH)
+    private static void BuildView(RoomHotspotDef def, Transform parent, float viewW, float viewH,
+        GreyboxController controller, RoomHotspots hotspots, Camera cam)
     {
         GameObject root = null;
         if (def.id == RoomHotspot.Window)
@@ -918,6 +994,7 @@ public static class GreyboxSceneBuilder
             MakeParticles("WindowSnow", root.transform, new Vector3(0f, viewH * 0.5f + 0.3f, 0f), "UI", 10,
                 16f, 0.7f, 1.1f, 0.10f, 0.22f, 14f, new Color(0.88f, 0.90f, 0.96f, 0.75f), new Vector2(viewW * 1.1f, 0.4f), Vector2.down, 0.25f, false);
             def.insideLayer = MakeView("Frame", frame, 20, root.transform, viewW, viewH);
+            BuildSill(root, def, controller, hotspots, cam, viewH);
         }
         else if (def.id == RoomHotspot.Fireplace)
         {
@@ -936,6 +1013,56 @@ public static class GreyboxSceneBuilder
             return;
         root.SetActive(false);
         def.view = root;
+    }
+
+    /// <summary>
+    /// 窗台交易（用户 2026-12-12 定：东西放在窗台上交易）：窗口正中站一位客人（在窗外图和窗框之间，order 5，落雪在他前面），
+    /// 他卖的货摆在窗台上（order 30，在窗框前面）。位置按窗框图上量的像素换算。〔2026-12-12 Claude 新建〕
+    /// </summary>
+    private static void BuildSill(GameObject root, RoomHotspotDef def, GreyboxController controller, RoomHotspots hotspots, Camera cam, float viewH)
+    {
+        float k = viewH / FrameH; // 窗框图铺满画面高：每像素多少世界单位
+        WindowSill sill = root.AddComponent<WindowSill>();
+        sill.controller = controller;
+        sill.hotspots = hotspots;
+        sill.cam = cam;
+        sill.lightPoint = def.lightPoint;
+        sill.openingLeft = (OpeningLeftPx - FrameW * 0.5f) * k;
+        sill.openingRight = (OpeningRightPx - FrameW * 0.5f) * k;
+        sill.openingTop = (FrameH * 0.5f - OpeningTopPx) * k;
+        sill.sillY = (FrameH * 0.5f - SillTopPx) * k;
+        sill.guestBottom = sill.sillY - 0.6f;                        // 腰以下藏在窗台后面
+        sill.guestHeight = (sill.openingTop - 0.5f - sill.guestBottom) / 0.85f; // 立绘里身子占画布 85% 高，头顶离窗洞上沿 0.5
+        sill.goodsSize = 1.1f;
+        sill.goodsSpacing = 1.7f;
+
+        sill.guestSprites = new Sprite[15];
+        for (int i = 0; i < 15; i++)
+            sill.guestSprites[i] = AssetDatabase.LoadAssetAtPath<Sprite>(GuestFile((GameJam.Core.GuestId)i));
+        sill.itemSprites = new Sprite[8];
+        for (int i = 0; i < 8; i++)
+            sill.itemSprites[i] = AssetDatabase.LoadAssetAtPath<Sprite>(ItemFile((GameJam.Core.ItemId)i)); // 木炭、蘑菇、茶叶还没有图，留空用文字牌
+
+        GameObject guestGo = new GameObject("Guest");
+        guestGo.transform.SetParent(root.transform, false);
+        sill.guest = guestGo.AddComponent<SpriteRenderer>();
+        sill.guest.sortingLayerName = "UI";
+        sill.guest.sortingOrder = 5;
+        if (_unlit != null)
+            sill.guest.sharedMaterial = _unlit;
+
+        sill.goods = new SpriteRenderer[4];
+        for (int i = 0; i < sill.goods.Length; i++)
+        {
+            GameObject g = new GameObject("SillGood" + i);
+            g.transform.SetParent(root.transform, false);
+            SpriteRenderer sr = g.AddComponent<SpriteRenderer>();
+            sr.sortingLayerName = "UI";
+            sr.sortingOrder = 30;
+            if (_unlit != null)
+                sr.sharedMaterial = _unlit;
+            sill.goods[i] = sr;
+        }
     }
 
     /// <summary>第一视角的一层：UI 排序层、不吃灯光的材质，等比缩放铺满画面（多出来的裁掉）。〔2026-12-12 Claude 新建〕</summary>

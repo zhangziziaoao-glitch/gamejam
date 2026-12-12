@@ -38,10 +38,15 @@ namespace GameJam.Game
         public SpriteRenderer outsideLayer;
         [Tooltip("第一视角里屋里那层：跟屋里光和炉火变色")]
         public SpriteRenderer insideLayer;
+        [Tooltip("点一下时盖在物件上的提亮图（hl_*.png，吃灯光），一呼一吸。〔2026-12-12 Claude 新建〕")]
+        public SpriteRenderer highlight;
+        [Tooltip("点一下时物件外面一整圈描边（hlo_*.png，不吃灯光）。〔2026-12-12 Claude 新建：用户要「完全描边」〕")]
+        public SpriteRenderer outline;
     }
 
     /// <summary>
-    /// 走近窗口 / 壁炉按 E（或点它）切第一视角，Esc / 右键 / 「回到屋里」退回（GDD 2.3、2.4、3.1–3.3）。〔2026-12-12 Claude 新建〕
+    /// 走近窗口 / 壁炉按 E 切第一视角，Esc / 右键 / 「回到屋里」退回（GDD 2.3、2.4、3.1–3.3）。〔2026-12-12 Claude 新建〕
+    /// 鼠标：点一下物件先高亮，再点一下同一个才进去（远就先走过去）——用户 2026-12-12 对界面提的要求，房间里照做。〔2026-12-12 Claude 改〕
     /// 切换 0.4 秒：先 0.2 秒朝物件推近、变暗，换画面，再 0.2 秒亮起来；退回时反过来，猫还站在物件前。
     /// 第一视角里的面板（交易、添柴、烹饪）归 T05：订阅 ViewOpened / ViewClosed 显示、收起。
     /// 这里画的按钮和「添木头」是临时的，T05 面板来了就删。
@@ -65,6 +70,14 @@ namespace GameJam.Game
 
         public RoomHotspot Open { get; private set; }
         public RoomHotspot Near { get; private set; }
+        /// <summary>点了一下、正在高亮的物件。〔2026-12-12 Claude 新建〕</summary>
+        public RoomHotspot Selected { get; private set; }
+
+        /// <summary>没在切换（第一视角里的东西这时才接受鼠标）。〔2026-12-12 Claude 新建〕</summary>
+        public bool Settled
+        {
+            get { return _phase == Phase.Idle; }
+        }
 
         /// <summary>在第一视角里或正在切换：房间里的点击、走路都不处理。</summary>
         public bool Busy
@@ -106,6 +119,10 @@ namespace GameJam.Game
             {
                 if (spots[i] != null && spots[i].view != null)
                     spots[i].view.SetActive(false);
+                if (spots[i] != null && spots[i].highlight != null)
+                    spots[i].highlight.enabled = false;
+                if (spots[i] != null && spots[i].outline != null)
+                    spots[i].outline.enabled = false;
             }
 
             _font = Font.CreateDynamicFontFromOSFont(new string[] { "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC" }, 22);
@@ -117,6 +134,8 @@ namespace GameJam.Game
         {
             if (controller == null || controller.player == null)
                 return;
+
+            StepHighlight();
 
             if (_phase != Phase.Idle)
             {
@@ -156,7 +175,8 @@ namespace GameJam.Game
         }
 
         /// <summary>
-        /// 房间里点了一下：点中窗口 / 壁炉就处理并返回 true（近就打开，远就先走过去）；否则返回 false，由控制器当成点地板。
+        /// 房间里点了一下：点中窗口 / 壁炉就处理并返回 true；否则取消高亮、返回 false，由控制器当成点地板。
+        /// 第一下只高亮；高亮着再点同一个才进去（近就打开，远就先走过去，到了自动打开）。〔2026-12-12 Claude 改：用户要「点一下高亮、再点一下进去」〕
         /// 任何一次点击都会取消之前「走过去再打开」的打算（GDD 3.2：中途点地板可取消）。
         /// </summary>
         public bool TryClick(Vector2 worldPoint)
@@ -171,6 +191,12 @@ namespace GameJam.Game
                 if (def == null || def.clickArea == null || !def.clickArea.OverlapPoint(worldPoint))
                     continue;
 
+                if (Selected != def.id)
+                {
+                    Selected = def.id;
+                    return true;
+                }
+
                 if (InReach(def))
                 {
                     Use(def);
@@ -182,6 +208,7 @@ namespace GameJam.Game
                 }
                 return true;
             }
+            Selected = RoomHotspot.None;
             return false;
         }
 
@@ -207,6 +234,7 @@ namespace GameJam.Game
             if (def == null)
                 return;
             _pending = RoomHotspot.None;
+            Selected = RoomHotspot.None;
             controller.CancelMove();
             controller.FaceTowards(def.promptPoint.x);
 
@@ -317,6 +345,34 @@ namespace GameJam.Game
                 return;
             cam.orthographicSize = _camSize;
             cam.transform.position = _camPos;
+        }
+
+        /// <summary>
+        /// 高亮的那个：一整圈描边常亮（透明度 0.85–1 轻轻呼吸），物件本身提亮一呼一吸（0.35–0.75，约 1.5 秒一次）；
+        /// 其他的关掉。在第一视角里不显示。
+        /// </summary>
+        private void StepHighlight()
+        {
+            float wave = Mathf.Sin(Time.time * 4.2f);
+            for (int i = 0; i < spots.Count; i++)
+            {
+                RoomHotspotDef def = spots[i];
+                if (def == null)
+                    continue;
+                bool on = def.id == Selected && Open == RoomHotspot.None;
+                if (def.highlight != null)
+                {
+                    def.highlight.enabled = on;
+                    if (on)
+                        def.highlight.color = new Color(1f, 1f, 1f, 0.55f + 0.2f * wave);
+                }
+                if (def.outline != null)
+                {
+                    def.outline.enabled = on;
+                    if (on)
+                        def.outline.color = new Color(1f, 1f, 1f, 0.925f + 0.075f * wave);
+                }
+            }
         }
 
         private static void ScaleView(RoomHotspotDef def, float s)

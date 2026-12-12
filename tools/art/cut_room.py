@@ -8,6 +8,9 @@
   - <图名>_shade.png    暗处遮罩：房子里原图越暗的地方越不透明（屋外全透明），Unity 里的排线只画在这里。〔2026-12-12 Claude 改〕
   - occ_<名字>.png      立着的东西（桌子、床、箱子、柜子……）从同一张图里抠出来，
                         外轮廓外面再描一圈 outlinePx 像素的墨线，让它们从背景里“站出来”。
+  - hl_<名字>.png       交互点（hotspots：窗口、壁炉）点一下时的提亮：那块原图提亮一点，Unity 里吃灯光、一呼一吸。
+  - hlo_<名字>.png      同一个交互点的描边：沿多边形外面一整圈实线（用户要「完全描边」），Unity 里不吃灯光，夜里也看得清。
+                        两张图外接矩形一样，都往外扩 HL_MARGIN。〔2026-12-12 Claude 新建〕
 所有层都来自同一张图，叠回去位置严丝合缝；只有立着的东西多一圈粗轮廓。
 多边形要沿着物体最外面那条墨线描（描在线的正中），否则加出来的轮廓会离开物体、或者把地板圈进去。
 外接矩形的算法（min/max 取整数点，再往外扩 outlinePx + 1）要和 Assets/Editor/GreyboxSceneBuilder.cs 里的 Box() 一致。
@@ -21,6 +24,11 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 SUPER = 4  # 遮罩先画 4 倍大再缩小，边缘柔一点
 SHADE_DARK, SHADE_LIGHT = 45, 85  # 〔2026-12-12 Claude 改〕亮度（0–255，先模糊 4 像素）≤45 全排线，≥85 不排线
 INK_COLOR = (30, 23, 18)  # 描出来的那圈轮廓的颜色（深褐黑，和原图墨线一致，不用纯黑）
+HL_MARGIN = 10                 # 〔2026-12-12 Claude 新建〕高亮图外接矩形往外扩几像素（要和 GreyboxSceneBuilder 的 HighlightMargin 一致）
+HL_GAIN, HL_WARM = 1.35, (14, 9, 0)  # 高亮：原图亮度 × 1.35，再加一点暖色
+HL_EDGE = (255, 214, 120)      # 描边颜色（暖金）
+HL_EDGE_IN, HL_EDGE_OUT = 1, 5 # 描边从多边形外 1 像素画到外 5 像素（实线，4 像素宽）
+HL_INK = (40, 26, 14)          # 描边外面再压一道 1 像素深褐线，雪地、亮墙上也分得清
 
 
 def pairs(flat):
@@ -105,6 +113,32 @@ def main(json_path):
         name = "occ_" + occ["name"].lower() + ".png"
         piece.save(os.path.join(folder, name), optimize=True)
         print("wrote", name, (x0, y0, x1, y1))
+
+    # 〔2026-12-12 Claude 新建〕交互点高亮：从屋里那层抠（屋外透明的地方保持透明），提亮 + 暖色光边
+    for spot in data.get("hotspots", []):
+        if len(spot.get("area", [])) < 6:
+            continue
+        pts = pairs(spot["area"])
+        x0, y0, x1, y1 = bbox(pts, w, h, HL_MARGIN)
+        size, offset = (x1 - x0, y1 - y0), (x0, y0)
+        piece = inside.crop((x0, y0, x1, y1))
+        r, g, b, a = piece.split()
+        r, g, b = [ch.point(lambda v, k=k: min(255, int(v * HL_GAIN + k))) for ch, k in zip((r, g, b), HL_WARM)]
+        mask = mask_for(pts, size, offset).filter(ImageFilter.GaussianBlur(2))
+        bright = Image.merge("RGBA", (r, g, b, ImageChops.multiply(a, mask)))
+        name = "hl_" + spot["name"].lower() + ".png"
+        bright.save(os.path.join(folder, name), optimize=True)
+
+        inner = mask_for(pts, size, offset, HL_EDGE_IN)
+        outer = mask_for(pts, size, offset, HL_EDGE_OUT)
+        ink_outer = mask_for(pts, size, offset, HL_EDGE_OUT + 1)
+        ink = Image.new("RGBA", size, HL_INK + (255,))
+        ink.putalpha(ImageChops.subtract(ink_outer, inner))
+        gold = Image.new("RGBA", size, HL_EDGE + (255,))
+        gold.putalpha(ImageChops.subtract(outer, inner))
+        oname = "hlo_" + spot["name"].lower() + ".png"
+        Image.alpha_composite(ink, gold).save(os.path.join(folder, oname), optimize=True)
+        print("wrote", name, oname, (x0, y0, x1, y1))
 
 
 if __name__ == "__main__":
