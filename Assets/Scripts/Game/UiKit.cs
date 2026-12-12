@@ -236,7 +236,7 @@ namespace GameJam.Game
             get
             {
                 if (_font == null)
-                    _font = Font.CreateDynamicFontFromOSFont(new string[] { "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC" }, 22);
+                    _font = Font.CreateDynamicFontFromOSFont(new string[] { "KaiTi", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC" }, 22);
                 return _font;
             }
         }

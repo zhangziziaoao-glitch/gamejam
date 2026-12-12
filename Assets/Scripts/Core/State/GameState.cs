@@ -30,6 +30,8 @@ namespace GameJam.Core
             TodayVisitors = new List<GuestId>();
             BudgetSpent = new Dictionary<GuestId, int>();
             MetGuests = new HashSet<GuestId>();
+            Pack.Sync(this);
+            StoryDay = 2 + (int)(randomState % 7);
         }
 
         // 〔2026-12-12 Codex 改〕Drop protection and RNG are part of the same save snapshot.
@@ -47,9 +49,18 @@ namespace GameJam.Core
         public ItemId? Sapling { get; internal set; }
         public int SaplingUses { get; internal set; }
 
+        // 〔2026-12-12 Codex 改〕
+        // 〔2026-12-12 Codex 改〕箱内物资不参与随身库存结算。
+        public int[] Chest { get; internal set; } = new int[20];
+        public int[] Cells { get; internal set; } = new int[Pack.Initial];
+        public bool Endless { get; internal set; }
+        public int Exchanged { get; internal set; }
+        public int StoryDay { get; internal set; }
         public GameState Snapshot()
         {
             var copy = (GameState)MemberwiseClone();
+            copy.Chest = (int[])Chest.Clone();
+            copy.Cells = (int[])Cells.Clone();
             copy.Inventory = new Inventory(Inventory.Counts);
             copy.FacilityLevels = new Dictionary<FacilityId, int>(FacilityLevels);
             copy.Affinity = new Dictionary<GuestId, int>(Affinity);

@@ -59,7 +59,7 @@ public class WindowTests
             var preview = game.Check(open).Preview.Visitors;
             CollectionAssert.AreEqual(dawn, new[] { preview[0], preview[1] });
         }
-        Assert.AreEqual(22, game.State.RoomTemperature);
+        Assert.AreEqual(28, game.State.RoomTemperature);
         CollectionAssert.AreEqual(dawn, game.State.TodayOrdinaryGuests);
         game = GameSession.Restore(game.State);
         DayTests.Apply(game, open);
@@ -117,10 +117,12 @@ public class WindowTests
         Assert.IsFalse(game.Check(open).Preview.RequiresConfirmation);
         DayTests.Apply(game, open);
         CollectionAssert.AreEqual(new[] { GuestId.Owl, GuestId.RedFox }, game.State.TodayVisitors.GetRange(2, 2));
-        // 火是 0，摇一次树室温 52 → 49：还在猫头鹰的 50 − 2 之上；再摇一次 46，猫头鹰走了，红狐留下。
+        // 〔2026-12-12 Codex 改〕52 → 50 → 48 仍在，46 离开。
         DayTests.Apply(game, new DayCommand(DayAction.Shake));
         Assert.Contains(GuestId.Owl, game.State.TodayVisitors);
-        game.State.ActionsRemaining = 2;
+        game.State.ActionsRemaining = 3;
+        DayTests.Apply(game, new DayCommand(DayAction.Shake));
+        Assert.Contains(GuestId.Owl, game.State.TodayVisitors);
         DayTests.Apply(game, new DayCommand(DayAction.Shake));
         Assert.AreEqual(46, game.State.RoomTemperature);
         CollectionAssert.DoesNotContain(game.State.TodayVisitors, GuestId.Owl);

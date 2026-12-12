@@ -113,7 +113,8 @@ namespace GameJam.Core
         public string Key { get; }
     }
 
-    public sealed class GameSession
+    // 〔2026-12-12 Codex 改〕
+    public sealed partial class GameSession
     {
         public const string UnsupportedCommand = "command.unsupported";
 
@@ -161,13 +162,15 @@ namespace GameJam.Core
             string reason;
             int loss = 0;
             int bodyChange = 0;
-            if (next.Ending != Ending.None) reason = "game.finished";
+            if (command is PackCommand pack && (next.Ending == Ending.None || pack.Action == PackAction.Continue)) reason = Manage(next,pack);
+            else if (next.Ending != Ending.None) reason = "game.finished";
             else if (command is SleepCommand) reason = null;
             else if (command is DayCommand day) reason = ApplyDay(next, day, log);
             else if (command is OpenWindowCommand) reason = OpenWindow(next, log);
             else if (command is TradeCommand trade) reason = Trade(next, trade, log);
             else reason = UnsupportedCommand;
             // 〔2026-12-12 Codex 改〕Freeze the action values before settlement.
+            if (reason == null && !Pack.Sync(next)) reason = "pack.full";
             bool ok = reason == null;
             var result = ok ? next : State;
             bool settle = ok && (command is SleepCommand || costs && next.ActionsRemaining == 0);
@@ -445,25 +448,33 @@ namespace GameJam.Core
             foreach (var guest in state.TodayVisitors)
             {
                 int fee = HeatingFee(guest, room);
+                if (fee > 0) fee += state.FacilityLevels[FacilityId.Window]-1;
                 state.Crystals = checked(state.Crystals + fee);
                 log.Add(new LogEntry($"night.fee.{guest}.{fee}"));
             }
             bool burning = state.Fire >= Config.MinimumBurningFire;
             int adjustment = burning ? Config.BurningNightLossAdjustment : Config.ExtinguishedNightLossAdjustment;
-            int requested = Math.Max(0, Config.BaseNightTemperatureLoss + state.Day + state.ColdWaveBonus + adjustment);
+            int storm = state.Endless ? state.Day - Config.DaysToSurvive : 0;
+            int skipped = state.ActionsRemaining == Config.ActionsPerDay ? 1 : 0;
+            int requested = Math.Max(0, Config.BaseNightTemperatureLoss + state.Day + state.ColdWaveBonus + adjustment
+                + skipped*5 + storm*2 - (state.FacilityLevels[FacilityId.Bed]-1)*2);
             state.RoomTemperature = Math.Clamp(room - requested, Config.MinRoomTemperature, Config.MaxRoomTemperature);
             loss = room - state.RoomTemperature;
             log.Add(new LogEntry($"night.loss.{loss}"));
 
             int delta = !burning ? Config.ExtinguishedNightBodyChange :
                 room >= Config.WarmRoomThreshold ? Config.WarmNightBodyChange : Config.CoolNightBodyChange;
+            delta -= skipped*65 + storm*8;
+            state.Fire = Math.Max(0,state.Fire - 3 - storm);
             log.Add(new LogEntry($"night.body.{delta}"));
             int bonus = Config.BedBodyBonusByLevel[state.FacilityLevels[FacilityId.Bed] - 1];
             log.Add(new LogEntry($"night.bed.{bonus}"));
             state.BodyTemperature = Math.Clamp(body + delta + bonus, Config.LongWinterThreshold, Config.MaxBodyTemperature);
             bodyChange = state.BodyTemperature - body;
             if (state.BodyTemperature <= Config.LongWinterThreshold) state.Ending = Ending.LongWinter;
-            else if (state.Day >= Config.DaysToSurvive) state.Ending = Ending.Spring;
+            else if (!state.Endless && state.Day >= Config.DaysToSurvive)
+                state.Ending = state.RoomTemperature > 0 ? Ending.Spring : Ending.LongWinter;
+            state.Exchanged = 0;
             // 〔2026-12-12 DSH 改〕今天接待过的客人算「来过」：明天起就没有首访折扣了。
             foreach (var visitor in state.TodayVisitors)
                 state.MetGuests.Add(visitor);
@@ -523,7 +534,8 @@ namespace GameJam.Core
                     int cost = -Array.Find(Config.CookingBodyChanges, band => state.RoomTemperature >= band.Minimum).Change;
                     if (stove >= 3) cost = Math.Max(Config.MinimumCookingBodyCost, cost - Config.FireplaceLevelThreeBodyCostReduction);
                     state.MealsCookedToday++;
-                    body += (item == ItemId.Tea ? Config.TeaBodyGain : Config.CookedBodyGains[item]) - cost;
+                    if (!Pack.Sync(state) || !Pack.Add(state.Cells,Pack.Cooked(item),1)) return "pack.full";
+                    body -= cost;
                     break;
                 case DayAction.Shake:
                     body += Config.TreeBodyChangesByLevel[state.FacilityLevels[FacilityId.Tree] - 1];
@@ -542,7 +554,7 @@ namespace GameJam.Core
             state.ActionsRemaining--;
             state.Fire = Math.Clamp(state.Fire - fireCost, Config.MinFire, Config.MaxFire);
             int target = Array.Find(Config.FireTargets, band => state.Fire >= band.Minimum).Target;
-            int step = Config.MaxRoomTemperatureStep;
+            int step = command.Action == DayAction.Shake ? 2 : Config.MaxRoomTemperatureStep;
             state.RoomTemperature = Math.Clamp(state.RoomTemperature + Math.Clamp(target - state.RoomTemperature, -step, step),
                 Config.MinRoomTemperature, Config.MaxRoomTemperature);
             if (command.Action == DayAction.Fuel && state.RoomTemperature >= Config.WarmRoomThreshold)

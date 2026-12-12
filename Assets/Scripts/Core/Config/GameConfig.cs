@@ -35,9 +35,9 @@ namespace GameJam.Core
         public (int Minimum, int Target)[] FireTargets { get; } =
             { (12, 80), (8, 65), (4, 50), (2, 30), (0, 0) };
 
-        public int[] TreeBodyChangesByLevel { get; } = { -30, -20, -10 };
+        public int[] TreeBodyChangesByLevel { get; } = { -20, -10, 0 };
         public (ItemId? Item, int Weight)[] TreeDrops { get; } =
-            { (Wood, 40), (Fruit, 30), (Tea, 20), (null, 10) };
+            { (Wood, 35), (Fruit, 25), (Tea, 15), (Nut, 10), (Mushroom, 5), (null, 10) };
         public int SaplingBodyCost { get; set; } = 10; // 〔2026-12-12 Codex 改〕
         public int SaplingCost { get; set; } = 20;
         public int SaplingUsesPerDay { get; set; } = 3;
@@ -62,7 +62,7 @@ namespace GameJam.Core
         public int PremiumTeaBonus { get; set; } = 30;
         public int WarmNightBodyChange { get; set; } = 10;
         public int CoolNightBodyChange { get; set; } = 0;
-        public int ExtinguishedNightBodyChange { get; set; } = -20;
+        public int ExtinguishedNightBodyChange { get; set; } = -45; // 〔2026-12-12 Codex 改〕
         public int[] BedBodyBonusByLevel { get; } = { 0, 10, 20 };
         public int[] BedRoomLossAdjustmentByLevel { get; } = { 0, 0, 0 };
         public int[] UpgradeCosts { get; } = { 10, 20 };

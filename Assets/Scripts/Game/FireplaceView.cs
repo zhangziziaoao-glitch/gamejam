@@ -76,6 +76,7 @@ namespace GameJam.Game
 
         private void Update()
         {
+            if (WinterUI.Blocked) { _dragging=_pressed=false; _slot=-1; return; } // 〔2026-12-12 Codex 改〕
             GameSession s = Session;
             float dt = Time.deltaTime;
             StepEffects(dt);
@@ -89,11 +90,11 @@ namespace GameJam.Game
             }
 
             Vector2 m = Mouse();
-            Rect bar = UiKit.Bar8Rect();
+            Rect bar = UiKit.BarRect();
             if (Input.GetMouseButtonDown(0))
             {
                 int i = SlotAt(bar, m);
-                if (i >= 0 && s.State.Inventory[(ItemId)i] > 0)
+                if (i >= 0 && s.State.Cells[i]/100 is >= 1 and <= 8)
                 {
                     _pressed = true;
                     _dragging = false;
@@ -105,14 +106,14 @@ namespace GameJam.Game
                 {
                     Refuse(i);
                     UiKit.Play(UiKit.Sound.Refuse, 0.7f);
-                    UiKit.Float(GameText.Item((ItemId)i) + "没有了", m + new Vector2(0f, -50f * UiKit.Scale), new Color(1f, 0.66f, 0.56f), 22f);
+                    UiKit.Float("按 B 从背包换入原料", m + new Vector2(0f, -50f * UiKit.Scale), new Color(1f, 0.66f, 0.56f), 22f);
                 }
             }
             if (_pressed && !_dragging && Vector2.Distance(m, _pressPos) > 10f * UiKit.Scale)
                 _dragging = true;
             if (_pressed && Input.GetMouseButtonUp(0))
             {
-                ItemId item = (ItemId)_slot;
+                ItemId item = (ItemId)(controller.Session.State.Cells[_slot]/100-1);
                 if (!_dragging)
                 {
                     if (!Do(s, item, ZoneCenter(item))) // 点一下 = 直接放进去
@@ -131,7 +132,7 @@ namespace GameJam.Game
             if (Input.GetMouseButtonDown(1))
             {
                 int i = SlotAt(bar, m);
-                if (i >= 0 && !DayHud.EatRaw(controller, (ItemId)i, m))
+                if (i >= 0 && !controller.Run(new PackCommand(PackAction.Eat,i)).Check.Ok)
                     Refuse(i);
             }
         }
@@ -144,9 +145,9 @@ namespace GameJam.Game
 
         private static int SlotAt(Rect bar, Vector2 m)
         {
-            for (int i = 0; i < UiKit.Bar8Slots; i++)
+            for (int i = 0; i < UiKit.BarSlots; i++)
             {
-                if (UiKit.Slot8Rect(bar, i).Contains(m))
+                if (UiKit.SlotRect(bar, i).Contains(m))
                     return i;
             }
             return -1;
@@ -194,7 +195,7 @@ namespace GameJam.Game
                 UiKit.Play(UiKit.Sound.Coin, 0.35f, 0.7f);
                 _steam = 1f;
                 _steamAt = item == ItemId.Tea ? new Vector2(ImgRect(kettle).center.x, ImgRect(kettle).y) : new Vector2(fb.center.x, fb.y);
-                UiKit.Float(GameText.Item(item) + (item == ItemId.Tea ? "煮好了" : "烤好了"), _steamAt + new Vector2(0f, -20f * UiKit.Scale), UiKit.Warm, 28f);
+                UiKit.Float(GameText.Item(item) + (item == ItemId.Tea ? "煮好了 · 已收好" : "烤好了 · 已收好"), _steamAt + new Vector2(0f, -20f * UiKit.Scale), UiKit.Warm, 28f);
                 _cooked = item;
                 _cookedT = 0f;
             }
@@ -290,6 +291,7 @@ namespace GameJam.Game
 
         private void OnGUI()
         {
+            if (WinterUI.Blocked) return;
             GameSession game = Session;
             if (game == null)
                 return;
@@ -343,13 +345,13 @@ namespace GameJam.Game
             DrawFireBadge(game, st, cfg, s);
 
             // 物品栏 + 拖着的东西
-            Rect bar = UiKit.Bar8Rect();
-            UiKit.Bar8(bar);
-            DayHud.DrawItems(bar, st, itemSprites, _dragging ? _slot : -1, null, _refuseSlot, UiKit.Shake(_refuseAt) * s);
-            Vector2 m = Event.current.mousePosition;
+            Rect bar = UiKit.BarRect();
+            UiKit.Bar(bar);
+            Vector2 m=Mouse();
+            for(int i=0;i<5;i++) WinterUI.DrawCell(i,UiKit.SlotRect(bar,i));
             if (_dragging && _slot >= 0)
             {
-                ItemId item = (ItemId)_slot;
+                ItemId item = (ItemId)(controller.Session.State.Cells[_slot]/100-1);
                 bool over = OverTarget(item, m);
                 // 能放的地方亮一圈
                 float pulse = 0.35f + 0.2f * Mathf.Sin(Time.time * 6f);
@@ -360,7 +362,7 @@ namespace GameJam.Game
                     DrawPreview(game, st, item, fb, s);
                 float sz = 86f * s;
                 Rect r = new Rect(m.x - sz * 0.5f, m.y - sz * 0.5f, sz, sz);
-                Sprite sp = _slot < itemSprites.Length ? itemSprites[_slot] : null;
+                Sprite sp = (int)item>=0 && (int)item<8 ? itemSprites[(int)item] : null;
                 if (sp != null)
                     UiKit.DrawSprite(r, sp, Color.white);
                 else
@@ -372,9 +374,9 @@ namespace GameJam.Game
             else if (CanTouch)
             {
                 int hover = SlotAt(bar, m);
-                if (hover >= 0 && st.Inventory[(ItemId)hover] > 0 && Event.current.type == EventType.Repaint)
+                if (hover >= 0 && st.Cells[hover]/100 is >=1 and <=8 && Event.current.type == EventType.Repaint)
                     UiKit.Glow(ImgRect(firebox), UiKit.Warm, 0.18f); // 提示：往这里放
-                DayHud.DrawBarTipFor(game, bar, itemSprites, true, s);
+                
             }
         }
 

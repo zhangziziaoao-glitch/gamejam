@@ -26,7 +26,7 @@ public class DayTests
         var game = GameSession.NewGame(1);
         var commands = new[] { new DayCommand(Fuel), new DayCommand(Fuel, Charcoal),
             new DayCommand(Shake), new DayCommand(Shake), new DayCommand(Cook, Fruit), new DayCommand(Cook, Fruit) };
-        var expected = new[] { (4,43,560), (12,46,570), (11,49,540), (10,52,510), (8,55,530), (6,52,550) };
+        var expected = new[] { (4,43,560), (12,46,570), (11,48,550), (10,50,530), (8,53,520), (6,50,510) };
         for (int i = 0; i < commands.Length; i++)
         {
             Apply(game, commands[i]);
@@ -65,7 +65,7 @@ public class DayTests
     public void CookingAtTwoFire(int room, int expected)
     {
         var game = GameSession.NewGame(1);
-        game.State.BodyTemperature = 10;
+        game.State.BodyTemperature = 40;
         game.State.Fire = 1;
         var cmd = new DayCommand(Cook, Fruit);
         Assert.AreEqual("fire.out", game.Check(cmd).ReasonKey);
@@ -73,6 +73,10 @@ public class DayTests
         game.State.Fire = 2;
         Apply(game, cmd);
         Assert.AreEqual(expected, game.State.BodyTemperature);
+        int slot = System.Array.FindIndex(game.State.Cells,x=>x/100==Pack.Cooked(Fruit));
+        Assert.GreaterOrEqual(slot,5);
+        Apply(game,new PackCommand(PackAction.Eat,slot));
+        Assert.AreEqual(expected+30,game.State.BodyTemperature);
         Assert.AreEqual(0, game.State.Fire);
     }
 
@@ -82,14 +86,14 @@ public class DayTests
         var game = GameSession.NewGame(4);
         var state = game.State;
         state.Fire = 12;
-        state.BodyTemperature = 30;
+        state.BodyTemperature = 20;
         Assert.AreEqual("fire.full", game.Check(new DayCommand(Fuel)).ReasonKey);
         Assert.AreEqual("body.tooCold", game.Execute(new DayCommand(Shake)).Check.ReasonKey);
         Assert.AreSame(state, game.State);
         var raw = new DayCommand(EatRaw, Nut);
         Assert.IsFalse(game.Check(raw).CostsAction);
         Apply(game, raw);
-        Assert.AreEqual(35, game.State.BodyTemperature);
+        Assert.AreEqual(25, game.State.BodyTemperature);
         Assert.AreEqual(8, game.State.ActionsRemaining);
         Assert.IsFalse(game.Check(raw).Ok);
     }
@@ -124,6 +128,8 @@ public class DayTests
         Assert.IsFalse(game.Check(tea).Ok);
         game.State.FacilityLevels[FacilityId.Fireplace] = 3;
         Apply(game, tea);
+        Assert.AreEqual(550,game.State.BodyTemperature);
+        Apply(game,new PackCommand(PackAction.Eat,System.Array.FindIndex(game.State.Cells,x=>x/100==Pack.Cooked(Tea))));
         Assert.AreEqual(620, game.State.BodyTemperature);
         Assert.AreEqual(3, game.State.Fire);
         game.State.Sapling = Wood;

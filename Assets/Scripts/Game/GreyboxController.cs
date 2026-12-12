@@ -137,7 +137,9 @@ namespace GameJam.Game
 
         private void Awake()
         {
-            Session = GameSession.NewGame(4u);
+            Session = GameSession.NewGame((uint)System.Environment.TickCount);
+            moveSpeed *= 0.72f;
+            gameObject.AddComponent<WinterUI>().Init(this);
             Session.StateChanged += OnCoreState; // 〔2026-12-12 Claude 新建〕
             UiKit.Refused += OnRefused;          // 〔2026-12-12 Claude 新建〕
             _font = Font.CreateDynamicFontFromOSFont("Microsoft YaHei", 18);
@@ -174,6 +176,7 @@ namespace GameJam.Game
 
         private void Update()
         {
+            if (WinterUI.Blocked) return; // 〔2026-12-12 Codex 改〕
             if (cam == null)
                 return;
 

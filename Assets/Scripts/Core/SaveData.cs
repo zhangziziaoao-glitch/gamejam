@@ -12,6 +12,10 @@ namespace GameJam.Core
         [Serializable] public struct Purchase { public GuestId guest; public ItemId item; public int count; }
 
         public int version = 1;
+        // 〔2026-12-12 Codex 改〕旧存档缺少格子时由原始库存恢复。
+        public int[] Cells, Chest;
+        public int Exchanged, StoryDay;
+        public bool Endless;
         public bool LastTreeShakeEmpty;
         public uint GuestRandomState;
         public int MealsCookedToday;
@@ -58,6 +62,7 @@ namespace GameJam.Core
             Crystals = state.Crystals,
             RandomState = state.RandomState,
             WindowOpened = state.WindowOpened,
+            Chest = (int[])state.Chest.Clone(), Cells = (int[])state.Cells.Clone(), Exchanged = state.Exchanged, StoryDay = state.StoryDay, Endless = state.Endless,
             hasSapling = state.Sapling.HasValue,
             sapling = state.Sapling.GetValueOrDefault(),
             Inventory = (int[])state.Inventory.Counts.Clone(),
@@ -109,7 +114,7 @@ namespace GameJam.Core
             };
             bool Unknown(GuestId id) => !state.Affinity.ContainsKey(id);
             if (FacilityLevels.Length != state.FacilityLevels.Count || Affinity.Length != state.Affinity.Count ||
-                FacilityLevels.Any(x => !state.FacilityLevels.ContainsKey(x.facility) || x.value < 1) ||
+                FacilityLevels.Any(x => !state.FacilityLevels.ContainsKey(x.facility) || x.value < 1 || x.value > 3) ||
                 Affinity.Any(x => Unknown(x.guest)) || BudgetSpent.Any(x => Unknown(x.guest) || x.value < 0) ||
                 Purchases.Any(x => Unknown(x.guest) || !Enum.IsDefined(typeof(ItemId), x.item) || x.count < 0) ||
                 TodayVisitors.Any(Unknown) || TodayOrdinaryGuests.Any(Unknown) || MetGuests.Any(Unknown) ||
@@ -132,6 +137,17 @@ namespace GameJam.Core
                 if (!state.MetGuests.Add(guest)) return false;
             state.TodayVisitors.AddRange(TodayVisitors);
             state.TodayOrdinaryGuests.AddRange(TodayOrdinaryGuests);
+            if (Chest != null && Chest.Length != 0) state.Chest = (int[])Chest.Clone();
+            state.Exchanged = Exchanged;
+            state.Endless = Endless;
+            if (StoryDay > 0) state.StoryDay = StoryDay;
+            if (Cells == null || Cells.Length == 0)
+            {
+                state.Cells = new int[Pack.Initial];
+                if (!Pack.Sync(state)) return false;
+            }
+            else state.Cells = (int[])Cells.Clone();
+            if (!Pack.Valid(state)) return false;
             session = GameSession.Restore(state, config);
             reasonKey = null;
             return true;

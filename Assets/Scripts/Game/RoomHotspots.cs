@@ -134,6 +134,7 @@ namespace GameJam.Game
 
         private void Update()
         {
+            if (WinterUI.Blocked) return; // 〔2026-12-12 Codex 改〕
             if (controller == null || controller.player == null)
                 return;
 
@@ -503,6 +504,7 @@ namespace GameJam.Game
 
         private void OnGUI()
         {
+            if (WinterUI.Blocked) return;
             GUI.depth = -10; // 画在调试面板、纸纹、冰花上面
             if (controller == null)
                 return;

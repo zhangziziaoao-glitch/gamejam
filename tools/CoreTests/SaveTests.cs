@@ -30,6 +30,7 @@ public class SaveTests
         s.Fire = 4;
         s.Crystals = 17;
         s.Inventory.Add(ItemId.Wood, 4);
+        Assert.True(Pack.Sync(s));
         s.FacilityLevels[FacilityId.Fireplace] = 3;
         s.Affinity[GuestId.Tit] = 5;
         s.Purchases[(GuestId.Tit, ItemId.Tea)] = 2;
@@ -95,7 +96,10 @@ public class SaveTests
         Assert.Contains(GuestId.Owl, loaded.State.TodayVisitors);
         loaded.Execute(shake);
         loaded = Reload(loaded);
-        Assert.AreEqual(46, loaded.State.RoomTemperature);
+        Assert.AreEqual(48, loaded.State.RoomTemperature);
+        Assert.Contains(GuestId.Owl,loaded.State.TodayVisitors);
+        loaded.Execute(shake);
+        loaded = Reload(loaded);
         CollectionAssert.DoesNotContain(loaded.State.TodayVisitors, GuestId.Owl);
         Assert.Contains(GuestId.RedFox, loaded.State.TodayVisitors);
     }

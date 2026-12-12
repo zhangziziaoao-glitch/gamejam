@@ -59,8 +59,7 @@ namespace GameJam.Game
         private readonly List<Flyer> _flyers = new List<Flyer>();
         private const float FlySeconds = 0.55f;
         private float _crystalPulse;
-        private int _refuseSlot = -1;
-        private float _refuseAt = -10f;
+
 
         // 夜里日记
         private enum Phase { None, FadeOut, Page, FadeIn }
@@ -144,7 +143,7 @@ namespace GameJam.Game
 
         private void OnState(GameState st)
         {
-            bool night = st.Day > _lastDay || (st.Ending != Ending.None && _lastEnding == Ending.None);
+            bool night = st.Day > _lastDay && _lastEnding==Ending.None && st.Ending==Ending.None;
             if (night)
             {
                 BeginDiary(st, null);
@@ -405,6 +404,7 @@ namespace GameJam.Game
 
         private void Update()
         {
+            if (WinterUI.Blocked) return; // 〔2026-12-12 Codex 改〕
             if (Session != _session)
                 Resubscribe();
             if (_session == null)
@@ -424,25 +424,7 @@ namespace GameJam.Game
                 _bounce[i] = Mathf.MoveTowards(_bounce[i], 0f, dt / 0.45f);
             StepDiary(dt);
 
-            // 屋里右键物品栏：生吃（不花火柴）
-            bool room = hotspots == null || hotspots.Open == RoomHotspot.None;
-            if (room && _phase == Phase.None && !UiKit.Modal && Input.GetMouseButtonDown(1) && _barRect.width > 0f)
-            {
-                Vector2 gui = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
-                for (int i = 0; i < UiKit.Bar8Slots; i++)
-                {
-                    if (UiKit.Slot8Rect(_barRect, i).Contains(gui))
-                    {
-                        if (!EatRaw(controller, (ItemId)i, gui))
-                        {
-                            _refuseSlot = i;
-                            _refuseAt = Time.time;
-                        }
-                        break;
-                    }
-                }
             }
-        }
 
         /// <summary>生吃一样东西（屋里、壁炉里的物品栏右键）。不行就在那格上方说为什么，返回 false（那一格摇头）。</summary>
         public static bool EatRaw(GreyboxController controller, ItemId item, Vector2 gui)
@@ -463,6 +445,7 @@ namespace GameJam.Game
 
         private void OnGUI()
         {
+            if (WinterUI.FullScreen) return;
             GUI.depth = -20; // 最上面：日记要盖住一切
             GameSession game = _session;
             if (game == null)
@@ -483,10 +466,7 @@ namespace GameJam.Game
                 if (room)
                 {
                     DrawNote(game, st, s);
-                    _barRect = UiKit.Bar8Rect();
-                    UiKit.Bar8(_barRect);
-                    DrawItems(_barRect, st, itemSprites, -1, _bounce, _refuseSlot, UiKit.Shake(_refuseAt) * s);
-                    DrawBarTip(game, st, s, false);
+                    WinterUI.Quick(this);
                 }
             }
 
@@ -587,7 +567,7 @@ namespace GameJam.Game
         {
             Rect box = new Rect(14f * s, 206f * s, 170f * s, 600f * s); // 〔2026-12-12 Codex 改〕留出头像边距
             Rect paper = UiKit.Board(box, 0.45f * s);
-            float tubeX = paper.x + 34f * s, tubeW = 14f * s;
+            float tubeX = paper.x + 36f * s, tubeW = 18f * s;
             float top = paper.y + 22f * s, bottom = paper.yMax - 70f * s;
             float H = bottom - top;
             System.Func<float, float> Y = v => bottom - Mathf.Clamp01(v / Mathf.Max(1, thermoMax)) * H;
@@ -679,7 +659,7 @@ namespace GameJam.Game
             {
                 tasks.Add(Task("添一根木头、一块木炭", _fuelsToday >= 2 || st.TutorialStep >= 2 ? 1 : 0));
                 tasks.Add(Task("摇两下小茶树", _shakesToday >= 2 || st.TutorialStep >= 4 ? 1 : 0));
-                tasks.Add(Task("在壁炉里烤两次果子", st.MealsCookedToday >= 2 ? 1 : 0));
+                tasks.Add(Task("烹饪两次，按 B 取用", st.MealsCookedToday >= 2 ? 1 : 0));
                 tasks.Add(Task("走到窗口，开窗迎客", st.WindowOpened ? 1 : 0));
             }
             else
@@ -698,7 +678,7 @@ namespace GameJam.Game
             float lineH = 34f * s2;
             float w = 390f * s2;
             float h = 100f * s2 + lineH * tasks.Count; // 〔2026-12-12 Codex 改〕末行避开边框
-            Rect box = new Rect(Screen.width - w - 14f * s2, 10f * s2, w, h);
+            Rect box = new Rect(Screen.width - w - 14f * s2, 95f * s2, w, h);
             Rect paper = UiKit.Board(box, 0.55f * s2);
             GUI.Label(new Rect(paper.x + 6f * s2, paper.y, paper.width, 30f * s2), "外婆的便签",
                 UiKit.Text(Mathf.RoundToInt(18f * s2), UiKit.InkSoft, TextAnchor.MiddleLeft, true));

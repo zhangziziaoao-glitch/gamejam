@@ -51,6 +51,12 @@ namespace GameJam.Game
         {
             switch (key)
             {
+                // 〔2026-12-12 Codex 改〕
+                case "pack.full": return "背包满了，先整理一下";
+                case "pack.cost": return "冰晶不足";
+                case "pack.favorite": return "客人想换别的东西";
+                case "pack.once": return "今天已交换过";
+                case "upgrade.max": return "已达最高等级";
                 case "day.finished": return "今天的火柴用完了，去床上睡吧";
                 case "fire.full": return "炉火已经满了";
                 case "fuel.invalid": return "这个不能烧";

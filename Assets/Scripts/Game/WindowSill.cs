@@ -195,6 +195,7 @@ namespace GameJam.Game
 
         private void Update()
         {
+            if (WinterUI.Blocked) return; // 〔2026-12-12 Codex 改〕
             GameSession s = Session;
             if (s == null)
                 return;
@@ -332,6 +333,8 @@ namespace GameJam.Game
                 return;
             _front = i;
             Retarget();
+            _walkers[i].pos = new Vector3(enterX + frontSlot.z * 0.3f,frontSlot.y,frontSlot.z);
+            _walkers[i].delay = 0f;
             _goodsFade = 0f;
             UiKit.Play(UiKit.Sound.Select, 0.7f);
         }
@@ -342,43 +345,11 @@ namespace GameJam.Game
         /// </summary>
         private void FillSlots(GameSession s)
         {
-            GameState state = s.State;
-            _slots[0] = ItemId.Wood;
-            _slots[1] = ItemId.Charcoal;
-            int n = 2;
-            GuestDef def = state.WindowOpened ? FrontDef(s) : null;
-            if (def != null)
+            for(int i=0;i<_slots.Length;i++)
             {
-                for (int i = 0; i < def.Buys.Count && n < _slots.Length; i++)
-                {
-                    ItemId item = def.Buys[i].Item;
-                    if (item != ItemId.Wood && item != ItemId.Charcoal && state.Inventory[item] > 0 && !InSlots(item, n))
-                        _slots[n++] = item;
-                }
+                int k=s.State.Cells[i]/100;
+                _slots[i]=k>0 && k<=8?(ItemId?)(k-1):null;
             }
-            while (n < _slots.Length)
-            {
-                ItemId? best = null;
-                for (int i = 2; i < ItemNames.Length; i++)
-                {
-                    ItemId item = (ItemId)i;
-                    if (state.Inventory[item] <= 0 || InSlots(item, n))
-                        continue;
-                    if (best == null || state.Inventory[item] > state.Inventory[best.Value])
-                        best = item;
-                }
-                _slots[n++] = best;
-            }
-        }
-
-        private bool InSlots(ItemId item, int upTo)
-        {
-            for (int i = 0; i < upTo; i++)
-            {
-                if (_slots[i] == item)
-                    return true;
-            }
-            return false;
         }
 
         private void StepWalkers(float dt)
@@ -808,6 +779,7 @@ namespace GameJam.Game
 
         private void OnGUI()
         {
+            if (WinterUI.Blocked) return;
             GameSession s = Session;
             if (s == null || cam == null)
                 return;
@@ -940,7 +912,7 @@ namespace GameJam.Game
                 UiKit.Play(UiKit.Sound.Refuse, 0.9f);
             }
             else
-                Gust(); // 〔2026-12-12 Claude 改〕推开窗：冷风灌进来
+                { Gust(); WinterUI.OpenStory(); } // 〔2026-12-12 Claude 改〕推开窗：冷风灌进来
         }
 
         // ---------- 〔2026-12-12 Claude 新建〕敲窗、冷风 ----------
@@ -1307,9 +1279,12 @@ namespace GameJam.Game
             {
                 Rect r = UiKit.SlotRect(bar, i);
                 if (!_slots[i].HasValue)
+                {
+                    if(state.Cells[i]!=0)WinterUI.DrawCell(i,r);
                     continue;
+                }
                 ItemId item = _slots[i].Value;
-                int count = state.Inventory[item];
+                int count = state.Cells[i]%100;
                 CheckResult sell = null;
                 int qty = 1;
                 if (def != null && count > 0)

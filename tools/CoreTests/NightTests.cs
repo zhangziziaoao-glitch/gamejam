@@ -20,6 +20,7 @@ public class NightTests
     {
         var game = GameSession.NewGame(1);
         game.State.Day = day;
+        game.State.ActionsRemaining = 3; // 〔2026-12-12 Codex 改〕有行动的常规夜晚
         game.State.Fire = 2;
         game.State.RoomTemperature = room;
         var sleep = new SleepCommand();
@@ -38,10 +39,10 @@ public class NightTests
             new DayCommand(Shake), new DayCommand(Shake), new DayCommand(Cook,Fruit), new DayCommand(Cook,Fruit),
             new OpenWindowCommand() }) DayTests.Apply(game, cmd);
         int fees = 0;
-        foreach (var guest in game.State.TodayVisitors) fees += game.HeatingFee(guest, 52);
+        foreach (var guest in game.State.TodayVisitors) fees += game.HeatingFee(guest, 50);
         DayTests.Apply(game, new SleepCommand());
         var state = game.State;
-        Assert.AreEqual((2,8,6,50,560,10+fees),
+        Assert.AreEqual((2,8,3,48,520,10+fees),
             (state.Day,state.ActionsRemaining,state.Fire,state.RoomTemperature,state.BodyTemperature,state.Crystals));
         Assert.IsFalse(state.WindowOpened);
         Assert.IsEmpty(state.TodayVisitors);
@@ -57,7 +58,7 @@ public class NightTests
         game.State.ColdWaveBonus = 4;
         DayTests.Apply(game, new SleepCommand());
         Assert.AreEqual(Ending.LongWinter, game.State.Ending);
-        Assert.AreEqual(19, game.State.RoomTemperature);
+        Assert.AreEqual(14, game.State.RoomTemperature);
         Assert.IsFalse(game.Check(new SleepCommand()).Ok);
     }
 
@@ -67,7 +68,7 @@ public class NightTests
         var game = GameSession.NewGame(1);
         game.State.LastTreeShakeEmpty = true;
         game.State.FacilityLevels[FacilityId.Bed] = 3;
-        game.State.BodyTemperature = 10;
+        game.State.BodyTemperature = 100;
         game.State.RoomTemperature = 1;
         DayTests.Apply(game, new SleepCommand());
         Assert.AreEqual(10, game.State.BodyTemperature);
