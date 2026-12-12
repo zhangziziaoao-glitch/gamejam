@@ -12,7 +12,7 @@ from PIL import Image
 
 ROOM = 'Assets/Art/Room/'
 LIGHT = dict(  # 与 GreyboxController 一致
-    day=((0.880, 0.950, 1.000), 1.4), dusk=((0.780, 0.639, 0.706), 1.12), night=((0.760, 0.640, 1.000), 0.68),
+    day=((0.880, 0.950, 1.000), 1.4), dusk=((0.780, 0.639, 0.706), 1.12), night=((0.760, 0.640, 1.000), 0.5),
     indoor_warm=(0.890, 0.745, 0.561), cold_scale=0.8, warm_intensity=1.0, warm_over_cold=1.15,
     fire_color=(1.0, 0.690, 0.400), fire_max=0.7, fire_radius=9.6, fire_falloff=0.4,
     vignette=0.25, vignette_smooth=0.5, contrast=1.12, saturation=-6, split_shadows=(0.42, 0.44, 0.58))

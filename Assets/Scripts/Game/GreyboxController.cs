@@ -236,7 +236,7 @@ namespace GameJam.Game
             else
             {
                 color = NightColor;
-                intensity = 0.68f;
+                intensity = 0.5f; // 参考视频屋外有深色石头和树，我们满屏是雪，只对亮雪会显得太亮、冷暖对比变弱，压暗一档〔2026-12-12 Claude 改〕
             }
         }
 
