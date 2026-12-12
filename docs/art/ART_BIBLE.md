@@ -278,18 +278,20 @@
 - 外轮廓加粗到 **8–10 px**（相对 512 画布），保证缩小后还清楚；内部细节最多 3–4 处。
 - 底部一个很淡的椭圆投影。
 - 清单：木头、木炭、水果、坚果、蘑菇、茶叶、鱼肉、肉类、冰晶雪花（货币）；特殊道具：夜灯油（马灯）、暖炉石、干柴捆、冻果干、风铃、果苗、柴苗、毛线围巾、高级茶（茶盒）。
+- **〔2026-12-12 Claude 改〕用户 2026-12-12 发了一整套新的物资图（14 张，生熟分开），8 种基本物资全部换成这套**，原图在 `Art_Source/items/`，用 `tools/art/cut_items.py` 抠：东西本身不透明，投影留下但只给一半深（用户：「影子可以变淡保留」）；每样另存一张 `*_drag.png` 不带影子，鼠标拖着走时用（用户：「鼠标拖动的时候没有」）。替换对照图：`docs/design/img/items_2026-12-12.jpg`。下表前 9 行已按新图改；特殊道具还是旧图。
 - **图标对照**〔2026-12-12 Claude 改：用户定这批图直接用〕：`props.pdf`、`props2.pdf` 里的图直接用，用 `tools/art/cut_assets.py` 抠成 512×512 透明底，放在 `Assets/Art/Items/`；两件画在一起的已拆开（左生右熟）。缺的照 GDD 文字出，画法向这批图靠。
 
 | 图标 | 来源 | 文件 |
 |---|---|---|
-| 木头 | 横放的柴棍捆 | `item_wood.png` |
-| 木炭 | 无 | **缺** |
-| 水果 / 烤果子 | 苹果和烤苹果（`props2.pdf` 第 7 页） | `item_fruit.png` / `cooked_fruit.png` |
-| 坚果 | 松果（`props2.pdf` 第 6 页） | `item_nut.png`（先拿松果当坚果，策划不同意再换） |
-| 蘑菇 | 无 | **缺** |
-| 茶叶 | 无 | **缺**（只有高级茶的茶盒） |
-| 鱼肉 / 烤鱼 | 生鱼和烤鱼（`props2.pdf` 第 8 页） | `item_fish.png` / `cooked_fish.png` |
-| 肉类 / 烤肉 | 那页 8 种肉里的生、熟牛排（`props2.pdf` 第 10 页） | `item_meat.png` / `cooked_meat.png`（原图每块小，放大后偏软） |
+| 木头 | 木柴（`Art_Source/items/wood_raw.jpg`）〔2026-12-12 Claude 改〕 | `item_wood.png` |
+| 木炭 | 木炭（`charcoal_raw.jpg`）〔2026-12-12 Claude 改：原来缺〕 | `item_charcoal.png` |
+| 水果 / 烤果子 | 果子生、熟（`fruit_raw/cooked.jpg`）〔2026-12-12 Claude 改〕 | `item_fruit.png` / `cooked_fruit.png` |
+| 坚果 / 烤坚果 | 坚果生、熟（`nut_raw/cooked.jpg`）〔2026-12-12 Claude 改：不再用松果〕 | `item_nut.png` / `cooked_nut.png` |
+| 蘑菇 / 烤蘑菇 | 蘑菇生、熟（`mushroom_raw/cooked.jpg`）〔2026-12-12 Claude 改：原来缺〕 | `item_mushroom.png` / `cooked_mushroom.png` |
+| 茶叶 / 茶水 | 茶叶、茶水（`tea_raw/cooked.jpg`）〔2026-12-12 Claude 改：原来缺〕 | `item_tea.png` / `cooked_tea.png` |
+| 鱼肉 / 烤鱼 | 鱼肉生、熟（`fish_raw/cooked.jpg`）〔2026-12-12 Claude 改〕 | `item_fish.png` / `cooked_fish.png` |
+| 肉类 / 烤肉 | 生肉、熟肉（`meat_raw/cooked.jpg`）〔2026-12-12 Claude 改〕 | `item_meat.png` / `cooked_meat.png` |
+| 背包格子界面 | 背包格子 UI（`bag_grid.jpg`，3×3 格）〔2026-12-12 Claude 新建〕 | `Assets/Art/UI/ui_bag_grid.png`（等格子背包规则做好再接） |
 | 冰晶雪花 | 无 | **缺** |
 | 夜灯油 | 马灯 | `special_lampoil.png` |
 | 暖炉石 | 石头（`props.pdf`） | `special_warmstone.png`。圆铁盖 GDD 里没有，没抠 |

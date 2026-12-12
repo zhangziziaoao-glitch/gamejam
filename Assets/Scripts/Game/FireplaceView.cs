@@ -23,6 +23,8 @@ namespace GameJam.Game
         public SpriteRenderer image;
         [Tooltip("物品图标，按 ItemId 的顺序")]
         public Sprite[] itemSprites = new Sprite[8];
+        [Tooltip("〔2026-12-12 Claude 新建〕拖着走时用的物品图（*_drag.png，不带影子），按 ItemId 的顺序；没有就用上面带影子的")]
+        public Sprite[] dragSprites = new Sprite[8];
         [Tooltip("〔2026-12-12 Claude 新建〕烤好的样子（cooked_*.png），按 ItemId 的顺序；没有的格子用生的图染暖一点")]
         public Sprite[] cookedSprites = new Sprite[8];
         [Tooltip("炉膛口在图上的位置（0–1，原点左上）。量的是 view_fireplace_mid.png")]
@@ -361,6 +363,8 @@ namespace GameJam.Game
                 float sz = 86f * s;
                 Rect r = new Rect(m.x - sz * 0.5f, m.y - sz * 0.5f, sz, sz);
                 Sprite sp = _slot < itemSprites.Length ? itemSprites[_slot] : null;
+                if (dragSprites != null && _slot < dragSprites.Length && dragSprites[_slot] != null)
+                    sp = dragSprites[_slot]; // 〔2026-12-12 Claude 改〕拖着走不带影子（用户）
                 if (sp != null)
                     UiKit.DrawSprite(r, sp, Color.white);
                 else

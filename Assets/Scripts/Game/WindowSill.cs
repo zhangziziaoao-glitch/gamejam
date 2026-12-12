@@ -34,6 +34,8 @@ namespace GameJam.Game
         public Sprite[] guestSprites = new Sprite[15];
         [Tooltip("物品图标，按 ItemId 的顺序；还没有图的留空，用文字牌代替")]
         public Sprite[] itemSprites = new Sprite[8];
+        [Tooltip("〔2026-12-12 Claude 新建〕拖着走时用的物品图（*_drag.png，不带影子），按 ItemId 的顺序；没有就用上面带影子的")]
+        public Sprite[] dragSprites = new Sprite[8];
 
         [Header("分层（从远到近；窗框和远处松林由 RoomHotspots 染色）")]
         public SpriteRenderer far;
@@ -1398,6 +1400,8 @@ namespace GameJam.Game
             float size = 84f * sc;
             Rect r = new Rect(m.x - size * 0.5f, m.y - size * 0.5f, size, size);
             Sprite sp = itemSprites[(int)_dragItem];
+            if (dragSprites != null && (int)_dragItem < dragSprites.Length && dragSprites[(int)_dragItem] != null)
+                sp = dragSprites[(int)_dragItem]; // 〔2026-12-12 Claude 改〕拖着走不带影子（用户：「影子保留，但是鼠标拖动的时候没有」）
             if (sp != null)
                 GUI.DrawTexture(r, sp.texture, ScaleMode.ScaleToFit);
             else

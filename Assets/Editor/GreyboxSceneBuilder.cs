@@ -235,11 +235,13 @@ public static class GreyboxSceneBuilder
                 ConfigureSprite(path, 100f, SpriteAlignment.Center, 512, TextureImporterCompression.Uncompressed);
         }
         // 〔2026-12-12 Claude 新建〕烤好的样子（壁炉里烤完从炉口冒出来）：和物品图标一样居中
+        // 〔2026-12-12 Claude 改〕加上拖着走用的不带影子的图（item_*_drag / cooked_*_drag）
         for (int i = 0; i < 8; i++)
         {
-            string path = CookedFile((GameJam.Core.ItemId)i);
-            if (AssetImporter.GetAtPath(path) != null)
-                ConfigureSprite(path, 100f, SpriteAlignment.Center, 512, TextureImporterCompression.Uncompressed);
+            GameJam.Core.ItemId id = (GameJam.Core.ItemId)i;
+            foreach (string path in new[] { CookedFile(id), DragFile(id), CookedFile(id).Replace(".png", "_drag.png") })
+                if (AssetImporter.GetAtPath(path) != null)
+                    ConfigureSprite(path, 100f, SpriteAlignment.Center, 512, TextureImporterCompression.Uncompressed);
         }
         // 〔2026-12-12 Claude 新建〕T15 第二阶段的玩家猫精灵（47 张，256×256，ART_BIBLE 第 10 节：底部中心、PPU 200）。
         // .meta 由编辑器生成，导入设置在这里统一设，不手写 .meta。〔2026-12-12 Claude 改：已接进房间，见 BuildRoom 的 CatAnimator〕
@@ -1166,6 +1168,7 @@ public static class GreyboxSceneBuilder
             fv.cam = cam;
             fv.image = def.insideLayer;
             fv.itemSprites = ItemSprites();
+            fv.dragSprites = DragSprites(); // 〔2026-12-12 Claude 新建〕
             fv.cookedSprites = CookedSprites(); // 〔2026-12-12 Claude 新建〕烤鱼、烤果、烤肉
         }
 
@@ -1218,6 +1221,7 @@ public static class GreyboxSceneBuilder
 
         sill.guestSprites = GuestSprites();
         sill.itemSprites = ItemSprites();
+        sill.dragSprites = DragSprites(); // 〔2026-12-12 Claude 新建〕
 
         sill.guests = new SpriteRenderer[4];
         for (int i = 0; i < sill.guests.Length; i++)
@@ -1256,6 +1260,20 @@ public static class GreyboxSceneBuilder
     private static string CookedFile(GameJam.Core.ItemId id)
     {
         return ItemDir + "/cooked_" + id.ToString().ToLowerInvariant() + ".png";
+    }
+
+    // 〔2026-12-12 Claude 新建〕拖着走用的不带影子的图：item_*_drag.png（tools/art/cut_items.py）
+    private static string DragFile(GameJam.Core.ItemId id)
+    {
+        return ItemDir + "/item_" + id.ToString().ToLowerInvariant() + "_drag.png";
+    }
+
+    private static Sprite[] DragSprites()
+    {
+        Sprite[] a = new Sprite[8];
+        for (int i = 0; i < a.Length; i++)
+            a[i] = AssetDatabase.LoadAssetAtPath<Sprite>(DragFile((GameJam.Core.ItemId)i));
+        return a;
     }
 
     private static Sprite[] ItemSprites()
