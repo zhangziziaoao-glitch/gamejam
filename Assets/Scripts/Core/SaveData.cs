@@ -141,29 +141,76 @@ namespace GameJam.Core
             state.Endless = Endless;
             if (Cells == null || Cells.Length == 0)
             {
-                state.Cells = new int[Pack.Initial];
-                if (!Pack.Sync(state)) return false;
+                // 〔2026-12-12 沃克巴蒂 改〕旧档没有格子：按库存需要挑最小的背包，从 8 格起逐级试 8 / 11 / 14。
+                // 原来固定给 8 格，库存多（比如 34 个木头要占 4 格）时直接装不下、TryRestore 返回 false，旧档读不进来。
+                // 每次都重建一份干净数组重试；14 格还装不下就是真的满了，返回 pack.full，不动原档。
+                bool fitted = false;
+                for (int size = Pack.Initial; size <= Pack.Limit; size += 3)
+                {
+                    state.Cells = new int[size];
+                    if (Pack.Sync(state)) { fitted = true; break; }
+                }
+                if (!fitted)
+                {
+                    reasonKey = "pack.full";
+                    return false;
+                }
             }
             else state.Cells = (int[])Cells.Clone();
-            // 旧测试存档保留现有物资。超过九格时拒绝载入，防止静默丢失。
+            // 〔2026-12-12 沃克巴蒂 改〕旧格数（5 快捷 + 8/12/16/20 背包）迁移到新规格（5 快捷 + 3/6/9 背包）。
+            // 原来一律扩到 Pack.Limit（14 格），没买过扩容的旧档也被撑成满级；现在按实际装得下的最小格数重建。
+            // 先验旧格和箱子的种类、每堆数量，再从 8 格起逐级试 8 / 11 / 14，每次用干净数组，装不下返回 pack.full、不动原档。
             if (state.Cells.Length == 13 || state.Cells.Length == 17 || state.Cells.Length == 21 || state.Cells.Length == 25)
             {
                 var old = state.Cells;
-                state.Cells = new int[Pack.Limit];
-                for(int i=0;i<old.Length;i++)
+                foreach (int value in old)
                 {
-                    int value=old[i];
-                    if(value==0)continue;
-                    if(value/100>=15 && value/100<=19)value=901+value%100-1;
-                    if(i<Pack.Quick)state.Cells[i]=value;
-                    else if(!Pack.Add(state.Cells,value/100,value%100))return false;
+                    if (value == 0) continue;
+                    int kind = value / 100, count = value % 100;
+                    if (kind < 1 || kind > 19 || count < 1 || count > 10) return false;
                 }
-                if(Chest!=null)foreach(int value in Chest)
-                    if(value!=0){
-                        int k=value/100;
-                        if(k<1 || k>19 || value%100<1 || value%100>10)return false;
-                        if(!Pack.Add(state.Cells,k>14?9:k,value%100))return false;
-                        if(k<=8)state.Inventory.Add((ItemId)(k-1),value%100);
+                if (Chest != null)
+                    foreach (int value in Chest)
+                    {
+                        if (value == 0) continue;
+                        int k = value / 100, c = value % 100;
+                        if (k < 1 || k > 19 || c < 1 || c > 10) return false;
+                    }
+
+                bool fitted = false;
+                for (int size = Pack.Initial; size <= Pack.Limit && !fitted; size += 3)
+                {
+                    var trial = new int[size];
+                    bool ok = true;
+                    for (int i = 0; i < old.Length && ok; i++)
+                    {
+                        int value = old[i];
+                        if (value == 0) continue;
+                        if (value / 100 >= 15 && value / 100 <= 19) value = 901 + value % 100 - 1;
+                        if (i < Pack.Quick) trial[i] = value;
+                        else if (!Pack.Add(trial, value / 100, value % 100)) ok = false;
+                    }
+                    if (ok && Chest != null)
+                        foreach (int value in Chest)
+                        {
+                            if (value == 0) continue;
+                            int k = value / 100;
+                            if (!Pack.Add(trial, k > 14 ? 9 : k, value % 100)) { ok = false; break; }
+                        }
+                    if (ok) { state.Cells = trial; fitted = true; }
+                }
+                if (!fitted)
+                {
+                    reasonKey = "pack.full";
+                    return false;
+                }
+                // 箱子只合一次：生食并进库存，熟食已经在格子里了。
+                if (Chest != null)
+                    foreach (int value in Chest)
+                    {
+                        if (value == 0) continue;
+                        int k = value / 100;
+                        if (k <= 8) state.Inventory.Add((ItemId)(k - 1), value % 100);
                     }
             }
             if (!Pack.Valid(state)) return false;
