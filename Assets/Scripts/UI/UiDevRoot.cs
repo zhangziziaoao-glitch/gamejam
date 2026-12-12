@@ -19,6 +19,7 @@ namespace GameJam.UI
         public bool showHud = true;
 
         private Hotspot? _open;
+        private HotspotObject _highlighted;
         private string _message = string.Empty;
         private Font _font;
         private GUIStyle _label;
@@ -28,6 +29,7 @@ namespace GameJam.UI
         private GUIStyle _disabledButton;
         private GUIStyle _disabledLabel;
         private GUIStyle _box;
+        private GUIStyle _labelSmall;
         private bool _stylesReady;
 
         private static readonly ItemId[] AllItems =
@@ -74,12 +76,70 @@ namespace GameJam.UI
 
         private void Update()
         {
-            if (Input.GetKeyDown(KeyCode.Alpha1)) _open = Hotspot.Window;
-            else if (Input.GetKeyDown(KeyCode.Alpha2)) _open = Hotspot.Fireplace;
-            else if (Input.GetKeyDown(KeyCode.Alpha3)) _open = Hotspot.Tree;
-            else if (Input.GetKeyDown(KeyCode.Alpha4)) _open = Hotspot.Bed;
-            else if (Input.GetKeyDown(KeyCode.Alpha5)) _open = null;
-            else if (Input.GetKeyDown(KeyCode.Escape)) _open = null;
+            // 快捷键保留（GDD 3.1），但主要交互改成点物件。
+            if (Input.GetKeyDown(KeyCode.Alpha1)) OpenPanel(Hotspot.Window);
+            else if (Input.GetKeyDown(KeyCode.Alpha2)) OpenPanel(Hotspot.Fireplace);
+            else if (Input.GetKeyDown(KeyCode.Alpha3)) OpenPanel(Hotspot.Tree);
+            else if (Input.GetKeyDown(KeyCode.Alpha4)) OpenPanel(Hotspot.Bed);
+            else if (Input.GetKeyDown(KeyCode.Alpha5)) ClosePanel();
+            else if (Input.GetKeyDown(KeyCode.Escape)) ClosePanel();
+
+            // 点场景物件：点一下高亮，再点同一个打开面板。〔2026-12-12 DSH 改〕
+            if (Input.GetMouseButtonDown(0))
+            {
+                Camera cam = Camera.main;
+                if (cam == null)
+                    return;
+
+                Vector3 wp = cam.ScreenToWorldPoint(Input.mousePosition);
+                RaycastHit2D hit = Physics2D.Raycast(new Vector2(wp.x, wp.y), Vector2.zero);
+                if (hit.collider != null)
+                {
+                    HotspotObject hs = hit.collider.GetComponent<HotspotObject>();
+                    if (hs != null)
+                        HandleHotspotClick(hs);
+                }
+                else
+                {
+                    ClosePanel();
+                }
+            }
+        }
+
+        private void OpenPanel(Hotspot hotspot)
+        {
+            _open = hotspot;
+            ClearHighlight();
+        }
+
+        private void ClosePanel()
+        {
+            _open = null;
+            ClearHighlight();
+        }
+
+        private void ClearHighlight()
+        {
+            if (_highlighted != null)
+            {
+                _highlighted.SetHighlighted(false);
+                _highlighted = null;
+            }
+        }
+
+        private void HandleHotspotClick(HotspotObject hs)
+        {
+            if (_highlighted == hs)
+            {
+                // 第二次点同一个物件 → 打开面板
+                OpenPanel(hs.hotspot);
+            }
+            else
+            {
+                ClearHighlight();
+                _highlighted = hs;
+                hs.SetHighlighted(true);
+            }
         }
 
         private void EnsureStyles()
@@ -94,6 +154,7 @@ namespace GameJam.UI
             _disabledButton = new GUIStyle(GUI.skin.button);
             _disabledLabel = new GUIStyle(GUI.skin.label);
             _box = new GUIStyle(GUI.skin.box);
+            _labelSmall = new GUIStyle(GUI.skin.label);
 
             if (_font != null)
             {
@@ -104,6 +165,7 @@ namespace GameJam.UI
                 _disabledButton.font = _font;
                 _disabledLabel.font = _font;
                 _box.font = _font;
+                _labelSmall.font = _font;
             }
 
             _title.fontSize = 22;
@@ -112,9 +174,11 @@ namespace GameJam.UI
             _buttonLabel.fontSize = 16;
             _disabledButton.fontSize = 17;
             _disabledLabel.fontSize = 16;
+            _labelSmall.fontSize = 14;
             _label.wordWrap = true;
             _buttonLabel.wordWrap = false;
             _disabledLabel.wordWrap = false;
+            _labelSmall.normal.textColor = new Color(0.88f, 0.85f, 0.78f, 1f);
             _buttonLabel.normal.textColor = new Color(0.96f, 0.93f, 0.86f, 1f);
             _disabledLabel.normal.textColor = new Color(0.62f, 0.62f, 0.62f, 1f);
             _disabledButton.normal.textColor = new Color(0.55f, 0.55f, 0.55f, 1f);
@@ -132,8 +196,6 @@ namespace GameJam.UI
             if (showHud)
                 DrawHud();
 
-            DrawHotspotBar();
-
             if (_open.HasValue)
                 DrawPanel(_open.Value);
 
@@ -146,72 +208,35 @@ namespace GameJam.UI
         private void DrawHud()
         {
             GameState s = game.Session.State;
-            Rect r = new Rect(20f, 20f, 452f, 176f);
-            GUI.Box(r, string.Empty, _box);
 
-            float x = r.x + 16f;
-            float y = r.y + 12f;
-            float w = r.width - 32f;
+            // 简约版：右上角三行小字，无底框。〔2026-12-12 DSH 改：用户要求删掉深色底框、整体缩小〕
+            float x = Screen.width - 300f;
+            float y = 18f;
+            string day = "第 " + s.Day + " 天    行动 " + s.ActionsRemaining + "/" + game.Session.Config.ActionsPerDay;
+            string body = "体温 " + UiText.Body(s.BodyTemperature) + "    室温 " + s.RoomTemperature + "°    火 " + s.Fire;
+            string crys = "冰晶 " + s.Crystals;
+            GUI.Label(new Rect(x, y, 284f, 22f), day, _labelSmall);
+            GUI.Label(new Rect(x, y + 22f, 284f, 22f), body, _labelSmall);
+            GUI.Label(new Rect(x, y + 44f, 284f, 22f), crys, _labelSmall);
 
-            GUI.Label(new Rect(x, y, w, 30f), "第 " + s.Day + " 天    行动 " + s.ActionsRemaining + " / " +
-                game.Session.Config.ActionsPerDay, _title);
-            y += 36f;
-
-            GUI.Label(new Rect(x, y, w, 26f), "体温 " + UiText.Body(s.BodyTemperature) +
-                "    室温 " + s.RoomTemperature + "°    火 " + s.Fire, _label);
-            y += 30f;
-
-            GUI.Label(new Rect(x, y, w, 26f), "冰晶 " + s.Crystals, _label);
-            y += 30f;
-
+            // 背包：底部一行小字
             string bag = string.Empty;
             for (int i = 0; i < AllItems.Length; i++)
             {
                 if (i > 0) bag += "   ";
                 bag += UiText.Item(AllItems[i]) + " " + s.Inventory[AllItems[i]];
             }
-            GUI.Label(new Rect(x, y, w, 56f), bag, _label);
-        }
-
-        private void DrawHotspotBar()
-        {
-            float y = Screen.height - 100f;
-            float x = 20f;
-            DrawHotspotButton(new Rect(x, y, 150f, 40f), Hotspot.Window, "1 窗口");
-            DrawHotspotButton(new Rect(x + 160f, y, 150f, 40f), Hotspot.Fireplace, "2 壁炉");
-            DrawHotspotButton(new Rect(x + 320f, y, 150f, 40f), Hotspot.Tree, "3 树");
-            DrawHotspotButton(new Rect(x + 480f, y, 150f, 40f), Hotspot.Bed, "4 床");
-            DrawHotspotButton(new Rect(x + 640f, y, 150f, 40f), null, "5 关闭");
-        }
-
-        private void DrawHotspotButton(Rect rect, Hotspot? hotspot, string text)
-        {
-            bool active = _open.HasValue == hotspot.HasValue && (!hotspot.HasValue || _open.Value == hotspot.Value);
-            Color previous = GUI.color;
-            if (active)
-                GUI.color = new Color(1f, 0.93f, 0.7f, 1f);
-
-            if (GUI.Button(rect, text, _button))
-            {
-                if (hotspot.HasValue)
-                    game.Interact(hotspot.Value);
-                else
-                    _open = null;
-            }
-
-            GUI.color = previous;
+            GUI.Label(new Rect(20f, Screen.height - 30f, Screen.width - 40f, 22f), bag, _labelSmall);
         }
 
         // ---------- 面板 ----------
 
         private void DrawPanel(Hotspot hotspot)
         {
-            Rect r = new Rect(Screen.width * 0.55f, 20f, Screen.width * 0.43f, Screen.height - 140f);
-            GUI.Box(r, string.Empty, _box);
-
-            float x = r.x + 18f;
-            float y = r.y + 14f;
-            float w = r.width - 36f;
+            // 简约：去掉深色底框，面板内容直接画在右侧。〔2026-12-12 DSH 改：用户要求删底框〕
+            float x = Screen.width * 0.5f;
+            float y = 20f;
+            float w = Screen.width * 0.48f;
 
             switch (hotspot)
             {
@@ -308,7 +333,7 @@ namespace GameJam.UI
                 if (buying)
                     label += "（" + bought + "/2）";
 
-                DrawCommandButton(new Rect(cx, y, buttonWidth, 54f), label, command, check);
+                DrawCommandButton(new Rect(cx, y, buttonWidth, 54f), label, command, check, compact: true);
                 cx += buttonWidth + gap;
             }
 
