@@ -66,6 +66,8 @@ namespace GameJam.Game
         public bool paperOverlay = true;
         [Range(0f, 0.05f)] public float paperAlpha = 0.04f;
         public bool showHud = true;
+        [Tooltip("房子比例面板（T05a 第 0 条）；鼠标在它上面时点击不让猫走")]
+        public RoomLayout layout;
 
         public GameSession Session { get; private set; }
         public int Fire { get; private set; }
@@ -159,7 +161,7 @@ namespace GameJam.Game
 
             Bounds f = floor.bounds;
             Vector2 half = playerCollider != null ? (Vector2)playerCollider.bounds.size * 0.5f : Vector2.zero;
-            Vector2 off = playerCollider != null ? playerCollider.offset : Vector2.zero;
+            Vector2 off = PlayerColliderOffset();
 
             float minX = f.min.x + half.x - off.x;
             float maxX = f.max.x - half.x - off.x;
@@ -168,6 +170,15 @@ namespace GameJam.Game
 
             _target = new Vector2(Mathf.Clamp(worldPoint.x, minX, maxX), Mathf.Clamp(worldPoint.y, minY, maxY));
             _hasTarget = true;
+        }
+
+        /// <summary>房子重摆后把走路目标清掉，免得猫朝旧位置走。</summary>
+        public void CancelMove()
+        {
+            _hasTarget = false;
+            IsMoving = false;
+            if (animator != null)
+                animator.Stop();
         }
 
         public void AddWood()
@@ -428,7 +439,7 @@ namespace GameJam.Game
             if (playerCollider == null)
                 return false;
 
-            Vector2 off = playerCollider.offset;
+            Vector2 off = PlayerColliderOffset();
             Bounds b = new Bounds(new Vector3(candidate.x + off.x, candidate.y + off.y, 0f), playerCollider.bounds.size);
 
             for (int i = 0; i < blockers.Count; i++)
@@ -441,10 +452,19 @@ namespace GameJam.Game
             return false;
         }
 
+        /// <summary>碰撞框相对脚底的偏移（世界单位）。offset 是本地坐标，猫的精灵是缩放过的，要乘上缩放。</summary>
+        private Vector2 PlayerColliderOffset()
+        {
+            if (playerCollider == null)
+                return Vector2.zero;
+            Vector3 s = playerCollider.transform.lossyScale;
+            return new Vector2(playerCollider.offset.x * s.x, playerCollider.offset.y * s.y);
+        }
+
         private bool OverHud(Vector3 mouse)
         {
             Vector2 gui = new Vector2(mouse.x, Screen.height - mouse.y);
-            return _hudRect.Contains(gui);
+            return _hudRect.Contains(gui) || (layout != null && layout.PanelContains(gui));
         }
 
         private void OnGUI()

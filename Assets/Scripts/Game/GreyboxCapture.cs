@@ -79,20 +79,28 @@ namespace GameJam.Game
             _frame++;
         }
 
+        private Vector2 Spot(float px, float py)
+        {
+            if (controller.layout != null)
+                return controller.layout.L(px, py);
+            return new Vector2((px / 100f - 0.5f) * 16f, (0.5f - py / 100f) * 9f);
+        }
+
         private IEnumerator Demo()
         {
             controller.SetTime(TimeOfDay.Day);
             controller.SetFire(0);
             yield return new WaitForSeconds(0.6f);
 
-            controller.SetTarget(new Vector2(-6.5f, -1.0f));
+            // 位置按房子布局表取（占房间宽 / 高的 %），房子大小变了也走得对
+            controller.SetTarget(Spot(10f, 55f));
             yield return new WaitForSeconds(1.6f);
 
-            controller.SetTarget(new Vector2(6.0f, -1.0f));
+            controller.SetTarget(Spot(90f, 55f));
             yield return new WaitForSeconds(1.8f);
 
-            // 桌子后面：桌子和床会挡住猫
-            controller.SetTarget(new Vector2(-2.3f, -1.6f));
+            // 桌子后面：桌子会挡住猫
+            controller.SetTarget(Spot(38f, 64f));
             yield return new WaitForSeconds(1.4f);
 
             controller.AddWood();

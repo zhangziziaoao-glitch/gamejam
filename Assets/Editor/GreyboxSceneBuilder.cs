@@ -10,8 +10,9 @@ using UnityEngine.SceneManagement;
 
 /// <summary>
 /// T05a 白盒场景搭建器。全部通过编辑器 API 生成，不手写 Unity 序列化文件。
-/// 布局坐标来自 ART_BIBLE 5.1（占画面宽高的百分比，原点左上，标的是物件底部中心）。
-/// 房间整体缩小到 RoomScale，让屋外在四周露出来（审查第 6 条）。
+/// 房子外壳是纯色方块，家具用抠好的图，大小都按猫的身高定。
+/// 布局坐标来自 ART_BIBLE 5.1（占房间宽高的百分比，原点左上，标的是物件底部中心），
+/// 由 RoomLayout 按“地板宽 / 深（猫）”和“房子占画面宽”两个滑块换算成世界坐标。
 /// </summary>
 public static class GreyboxSceneBuilder
 {
@@ -20,10 +21,7 @@ public static class GreyboxSceneBuilder
     private const float ViewW = 19.2f;
     private const float ViewH = 10.8f;
 
-    // 房间占画面的比例，剩下的露出屋外的雪和夜色
-    private const float RoomScale = 0.86f;
-
-    // 角色高度：画面高的 12%（ART_BIBLE 9.1：全景时 8–12%）
+    // 猫身高（世界单位）。房子、家具都按它定；猫在画面里占多高由 RoomLayout 的镜头远近决定
     private const float CatH = ViewH * 0.12f;
 
     private static Material _lit;
@@ -138,10 +136,7 @@ public static class GreyboxSceneBuilder
 
     private static void ConfigureImports()
     {
-        // 房间三层：按 3840 宽、PPU 200 导入
-        ConfigureSprite(ArtDir + "/room_bg_floor.png", 200f, SpriteAlignment.Center, 4096, TextureImporterCompression.CompressedHQ);
-        ConfigureSprite(ArtDir + "/room_bg_walls.png", 200f, SpriteAlignment.Center, 4096, TextureImporterCompression.CompressedHQ);
-        ConfigureSprite(ArtDir + "/room_bg_snow.png", 200f, SpriteAlignment.Center, 4096, TextureImporterCompression.CompressedHQ);
+        // 房子外壳现在是方块（T05a 第 0 条：先定比例），旧的整张房间底图不再用
         ConfigureSprite(ArtDir + "/room_fg_table.png", 400f, SpriteAlignment.BottomCenter, 2048, TextureImporterCompression.Uncompressed);
 
         for (int i = 0; i < 5; i++)
@@ -262,12 +257,102 @@ public static class GreyboxSceneBuilder
         return material;
     }
 
-    /// <summary>
-    /// 房间里按画面百分比摆的坐标，换算成世界坐标（已经乘上房间缩放）。
-    /// </summary>
-    private static Vector2 P(float px, float py)
+    // ---------- 房间搭建小工具（尺寸都以猫身高为单位）----------
+
+    private static Color Hex(string hex)
     {
-        return new Vector2((px / 100f - 0.5f) * ViewW * RoomScale, (0.5f - py / 100f) * ViewH * RoomScale);
+        Color c;
+        return ColorUtility.TryParseHtmlString(hex, out c) ? c : Color.magenta;
+    }
+
+    /// <summary>外壳方块：大小和位置由 RoomLayout 定，这里只定颜色和层。</summary>
+    private static SpriteRenderer MakeBlock(string name, string layer, int order, string hex, Transform parent)
+    {
+        return MakeSprite(name, _block, Vector2.zero, Vector2.one, layer, Hex(hex), parent, order, _lit).GetComponent<SpriteRenderer>();
+    }
+
+    /// <summary>固定大小的方块（门、窗、壁炉），底部中心对齐。</summary>
+    private static Transform BlockAt(string name, string layer, int order, string hex, Vector2 sizeCats, Transform parent)
+    {
+        return MakeSprite(name, _block, Vector2.zero, sizeCats * CatH, layer, Hex(hex), parent, order, _lit).transform;
+    }
+
+    private static Sprite LoadProp(string file)
+    {
+        Sprite sprite = AssetDatabase.LoadAssetAtPath<Sprite>(ArtDir + "/" + file + ".png");
+        if (sprite == null)
+            Debug.LogWarning("T05a: 找不到 " + ArtDir + "/" + file + ".png，先用灰方块代替");
+        return sprite;
+    }
+
+    /// <summary>按宽度缩放，高度跟着图的比例走（图不变形）。</summary>
+    private static Vector2 WidthFit(Sprite sprite, float widthCats)
+    {
+        Vector2 n = sprite.bounds.size;
+        float wv = widthCats * CatH;
+        return new Vector2(wv, n.x > 0.0001f ? wv * n.y / n.x : wv);
+    }
+
+    /// <summary>按高度缩放，宽度跟着图的比例走（图不变形）。</summary>
+    private static Vector2 HeightFit(Sprite sprite, float heightCats)
+    {
+        Vector2 n = sprite.bounds.size;
+        float hv = heightCats * CatH;
+        return new Vector2(n.y > 0.0001f ? hv * n.x / n.y : hv, hv);
+    }
+
+    /// <summary>和猫同层的东西按脚底（轴心）排前后，不按图中心。</summary>
+    private static void SortByFeet(GameObject go)
+    {
+        SpriteRenderer sr = go.GetComponent<SpriteRenderer>();
+        if (sr != null)
+            sr.spriteSortPoint = SpriteSortPoint.Pivot;
+    }
+
+    /// <summary>
+    /// 摆一件抠好的家具图。widthCats > 0 按宽缩放，否则按 heightCats 缩放；图不变形。
+    /// 找不到图时用灰方块代替，场景照样能搭。
+    /// </summary>
+    private static Transform Prop(string name, string file, float widthCats, float heightCats, string layer, int order, Transform parent)
+    {
+        Sprite sprite = LoadProp(file);
+        GameObject go;
+        if (sprite == null)
+        {
+            Vector2 size = new Vector2(widthCats > 0f ? widthCats : heightCats * 0.6f, heightCats > 0f ? heightCats : widthCats * 0.8f);
+            go = MakeSprite(name, _block, Vector2.zero, size * CatH, layer, Hex("#808080"), parent, order, _lit);
+        }
+        else
+        {
+            Vector2 size = widthCats > 0f ? WidthFit(sprite, widthCats) : HeightFit(sprite, heightCats);
+            go = MakeSprite(name, sprite, Vector2.zero, size, layer, Color.white, parent, order, _lit);
+        }
+
+        if (layer == "Characters")
+            SortByFeet(go);
+        return go.transform;
+    }
+
+    /// <summary>登记给 RoomLayout：布局点（%）+ 偏移（猫）+ 夹边半宽（猫）。</summary>
+    private static void Add(RoomLayout layout, string label, Transform target, float px, float py,
+        float offsetXCats, float offsetYCats, float halfWidthCats)
+    {
+        RoomLayout.Item item = new RoomLayout.Item();
+        item.label = label;
+        item.target = target;
+        item.layout = new Vector2(px, py);
+        item.offsetCats = new Vector2(offsetXCats, offsetYCats);
+        item.halfWidthCats = halfWidthCats;
+        layout.items.Add(item);
+    }
+
+    /// <summary>家具脚下挡路的那块地：底边和家具底边对齐。</summary>
+    private static BoxCollider2D Footprint(RoomLayout layout, string name, Vector2 sizeCats, float px, float py,
+        float offsetXCats, float halfWidthCats, Transform parent)
+    {
+        BoxCollider2D collider = MakeCollider(name, Vector2.zero, sizeCats * CatH, parent);
+        Add(layout, null, collider.transform, px, py, offsetXCats, sizeCats.y * 0.5f, halfWidthCats);
+        return collider;
     }
 
     private static GameObject MakeSprite(string name, Sprite sprite, Vector2 bottomCenter, Vector2 size,
@@ -291,12 +376,6 @@ public static class GreyboxSceneBuilder
         go.transform.position = new Vector3(bottomCenter.x, bottomCenter.y, 0f);
 
         return go;
-    }
-
-    private static GameObject MakeSpriteCentered(string name, Sprite sprite, Vector2 center, Vector2 size,
-        string layer, Color color, Transform parent, int order, Material material)
-    {
-        return MakeSprite(name, sprite, center, size, layer, color, parent, order, material);
     }
 
     private static BoxCollider2D MakeCollider(string name, Vector2 center, Vector2 size, Transform parent)
@@ -349,7 +428,7 @@ public static class GreyboxSceneBuilder
         ParticleSystem.ShapeModule shape = ps.shape;
         shape.shapeType = ParticleSystemShapeType.Box;
         shape.scale = new Vector3(boxSize.x, boxSize.y, 1f);
-        shape.randomDirection = false;
+        shape.randomDirectionAmount = 0f;
 
         ParticleSystemRenderer renderer = go.GetComponent<ParticleSystemRenderer>();
         if (_unlit != null)
@@ -424,112 +503,132 @@ public static class GreyboxSceneBuilder
             camData = cam.gameObject.AddComponent<UniversalAdditionalCameraData>();
         camData.renderPostProcessing = true;
 
-        Sprite floorSprite = AssetDatabase.LoadAssetAtPath<Sprite>(ArtDir + "/room_bg_floor.png");
-        Sprite wallSprite = AssetDatabase.LoadAssetAtPath<Sprite>(ArtDir + "/room_bg_walls.png");
-        Sprite snowSprite = AssetDatabase.LoadAssetAtPath<Sprite>(ArtDir + "/room_bg_snow.png");
         Sprite table = AssetDatabase.LoadAssetAtPath<Sprite>(ArtDir + "/room_fg_table.png");
-
-        if (floorSprite == null || wallSprite == null || snowSprite == null || table == null || _block == null || _soft == null)
+        Sprite[] walkFrames = LoadFrames("cat_side_walk_", 5);
+        if (table == null || _block == null || _soft == null || walkFrames[0] == null)
         {
-            Debug.LogError("T05a: 缺少素材，先跑一次 GameJam/T05a Slice Art 和 Split Room Snow");
+            Debug.LogError("T05a: 缺少素材（桌子、猫走路帧、block.png 或 soft.png），先跑一次 GameJam/T05a Slice Art");
             return;
         }
 
         GameObject world = new GameObject("World");
+        GameObject roomGo = new GameObject("Room");
+        roomGo.transform.SetParent(world.transform, false);
+        RoomLayout layout = roomGo.AddComponent<RoomLayout>();
+        layout.catHeight = CatH;
+        layout.cam = cam;
+
         GameObject blockersRoot = new GameObject("Blockers");
         blockersRoot.transform.SetParent(world.transform, false);
+        Transform w = world.transform;
 
-        Vector2 roomSize = new Vector2(ViewW * RoomScale, ViewH * RoomScale);
+        // ---- 房子外壳：纯色方块，位置和大小由 RoomLayout 按滑块算 ----
+        // 屋外雪地：只接收屋外光
+        layout.snowGround = MakeBlock("SnowGround", "Default", -5, "#CCCAD5", w);
+        layout.backWall = MakeBlock("BackWall", "Background", 0, "#7A5E4A", w);
+        layout.leftWall = MakeBlock("LeftWall", "Background", 1, "#6E5442", w);
+        layout.rightWall = MakeBlock("RightWall", "Background", 1, "#6E5442", w);
+        layout.floorBlock = MakeBlock("FloorBlock", "Floor", 0, "#B39074", w);
+        layout.frontWall = MakeBlock("FrontWall", "Foreground", -1, "#5A4434", w);
 
-        // 屋外雪：不接收屋里任何光，只接收屋外光
-        MakeSpriteCentered("RoomSnow", snowSprite, Vector2.zero, roomSize,
-            "Default", Color.white, world.transform, 0, _lit);
+        BoxCollider2D floor = MakeCollider("Floor", Vector2.zero, Vector2.one, w);
+        layout.floorCollider = floor;
 
-        // 落雪粒子三层：放在 Default 层，会被房间挡住，只在屋外露出来
-        MakeParticles("SnowFar", world.transform, new Vector3(0f, 5.6f, 0f), "Default", 1,
-            22f, 0.9f, 1.4f, 0.05f, 0.08f, 9f, new Color(0.86f, 0.88f, 0.95f, 0.55f), new Vector2(ViewW, 0.4f));
-        MakeParticles("SnowMid", world.transform, new Vector3(0f, 5.6f, 0f), "Default", 1,
-            14f, 1.4f, 2.1f, 0.09f, 0.14f, 7f, new Color(0.90f, 0.92f, 0.97f, 0.7f), new Vector2(ViewW, 0.4f));
-        MakeParticles("SnowNear", world.transform, new Vector3(0f, 5.6f, 0f), "Default", 1,
-            7f, 2.0f, 3.0f, 0.16f, 0.24f, 5.5f, new Color(0.94f, 0.95f, 0.98f, 0.8f), new Vector2(ViewW, 0.4f));
+        // 落雪三层：在 Default 层，被房子挡住，只在屋外露出来
+        layout.snow.Add(MakeParticles("SnowFar", w, Vector3.zero, "Default", 1,
+            22f, 0.9f, 1.4f, 0.05f, 0.08f, 9f, new Color(0.86f, 0.88f, 0.95f, 0.55f), new Vector2(ViewW, 0.4f)));
+        layout.snow.Add(MakeParticles("SnowMid", w, Vector3.zero, "Default", 1,
+            14f, 1.4f, 2.1f, 0.09f, 0.14f, 7f, new Color(0.90f, 0.92f, 0.97f, 0.7f), new Vector2(ViewW, 0.4f)));
+        layout.snow.Add(MakeParticles("SnowNear", w, Vector3.zero, "Default", 1,
+            7f, 2.0f, 3.0f, 0.16f, 0.24f, 5.5f, new Color(0.94f, 0.95f, 0.98f, 0.8f), new Vector2(ViewW, 0.4f)));
 
-        // 墙、壁炉、门窗：只接收屋里环境光 × 0.6，不接收炉火点光（审查第 4 条）
-        MakeSpriteCentered("RoomWalls", wallSprite, Vector2.zero, roomSize,
-            "Background", Color.white, world.transform, 2, _lit);
+        // ---- 门、窗、壁炉：先用方块，标上名字（尺寸以猫身高为单位）----
+        // 门在左墙带正中，高约 1.6 个猫；侧墙是斜着看的，门画得窄
+        // （墙、壁炉、门窗在 Background 层，比地板低一层，所以都不能伸进地板范围，否则被地板盖住）
+        Add(layout, "门", BlockAt("Door", "Background", 2, "#4A372C", new Vector2(0.45f, 1.6f), w), 3f, 48f, 0f, 0f, 0f);
+        // 窗嵌在后墙上
+        Add(layout, "窗", BlockAt("Window", "Background", 2, "#3A4060", new Vector2(1.3f, 0.8f), w), 36f, 26f, 0f, 0f, 0.65f);
 
-        // 地板：接收炉火光
-        MakeSpriteCentered("RoomFloor", floorSprite, Vector2.zero, roomSize,
-            "Floor", Color.white, world.transform, 0, _lit);
+        // 壁炉：贴着后墙底边立着（白盒先不做凸出来的炉台）；炉口、烟囱、火光、烟都跟着它走
+        const float FireHalf = 0.75f;
+        Vector2 fireplaceSize = new Vector2(1.5f, 1.5f);
+        Add(layout, "壁炉", BlockAt("Fireplace", "Background", 3, "#8A8580", fireplaceSize, w), 62f, 31f, 0f, 0f, FireHalf);
+        Add(layout, null, BlockAt("Chimney", "Background", 2, "#7E7974", new Vector2(0.55f, 0.5f), w), 62f, 31f, 0f, fireplaceSize.y - 0.05f, FireHalf);
+        Add(layout, null, BlockAt("FireMouthBlock", "Background", 4, "#2A1E1A", new Vector2(0.8f, 0.6f), w), 62f, 31f, 0f, 0.05f, FireHalf);
 
-        BoxCollider2D floor = MakeCollider("Floor", new Vector2(0f, -0.9f * RoomScale),
-            new Vector2(16.4f * RoomScale, 6.2f * RoomScale), world.transform);
+        GameObject mouth = new GameObject("FireMouth");
+        mouth.transform.SetParent(w, false);
+        Add(layout, null, mouth.transform, 62f, 31f, 0f, 0.35f, FireHalf);
+        layout.fireMouth = mouth.transform;
 
-        // 墙带上的小件（玩家走不到）
-        MakeSprite("Board", AssetDatabase.LoadAssetAtPath<Sprite>(ArtDir + "/prop_board.png"),
-            P(7f, 26f), new Vector2(0.6f, 0.55f) * CatH, "Props", Color.white, world.transform, 0, _lit);
-        MakeSprite("Thermometer", AssetDatabase.LoadAssetAtPath<Sprite>(ArtDir + "/prop_thermometer.png"),
-            P(71f, 20f), new Vector2(0.3f, 0.6f) * CatH, "Props", Color.white, world.transform, 0, _lit);
-        MakeSprite("Hooks", AssetDatabase.LoadAssetAtPath<Sprite>(ArtDir + "/prop_hooks.png"),
-            P(93f, 38f), new Vector2(0.7f, 0.85f) * CatH, "Props", Color.white, world.transform, 0, _lit);
+        // 壁炉的碰撞：整块（点它添柴；底边压进地板一点点，猫走到炉前就停）
+        BoxCollider2D fireplace = MakeCollider("FireplaceCollider", Vector2.zero, fireplaceSize * CatH, blockersRoot.transform);
+        Add(layout, null, fireplace.transform, 62f, 31f, 0f, fireplaceSize.y * 0.5f, FireHalf);
 
-        // 地毯：压扁成椭圆，铺在地板上
-        MakeSprite("Rug", AssetDatabase.LoadAssetAtPath<Sprite>(ArtDir + "/prop_rug.png"),
-            P(18f, 62f), new Vector2(2.5f, 1.1f) * CatH, "Floor", Color.white, world.transform, 1, _lit);
-
-        // 会挡住玩家的家具：和玩家同一层，靠 Y 轴排序
-        MakeSprite("Table", table, P(38f, 76f), new Vector2(1.85f, 0.9f) * CatH, "Characters", Color.white, world.transform, 0, _lit);
-        MakeSprite("StoolCat", AssetDatabase.LoadAssetAtPath<Sprite>(ArtDir + "/prop_stoolcat.png"),
-            P(50f, 80f), new Vector2(0.8f, 0.7f) * CatH, "Characters", Color.white, world.transform, 0, _lit);
-        MakeSprite("Bed", AssetDatabase.LoadAssetAtPath<Sprite>(ArtDir + "/prop_bed.png"),
-            P(84f, 80f), new Vector2(2.2f, 1.15f) * CatH, "Characters", Color.white, world.transform, 0, _lit);
-        MakeSprite("Woodpile", AssetDatabase.LoadAssetAtPath<Sprite>(ArtDir + "/prop_woodpile.png"),
-            P(74f, 42f), new Vector2(0.95f, 0.8f) * CatH, "Characters", Color.white, world.transform, 0, _lit);
-        MakeSprite("TeaTree", AssetDatabase.LoadAssetAtPath<Sprite>(ArtDir + "/prop_teatree.png"),
-            P(26f, 38f), new Vector2(0.85f, 1.2f) * CatH, "Characters", Color.white, world.transform, 0, _lit);
-
-        // 壁炉：点击区 + 柔和的发光精灵（不是实心方块，审查第 2 条）
-        Vector2 firePos = P(67.5f, 30.1f);
-        BoxCollider2D fireplace = MakeCollider("FireplaceCollider",
-            new Vector2(P(62f, 37f).x, P(62f, 37f).y + 1.5f * RoomScale),
-            new Vector2(3.84f * RoomScale, 3.45f * RoomScale), blockersRoot.transform);
-
-        GameObject glowGo = MakeSprite("FireGlow", _soft, firePos, new Vector2(1.6f, 1.6f),
-            "FX", Color.white, world.transform, 1, CreateGlowMaterial());
+        // 炉口发光：柔和光斑，不是实心方块
+        GameObject glowGo = MakeSprite("FireGlow", _soft, Vector2.zero, new Vector2(1.2f, 1.2f) * CatH,
+            "FX", Color.white, w, 1, CreateGlowMaterial());
+        Add(layout, null, glowGo.transform, 62f, 31f, 0f, 0.35f, FireHalf);
         SpriteRenderer glow = glowGo.GetComponent<SpriteRenderer>();
 
-        // 暗处排线叠加：盖在墙和家具上，地板中间留干净
-        Material hatch = CreateHatchMaterial();
-        Vector2 hatchCenter = P(50f, 55f);
-        GameObject hatchGo = MakeSpriteCentered("HatchOverlay", _block, hatchCenter,
-            new Vector2(roomSize.x * 0.94f, roomSize.y * 0.94f),
-            "Foreground", Color.white, world.transform, 0, hatch);
-        if (hatch != null)
-        {
-            hatch.SetVector("_FirePos", new Vector4(firePos.x, firePos.y, 0f, 0f));
-            hatch.SetVector("_CleanRect", new Vector4(P(50f, 62f).x, P(50f, 62f).y, 5.2f * RoomScale, 2.2f * RoomScale));
-        }
-
         // 烟囱冒烟
-        Vector2 chimneyPos = P(62f, 6f);
-        MakeParticles("ChimneySmoke", world.transform, new Vector3(chimneyPos.x, chimneyPos.y, 0f), "FX", 2,
+        ParticleSystem smoke = MakeParticles("ChimneySmoke", w, Vector3.zero, "FX", 2,
             3.5f, 0.35f, 0.6f, 0.25f, 0.5f, 4.5f, new Color(0.72f, 0.72f, 0.78f, 0.35f), new Vector2(0.15f, 0.1f));
+        Add(layout, null, smoke.transform, 62f, 31f, 0f, fireplaceSize.y + 0.45f, FireHalf);
 
+        // ---- 墙带上的小件（玩家走不到）----
+        Add(layout, null, Prop("Hooks", "prop_hooks", 0f, 0.85f, "Props", 0, w), 93f, 38f, 0f, 0f, 0f);
+        // 温度计挂在壁炉右边的墙上，横向跟着壁炉走
+        Add(layout, null, Prop("Thermometer", "prop_thermometer", 0f, 0.6f, "Props", 0, w), 62f, 22f, FireHalf + 0.25f, 0f, FireHalf);
+        // 木牌挂在后墙左角（房子缩小后门上方放不下）
+        Add(layout, null, Prop("Board", "prop_board", 0.5f, 0f, "Props", 0, w), 14f, 24f, 0f, 0f, 0.25f);
+
+        // ---- 地上的家具：大小按猫定，和猫同一层，按脚底 Y 排序 ----
+        // 地毯压成 2:1 的椭圆，铺在地板上
+        GameObject rug = MakeSprite("Rug", LoadProp("prop_rug"), Vector2.zero, new Vector2(2.2f, 1.1f) * CatH,
+            "Floor", Color.white, w, 1, _lit);
+        Add(layout, null, rug.transform, 18f, 62f, 0f, 0f, 1.1f);
+
+        GameObject tableGo = MakeSprite("Table", table, Vector2.zero, WidthFit(table, 1.85f), "Characters", Color.white, w, 0, _lit);
+        SortByFeet(tableGo);
+        Add(layout, null, tableGo.transform, 38f, 76f, 0f, 0f, 0.925f);
+
+        // 凳子紧挨桌子右边，横向跟着桌子走
+        Add(layout, null, Prop("StoolCat", "prop_stoolcat", 0.85f, 0f, "Characters", 0, w), 38f, 80f, 1.425f, 0f, 0.925f);
+        Add(layout, null, Prop("Bed", "prop_bed", 1.7f, 0f, "Characters", 0, w), 84f, 80f, 0f, 0f, 0.85f);
+        // 柴堆在壁炉右边地上，横向跟着壁炉走
+        Add(layout, null, Prop("Woodpile", "prop_woodpile", 1.0f, 0f, "Characters", 0, w), 62f, 42f, FireHalf + 0.55f, 0f, FireHalf);
+        Add(layout, null, Prop("TeaTree", "prop_teatree", 0f, 1.2f, "Characters", 0, w), 26f, 38f, 0f, 0f, 0.4f);
+
+        // 挡路的只是家具脚下那块地（猫能走到桌子、床后面，被它们挡住）
         List<Collider2D> blockers = new List<Collider2D>();
         blockers.Add(fireplace);
-        blockers.Add(MakeCollider("TableCollider", new Vector2(P(38f, 76f).x, P(38f, 76f).y + 0.3f * RoomScale), new Vector2(2.2f, 0.6f) * RoomScale, blockersRoot.transform));
-        blockers.Add(MakeCollider("StoolsCollider", new Vector2(P(50f, 80f).x, P(50f, 80f).y + 0.35f * RoomScale), new Vector2(1.0f, 0.6f) * RoomScale, blockersRoot.transform));
-        blockers.Add(MakeCollider("BedCollider", new Vector2(P(84f, 80f).x, P(84f, 80f).y + 0.7f * RoomScale), new Vector2(2.6f, 1.3f) * RoomScale, blockersRoot.transform));
-        blockers.Add(MakeCollider("WoodpileCollider", new Vector2(P(74f, 42f).x, P(74f, 42f).y + 0.45f * RoomScale), new Vector2(1.1f, 0.8f) * RoomScale, blockersRoot.transform));
-        blockers.Add(MakeCollider("TeaTreeCollider", new Vector2(P(26f, 38f).x, P(26f, 38f).y + 0.45f * RoomScale), new Vector2(0.9f, 0.8f) * RoomScale, blockersRoot.transform));
+        blockers.Add(Footprint(layout, "TableCollider", new Vector2(1.55f, 0.35f), 38f, 76f, 0f, 0.925f, blockersRoot.transform));
+        blockers.Add(Footprint(layout, "StoolsCollider", new Vector2(0.7f, 0.3f), 38f, 80f, 1.425f, 0.925f, blockersRoot.transform));
+        blockers.Add(Footprint(layout, "BedCollider", new Vector2(1.5f, 0.8f), 84f, 80f, 0f, 0.85f, blockersRoot.transform));
+        blockers.Add(Footprint(layout, "WoodpileCollider", new Vector2(0.9f, 0.4f), 62f, 42f, FireHalf + 0.55f, FireHalf, blockersRoot.transform));
+        blockers.Add(Footprint(layout, "TeaTreeCollider", new Vector2(0.45f, 0.25f), 26f, 38f, 0f, 0.4f, blockersRoot.transform));
 
-        // 玩家：侧面走路 5 帧
-        Sprite[] walkFrames = LoadFrames("cat_side_walk_", 5);
-        GameObject playerGo = MakeSprite("Player", walkFrames[0], new Vector2(0f, -1.1f),
-            new Vector2(CatH * 0.95f, CatH * 1.15f), "Characters", Color.white, world.transform, 0, _lit);
+        // 暗处排线叠加：盖住整间屋，地板中间留干净（位置由 RoomLayout 算）
+        Material hatch = CreateHatchMaterial();
+        GameObject hatchGo = MakeSprite("HatchOverlay", _block, Vector2.zero, Vector2.one,
+            "Foreground", Color.white, w, 0, hatch);
+        layout.hatchOverlay = hatchGo.GetComponent<SpriteRenderer>();
+        layout.hatchMaterial = hatch;
+        // 找不到排线着色器时关掉这层，不然会是一块白板盖住整间屋
+        layout.hatchOverlay.enabled = hatch != null;
+
+        // ---- 玩家：侧面走路 5 帧，身高 = 1 个猫 ----
+        GameObject playerGo = MakeSprite("Player", walkFrames[0], Vector2.zero, HeightFit(walkFrames[0], 1f),
+            "Characters", Color.white, w, 0, _lit);
+        SortByFeet(playerGo);
         SpriteRenderer playerRenderer = playerGo.GetComponent<SpriteRenderer>();
+        // 碰撞框只框脚下一小块（本地坐标，要除掉精灵的缩放）
+        float playerScale = playerGo.transform.localScale.y;
         BoxCollider2D playerCollider = playerGo.AddComponent<BoxCollider2D>();
-        playerCollider.size = new Vector2(CatH * 0.6f, CatH * 0.95f);
-        playerCollider.offset = new Vector2(0f, CatH * 0.48f);
+        playerCollider.size = new Vector2(0.4f * CatH, 0.2f * CatH) / playerScale;
+        playerCollider.offset = new Vector2(0f, 0.1f * CatH) / playerScale;
+        layout.player = playerGo.transform;
 
         SpriteAnimator animator = playerGo.AddComponent<SpriteAnimator>();
         animator.target = playerRenderer;
@@ -568,7 +667,7 @@ public static class GreyboxSceneBuilder
 
         GameObject fireGo = new GameObject("FireLight");
         fireGo.transform.SetParent(world.transform, false);
-        fireGo.transform.position = new Vector3(firePos.x, firePos.y + 0.2f, 0f);
+        Add(layout, null, fireGo.transform, 62f, 31f, 0f, 0.5f, FireHalf);
         Light2D fireLight = fireGo.AddComponent<Light2D>();
         fireLight.lightType = Light2D.LightType.Point;
         fireLight.color = new Color(1f, 0.690f, 0.400f, 1f);
@@ -581,7 +680,8 @@ public static class GreyboxSceneBuilder
 
         GameObject lanternGo = new GameObject("LanternLight");
         lanternGo.transform.SetParent(world.transform, false);
-        lanternGo.transform.position = new Vector3(P(38f, 76f).x + 0.3f, P(38f, 76f).y + 0.75f, 0f);
+        // 马灯在桌子右端
+        Add(layout, null, lanternGo.transform, 38f, 76f, 0.7f, 0.72f, 0.925f);
         Light2D lanternLight = lanternGo.AddComponent<Light2D>();
         lanternLight.lightType = Light2D.LightType.Point;
         lanternLight.color = new Color(1f, 0.690f, 0.400f, 1f);
@@ -618,7 +718,7 @@ public static class GreyboxSceneBuilder
         controller.glowSprite = glow;
         controller.glowMaterial = glowGo.GetComponent<SpriteRenderer>().sharedMaterial;
         controller.hatchMaterial = hatch;
-        controller.firePosition = firePos;
+        controller.layout = layout;
         controller.glowBaseScale = glowGo.transform.localScale;
         controller.playerBaseScale = playerGo.transform.localScale;
 
@@ -645,6 +745,11 @@ public static class GreyboxSceneBuilder
 
         GreyboxCapture capture = controllerGo.AddComponent<GreyboxCapture>();
         capture.controller = controller;
+
+        // 按上次拖好的比例（没有就用默认）摆一遍，存进场景
+        layout.controller = controller;
+        layout.LoadSaved();
+        layout.Apply();
 
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene, ScenePath);
