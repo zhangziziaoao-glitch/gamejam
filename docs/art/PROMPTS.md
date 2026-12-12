@@ -42,7 +42,6 @@ photorealistic, 3D render, CGI, glossy plastic, airbrushed shading on objects, s
 整间屋一次生成会变成满屋杂物（第一批样张的问题），所以分块：先出**空房间** `room_bg`，家具单独出透明 PNG，在 Unity 里摆。
 
 **A1 空房间 `room_bg.png`**
-> 房间现在比一屏大（`ART_BIBLE.md` 5.1），空房间要分段出（`docs/tasks/T15-art.md` 第 2 条）：下面的提示词用来定画法，每段把画幅、“占画面百分比”和包含的部件改成那一段的。
 ```
 [STYLE]
 Top-down cutaway view of a small, almost empty one-room log cabin at night, seen from a high three-quarter angle of about 30 to 35 degrees, camera facing the back wall straight on (not a corner view), very weak perspective. The wooden floor fills about 60 to 65 percent of the picture: one large, clean, pale greyish-tan area of wide floorboards, with only the board seams and a few knots drawn. The walls are cut off very low: the back wall takes about the top quarter of the picture and the side walls are narrow bands along the left and right edges, their cut tops shown as log ends with a layer of snow on them. No ceiling, no roof beams. The front wall is removed, leaving a low wall of log ends and rough planks along the bottom edge, about 8 percent of the picture height, with snow on top. The wall bands may curve slightly and vary in height, enclosing the room in a natural, slightly irregular ring rather than a rigid box. Grey-violet snow and dark night visible beyond the walls in the four corners.
