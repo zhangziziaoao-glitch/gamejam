@@ -19,6 +19,26 @@
 
 ## 日志
 
+### 2026-12-12 10:50 · 新号（修 HUD 偶发 NullReferenceException；待 Unity 实测）
+
+- **本次做了**：把上一条里记的「没修的 bug」修了。`main@c4f34b0`（已推送）。
+- **分支 / 最后提交**：`main` @ `c4f34b0`（已推送；**UIWork 还没同步**，原因见下）
+- **任务状态**：修复已入库，**没做 Unity 实测**
+- **根因**：`GreyboxController.Session` 原来是 `{ get; private set; }` 自动属性，**Unity 不序列化属性**。Play 中途一旦**域重载**（脚本重编译、`AssetDatabase.Refresh`、MCP 的某些命令），字段被重置成 null，而 `Awake` 不会重跑 —— 于是每帧 `OnGUI` 都在 `Session.State`（1073 行）抛 NRE，HUD 整个消失、控制台刷屏。重启 Play 就正常。**上一条里猜的「摇树把体温压到 300 以下触发」是巧合，不是触发条件。**
+- **修法**：
+  - `Session` 改成带 backing field 的属性，**getter 里自愈**：`_session` 为 null 就重开一局并打 `LogWarning`。外面谁拿都拿不到 null，DayHud / RoomActions / FireplaceView / WindowSill / 调试界面一起受益。
+  - `ReplaceSession` 内部一律用 `_session` 字段，**不走属性** —— 否则 getter 自愈会调回 `ReplaceSession`，无限递归。
+  - `ReplaceSession(null)` 也不再崩。`Run` / `SaveProgress` / F4 教程 / `OnGUI` 四处都走 `EnsureSession()`。
+- **停在哪里**：代码改完、已提交推送。**没在 Unity 里跑过**。
+- **下一步**：
+  1. 等 UIWork 工作区干净后 `git fetch && git merge --ff-only`，进 Play 确认控制台没有 NRE。
+  2. 补跑两项存档验证：床铺「只存档」、开局「重新开始」。
+- **坑和注意事项**：
+  - **UIWork 现在不能同步**：Codex 正在里面做 `WinterUI` 新界面（`Assets/Editor/WinterReview.cs` + 18 个文件未提交，10:13–10:23 改的），`git merge` 被挡。**别 stash、别 checkout 覆盖它。**
+  - Codex 在 `GreyboxController.cs` 的改动（`Awake` 137–145、`Update` 174–180）和我的（`Session` 属性 68–76、`ReplaceSession`/`EnsureSession` 355–395）**位置不重叠，能自动合并**。
+  - `GameSession` 带事件又没标 `[Serializable]`，所以**没法靠 Unity 序列化在域重载后恢复**，只能自愈重开一局（会丢当局进度，但存档在磁盘上）。
+- **额度**：正常。
+
 ### 2026-12-12 10:03 · 新号（删掉冷了蹲下；猫加深色外轮廓线；走路/待机补帧翻倍）
 
 - **本次做了**：按用户要求改了猫的美术和动作，外加补验了上一轮没验完的项。`main@9f73ce2`（已推送）。
