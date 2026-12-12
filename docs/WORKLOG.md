@@ -19,6 +19,38 @@
 
 ## 日志
 
+### 2026-12-11 18:40 · 沃克巴蒂（T05a 按审查第 1–12 条改完代码，**未验证**，交接给 Codex）
+- **本次做了**：按 `docs/reviews/T05a.md` 第 1–12 条重做 T05a，全部代码已写完——
+  - 第 1 条：调试色块全部换成真图（猫侧面走路 5 帧 + 柴堆 / 茶树 / 地毯 / 床 / 凳子+白猫 / 挂具 / 温度计 / 木牌）。
+  - 第 2 条：炉口实心方块删掉，改成圆形、边缘渐隐的加法发光精灵（`Assets/Art/AdditiveGlow.shader`）。
+  - 第 3、4、11 条：按 `ART_BIBLE.md` 9.1 的新灯光模型做三套光——屋外光（只照雪和落雪）、屋里环境光（按火势在「屋外光的颜色 × 0.7」和「暖金 `#E3BE8F` 0.8」之间插值）、墙光（屋里环境光 × 0.6）；炉火点光强度上限压到 0.4，外半径 = 画面宽的一半 × 火势比例。
+  - 第 6 条：房间整体缩到画面的 86%，四周露出夜色和落雪。
+  - 第 12 条：暗处排线叠加（`Assets/Art/HatchOverlay.shader`，世界坐标铺线、暗度按离炉火距离算、地板中间留干净）。
+  - 第 7、10 条：URP Volume 的 Vignette + Split Toning，相机勾了 Post Processing。
+  - 第 8 条：落雪三层粒子、炉火闪烁、烟囱烟、猫站着呼吸起伏。
+  - 第 9 条：炉火噼啪 / 风声 / 背景音乐三个循环，用 `tools/audio/gen_audio.py` 纯程序合成（原创，无版权问题）。
+- **分支 / 最后提交**：`codex/T05a-greybox`（本条日志所在提交，已推送）。
+- **任务状态**：T05a **进行中，代码写完但没有验证**。
+- **停在哪里**：Unity 编辑器卡在「Unity is running as administrator.」模态框上，没人点确定，所以**最后一批改动（三套光、两个着色器、粒子、声音接线）一次都没编译过，也没跑过场景**。仓库里的 `Assets/Scenes/Main.unity` 还是旧版搭建器生成的（色块版），**必须重新跑一次菜单 `GameJam/T05a Build Greybox`**。按 AGENTS.md，这一份**不算交付**。
+- **下一步**（Codex 接手第一件事）：
+  1. 打开 Unity（点掉管理员提示框），用 unityMCP 读 Console 确认 0 报错；有报错先修。
+  2. 依次跑菜单 `GameJam/T05a Slice Art` → `GameJam/T05a Split Room Snow` → `GameJam/T05a Build Greybox`。
+  3. Play，按 `H` 隐藏调试面板，出 4 张截图：白天火 0、白天火 6、夜里火 0、夜里火 12。
+  4. 和 `docs/art/look/night_fire12_target.jpg` 并排对比，按 `ART_BIBLE.md` 9.1 的验收线量颜色。
+  5. 三遍自检后推送。
+- **坑和注意事项**：
+  - `Packages/manifest.json` 里 MCP 插件那行是本机路径（`file:D:/Unity/...`），**不要提交**；工作区保留它才能连 unityMCP。
+  - 强杀 Unity 会留 `Temp/UnityLockfile`，不挪开下次启动 3 秒就退出；沙箱拦删除，用 `mv Temp/UnityLockfile Temp/UnityLockfile.stale` 挪开。
+  - `ParticleSystem.ShapeModule` 没有 `boxSize`，Box 形状的大小要用 `shape.scale`。
+  - `ArtSlicer` 切格时 Unity 贴图 y=0 在最下面，行顺序要 `Reverse()`，否则道具名字会整体错位。
+  - `Light2D` 在 `Unity.RenderPipelines.Universal.2D.Runtime` 程序集里，`GameJam.Game.asmdef` 必须引它。
+  - 出图通道：技能 `nano-banana-pro` / `image2` 未登录、MCP `generate_image` 的 fal / openrouter 都 `configured: false`，**只有内置 ImageGen 可用**（每张约 5–10 积分，用前告知用户）。本机源图在 `Art_Source/T05a/gen/`（不进仓库）。
+  - `Assets/Art/Placeholder/fx_fire_0*.png` 是废弃的火焰帧（带石圈，按第 2 条不能用），没提交，留在工作区可以直接删。
+  - 录屏的声音：编辑器抓帧不带音频，录屏音轨要用 `Assets/Audio/` 里那三个循环按火势曲线离线混音（ffmpeg）。
+  - 猫的大小按规范取画面高 12%。我从用户发的实机视频里量到的是约 19%（扶手椅约 25%），和 9.1 的 8–12% 对不上；先按规范做，这条冲突留给主审定。
+- **自检记录**：**没做**。第 1 遍（能跑）就没过——最后一批改动没编译过。按 AGENTS.md，这份不算交付，交接说明里如实写明。
+- **额度**：不是额度问题，是编辑器被模态框卡住。
+
 ### 2026-12-11 · Claude（主审，画风方案定稿：用户授权“随便怎么实现”）
 - **本次做了**：
   - 拿现有空房间底图离线做了“夜里火 12”的目标样张 `docs/art/look/night_fire12_target.jpg`。生成脚本 `tools/look/stylize_preview.py` 就是引擎效果的参考实现。
