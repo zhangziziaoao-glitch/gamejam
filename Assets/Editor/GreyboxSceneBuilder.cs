@@ -233,6 +233,14 @@ public static class GreyboxSceneBuilder
             if (AssetImporter.GetAtPath(path) != null)
                 ConfigureSprite(path, 100f, SpriteAlignment.Center, 512, TextureImporterCompression.Uncompressed);
         }
+        // 〔2026-12-12 Claude 新建〕T15 第二阶段的玩家猫精灵（47 张，256×256，ART_BIBLE 第 10 节：底部中心、PPU 200）。
+        // .meta 由编辑器生成，导入设置在这里统一设，不手写 .meta。还没接进房间（房间里的猫仍是 cat_side_walk_*）。
+        foreach (string guid in AssetDatabase.FindAssets("player_cat_ t:Texture2D", new[] { CharDir }))
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            if (System.IO.Path.GetFileName(path).StartsWith("player_cat_"))
+                ConfigureSprite(path, 200f, SpriteAlignment.BottomCenter, 256, TextureImporterCompression.Uncompressed);
+        }
     }
 
     // 〔2026-12-12 Claude 新建〕客人立绘、物品图标的文件名（ART_BIBLE 第 11 节）

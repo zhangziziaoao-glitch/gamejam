@@ -16,7 +16,7 @@ import os
 import random
 import sys
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 VIEWS = "Assets/Art/Views/"
 CHARS = "Assets/Art/Characters/"
@@ -162,8 +162,13 @@ def render(path, closed=False):
     g = Gui(img)
     g.button((1920 - 230 - 18, 18, 230, 64), "回到屋里", "Esc")
     g.button((1920 - 230 - 18, 18 + 70, 230, 64), "去壁炉", "1")
-    bw = 760
-    bh = bw * 133 / 757
+    # 〔2026-12-12 Claude 改〕物品栏 5 格：整张 8 格图取到第 5 格右边框，接上第 8 格之后的收边（和 UiKit.Bar 一样）
+    full = 760
+    cut_a = (SLOT_X[4] + 0.1007) * 744.5 / 757
+    cut_b = (SLOT_X[7] + 0.1007) * 744.5 / 757
+    span = cut_a + 1 - cut_b
+    bw = full * span
+    bh = full * 133 / 757
     bx, by = (1920 - bw) / 2, 1080 - bh - 6
     if closed:
         w, h = 480, 200
@@ -173,30 +178,43 @@ def render(path, closed=False):
         g.text((p[0], p[1], p[2], p[3] * 0.5), "今天会来：乌鸦·墨墨、小熊·圆冬", 20, INK)
         g.button((p[0] + p[2] / 2 - 105, p[1] + p[3] * 0.52, 210, 54), "开窗迎客", None, 22)
     else:
-        p = g.nine((1920 - 300 - 22, 150, 300, 190), 0.72)
+        # 〔2026-12-12 Claude 改〕名牌加钱包、第一次来（和 WindowSill.DrawGuestCard 一样）
+        p = g.nine((1920 - 300 - 22, 150, 300, 252), 0.72)
         g.text((p[0], p[1], p[2], 34), "乌鸦·墨墨", 24, INK, True)
-        g.text((p[0], p[1] + 36, p[2], 24), "想要（拖到窗台上卖给它）", 15, INK_SOFT)
+        g.text((p[0], p[1] + 34, p[2], 24), "身上的冰晶 20 / 20", 17, INK, True)
+        g.text((p[0], p[1] + 58, p[2], 22), "第一次来：从它手里买便宜 1/4", 15, (158, 51, 31))
+        g.text((p[0], p[1] + 82, p[2], 22), "想要（拖到窗台上卖给它）", 15, INK_SOFT)
         cell = min(78, p[2] / 2)
-        x0, y = p[0] + p[2] / 2 - cell, p[1] + 64
+        x0, y = p[0] + p[2] / 2 - cell, p[1] + 108
         for i, (it, c) in enumerate([("fruit", 3), ("mushroom", 3)]):
             ix, sz = x0 + i * cell + cell * 0.12, cell * 0.62
             if not g.icon(it, (ix, y, sz, sz)):
                 g.text((ix, y, sz, sz), "蘑菇", 15, INK)
             g.text((ix + sz - 4, y + sz * 0.45, cell * 0.5, sz * 0.55), "+%d" % c, 17, INK, True, "lm")
-        for i, price in enumerate(("6", "3")):
+        for i, price in enumerate(("5", "2")):
             gx, gy, gs = (GOODS[0] + (i - 0.5) * GOODS[3]) * sc, GOODS[1] * sc, GOODS[2] * sc
             g.badge_at((gx + gs / 2 - 22, gy - gs * 0.95 - 14, 40, 40), price, 18, INK)
-    img.alpha_composite(g.bar.resize((int(bw), int(bh)), Image.LANCZOS), (int(bx), int(by)))
-    body = (bx, by, bw * 744.5 / 757, bh * 120 / 133)
-    inv = [("wood", 4), ("charcoal", 0), ("fruit", 1), ("nut", 1), ("mushroom", 2), ("tea", 2), ("fish", 0), ("meat", 0)]
-    names = ["木头", "木炭", "水果", "坚果", "蘑菇", "茶叶", "鱼肉", "肉类"]
-    for i, (it, c) in enumerate(inv):
+    tw, th = g.bar.size
+    a = g.bar.crop((0, 0, round(cut_a * tw), th))
+    b = g.bar.crop((round(cut_b * tw), 0, tw, th))
+    bar5 = Image.new("RGBA", (a.width + b.width, th))
+    bar5.paste(a, (0, 0))
+    bar5.paste(b, (a.width, 0))
+    img.alpha_composite(bar5.resize((int(bw), int(bh)), Image.LANCZOS), (int(bx), int(by)))
+    body = (bx, by, full * 744.5 / 757, bh * 120 / 133)
+    # 前 2 格木头、木炭；后 3 格先放乌鸦收的（水果、蘑菇），再按数量补（茶叶）
+    inv = [("wood", 4, "木头"), ("charcoal", 0, "木炭"), ("fruit", 1, "水果"), ("mushroom", 2, "蘑菇"), ("tea", 2, "茶叶")]
+    for i, (it, c, name) in enumerate(inv):
         sx, sy = body[0] + SLOT_X[i] * body[2], body[1] + 0.1833 * body[3]
         sw, sh = 0.1007 * body[2], 0.65 * body[3]
-        if c > 0:
-            if not g.icon(it, (sx + sw * 0.12, sy + sh * 0.08, sw * 0.76, sh * 0.76)):
-                g.text((sx, sy, sw, sh), names[i], 17, INK)
-            g.text((sx, sy + sh - 24, sw - 4, 22), str(c), 18, (255, 247, 230), True, "rs", outline=(50, 30, 15))
+        if not closed and it in ("fruit", "mushroom"):
+            glow = Image.new("RGBA", (int(sw * 1.3), int(sh * 1.3)), (255, 204, 102, 0))
+            gd = ImageDraw.Draw(glow)
+            gd.rounded_rectangle((0, 0, glow.width - 1, glow.height - 1), radius=int(sw * 0.25), fill=(255, 204, 102, 90))
+            img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(6)), (int(sx - sw * 0.15), int(sy - sh * 0.15)))
+        if c > 0 and not g.icon(it, (sx + sw * 0.12, sy + sh * 0.08, sw * 0.76, sh * 0.76)):
+            g.text((sx, sy, sw, sh), name, 17, INK)
+        g.text((sx, sy + sh - 24, sw - 4, 22), str(c), 18, (255, 247, 230) if c > 0 else (190, 184, 173), True, "rs", outline=(50, 30, 15))
     p = g.nine((bx + bw + 6, by + bh * 0.12, 150, bh * 0.72), 0.42)
     g.text(p, "冰晶 10", 21, INK, True)
     img.convert("RGB").save(path, quality=88)
