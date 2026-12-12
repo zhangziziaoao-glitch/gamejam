@@ -567,6 +567,8 @@ public static class GreyboxSceneBuilder
             profile = ScriptableObject.CreateInstance<VolumeProfile>();
             AssetDatabase.CreateAsset(profile, path);
         }
+        // 旧版本建的配置，效果组件没存成子资源，重开工程后是空的，先清掉
+        profile.components.RemoveAll(c => c == null);
 
         Vignette vignette = GetOrAdd<Vignette>(profile);
         vignette.intensity.Override(0.35f);
