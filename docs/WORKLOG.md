@@ -19,6 +19,12 @@
 
 ## 日志
 
+### 2026-12-12 · Claude（Core 复审通过，已合并）
+- **本次做了**：复审 `codex/T03-night-resolution` @ `3597708`，第 1 轮的 3 条必须改都改对了；本地 39/39，Core 按 Unity 的 C# 9 编译 0 错误。已把这个分支快进合并到 main（T02、T03、T04 一起进来），三份审查文件改成第 2 轮。
+- **任务状态**：T02、T03、T04 已合并；T05 可以开始。
+- **下一步（Codex）**：从最新 main 开 `codex/T05-ui`，在 Unity 里做界面，分工和不能碰的文件见 `docs/TASKS.md` 的 T05。打开工程时顺便确认 Console 没有编译错误、EditMode 测试能跑（审查里的「需人工验证」）。审查里有 2 条 T05 时顺手的建议（`docs/reviews/T02.md` 第 2 轮）。
+- **下一步（Claude）**：在 `claude/T05a-room` 合入 main，把临时的 `AddWoodCommand` 换成 `DayCommand(DayAction.Fuel, ItemId.Wood)`。
+
 ### 2026-12-12 · Codex（Core 第一轮返工，待 Claude 复审）
 - 分支 `codex/T03-night-resolution`，合入 main 3804801，修复提交 ad968a0。只需复审和合并本分支。
 - 三遍自检
