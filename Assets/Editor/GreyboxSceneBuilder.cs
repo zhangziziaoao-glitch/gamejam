@@ -35,11 +35,16 @@ public static class GreyboxSceneBuilder
     private const string ViewDir = "Assets/Art/Views"; // 〔2026-12-12 Claude 新建〕窗口、壁炉第一视角的图
     private const string CharDir = "Assets/Art/Characters"; // 〔2026-12-12 Claude 新建〕客人立绘（窗台交易）
     private const string ItemDir = "Assets/Art/Items";      // 〔2026-12-12 Claude 新建〕物品图标（窗台交易）
+    private const string UiDir = "Assets/Art/UI";            // 〔2026-12-12 Claude 新建〕界面图（tools/art/cut_ui.py 从 ui_kit_v1.jpg 切的）
     private const int HighlightMargin = 10; // 〔2026-12-12 Claude 新建〕要和 tools/art/cut_room.py 的 HL_MARGIN 一致
 
     // 〔2026-12-12 Claude 新建〕窗框图 view_window_frame.png（864×486）上量的位置，像素，原点左上：窗洞左右、窗洞上沿（横撑下面）、窗台面
     private const float FrameW = 864f, FrameH = 486f;
     private const float OpeningLeftPx = 238f, OpeningRightPx = 588f, OpeningTopPx = 160f, SillTopPx = 425f;
+    // 〔2026-12-12 Claude 新建〕窗口画面分层（tools/art/make_window_layers.py）：窗框整体往上挪多少像素，腾出下面给加深的台面；要和脚本的 FRAME_SHIFT 一致
+    private const float FrameShiftPx = 96f;
+    private static readonly string[] WindowLayers = { "view_window_far", "view_window_ground", "view_window_drift", "view_window_sill", "view_window_light", "view_shadow" };
+    private static readonly string[] UiFiles = { "ui_board", "ui_bar", "ui_badge", "ui_scroll" };
 
     private static RoomData _room;
     private static float _ppu;
@@ -183,6 +188,19 @@ public static class GreyboxSceneBuilder
         for (int i = 0; i < views.Length; i++)
         {
             string path = ViewDir + "/" + views[i] + ".png";
+            if (AssetImporter.GetAtPath(path) != null)
+                ConfigureSprite(path, 100f, SpriteAlignment.Center, 2048, TextureImporterCompression.Uncompressed);
+        }
+        // 窗口画面的分层和货的影子、界面图：一样居中、不压缩〔2026-12-12 Claude 新建〕
+        for (int i = 0; i < WindowLayers.Length; i++)
+        {
+            string path = ViewDir + "/" + WindowLayers[i] + ".png";
+            if (AssetImporter.GetAtPath(path) != null)
+                ConfigureSprite(path, 100f, SpriteAlignment.Center, 2048, TextureImporterCompression.Uncompressed);
+        }
+        for (int i = 0; i < UiFiles.Length; i++)
+        {
+            string path = UiDir + "/" + UiFiles[i] + ".png";
             if (AssetImporter.GetAtPath(path) != null)
                 ConfigureSprite(path, 100f, SpriteAlignment.Center, 2048, TextureImporterCompression.Uncompressed);
         }
@@ -884,6 +902,7 @@ public static class GreyboxSceneBuilder
         hotspots.controller = controller;
         hotspots.cam = cam;
         controller.hotspots = hotspots;
+        BuildUiKit(controllerGo);
         BuildHotspots(hotspots, w, room, controller, cam, viewW, viewH);
 
         EditorSceneManager.MarkSceneDirty(scene);
@@ -891,6 +910,18 @@ public static class GreyboxSceneBuilder
         AssetDatabase.SaveAssets();
 
         Debug.Log("T05a: 房间场景搭建完成，立着的东西 " + occRoot.transform.childCount + " 件，挡路 " + blockers.Count + " 块");
+    }
+
+    /// <summary>界面画风：把 Assets/Art/UI 的图挂到 UiKit 上（按钮、告示板、物品栏都从这里取图）。图不在就退回纯色块。〔2026-12-12 Claude 新建〕</summary>
+    private static void BuildUiKit(GameObject host)
+    {
+        UiKit kit = host.AddComponent<UiKit>();
+        kit.board = AssetDatabase.LoadAssetAtPath<Texture2D>(UiDir + "/ui_board.png");
+        kit.bar = AssetDatabase.LoadAssetAtPath<Texture2D>(UiDir + "/ui_bar.png");
+        kit.badge = AssetDatabase.LoadAssetAtPath<Texture2D>(UiDir + "/ui_badge.png");
+        kit.scroll = AssetDatabase.LoadAssetAtPath<Texture2D>(UiDir + "/ui_scroll.png");
+        if (kit.board == null || kit.bar == null || kit.badge == null)
+            Debug.LogWarning("T05a: " + UiDir + " 里缺界面图（ui_board / ui_bar / ui_badge），按钮会是纯色块。先拉 main（图在 main 上），或跑 python3 tools/art/cut_ui.py <ui_kit_v1.jpg>");
     }
 
     /// <summary>
@@ -981,20 +1012,29 @@ public static class GreyboxSceneBuilder
         GameObject root = null;
         if (def.id == RoomHotspot.Window)
         {
-            Sprite bg = AssetDatabase.LoadAssetAtPath<Sprite>(ViewDir + "/view_window_bg.png");
             Sprite frame = AssetDatabase.LoadAssetAtPath<Sprite>(ViewDir + "/view_window_frame.png");
-            if (bg == null || frame == null)
+            Sprite farSp = AssetDatabase.LoadAssetAtPath<Sprite>(ViewDir + "/view_window_far.png");
+            if (frame == null || farSp == null)
             {
-                Debug.LogWarning("T05a: 缺少 " + ViewDir + "/view_window_bg.png 或 view_window_frame.png，窗口没有第一视角");
+                Debug.LogWarning("T05a: 缺少 " + ViewDir + "/view_window_frame.png 或 view_window_far.png（先跑 python3 tools/art/make_window_layers.py），窗口没有第一视角");
                 return;
             }
+            // 〔2026-12-12 Claude 改：用户要「空间的叠加感」，窗口画面拆成前后好几层，见 WindowSill 的说明〕
+            // 每层都是和画面同比例的画布（四周多 48 像素留给视差），放在画面正中、同一个缩放；窗框往上挪 FrameShiftPx。
+            float k = viewH / FrameH;
             root = new GameObject("WindowView");
             root.transform.SetParent(parent, false);
-            def.outsideLayer = MakeView("Outside", bg, 0, root.transform, viewW, viewH);
+            SpriteRenderer far = ViewLayer("Far", farSp, 0, root.transform, k, Vector2.zero);
+            SpriteRenderer ground = ViewLayer("Ground", AssetDatabase.LoadAssetAtPath<Sprite>(ViewDir + "/view_window_ground.png"), 1, root.transform, k, Vector2.zero);
+            SpriteRenderer drift = ViewLayer("Drift", AssetDatabase.LoadAssetAtPath<Sprite>(ViewDir + "/view_window_drift.png"), 3, root.transform, k, Vector2.zero);
             MakeParticles("WindowSnow", root.transform, new Vector3(0f, viewH * 0.5f + 0.3f, 0f), "UI", 10,
                 16f, 0.7f, 1.1f, 0.10f, 0.22f, 14f, new Color(0.88f, 0.90f, 0.96f, 0.75f), new Vector2(viewW * 1.1f, 0.4f), Vector2.down, 0.25f, false);
-            def.insideLayer = MakeView("Frame", frame, 20, root.transform, viewW, viewH);
-            BuildSill(root, def, controller, hotspots, cam, viewH);
+            SpriteRenderer frameR = ViewLayer("Frame", frame, 20, root.transform, k, new Vector2(0f, FrameShiftPx * k));
+            SpriteRenderer counter = ViewLayer("Counter", AssetDatabase.LoadAssetAtPath<Sprite>(ViewDir + "/view_window_sill.png"), 25, root.transform, k, Vector2.zero);
+            SpriteRenderer pool = ViewLayer("WindowLight", AssetDatabase.LoadAssetAtPath<Sprite>(ViewDir + "/view_window_light.png"), 26, root.transform, k, Vector2.zero);
+            def.outsideLayer = far;
+            def.insideLayer = frameR;
+            BuildSill(root, def, controller, hotspots, cam, k, far, ground, drift, counter, pool);
         }
         else if (def.id == RoomHotspot.Fireplace)
         {
@@ -1016,25 +1056,44 @@ public static class GreyboxSceneBuilder
     }
 
     /// <summary>
-    /// 窗台交易（用户 2026-12-12 定：东西放在窗台上交易）：窗口正中站一位客人（在窗外图和窗框之间，order 5，落雪在他前面），
-    /// 他卖的货摆在窗台上（order 30，在窗框前面）。位置按窗框图上量的像素换算。〔2026-12-12 Claude 新建〕
+    /// 窗台交易（用户 2026-12-12 定：东西放在窗台上交易）：客人站在窗外（排队的在雪堆后面，order 2；窗口前那位 order 6），
+    /// 货摆在加深的台面上（影子 order 29，货 order 30）。位置都按「画面像素」（864×486 铺满画面，窗框已上移）换算。〔2026-12-12 Claude 新建；同日改：分层〕
     /// </summary>
-    private static void BuildSill(GameObject root, RoomHotspotDef def, GreyboxController controller, RoomHotspots hotspots, Camera cam, float viewH)
+    private static void BuildSill(GameObject root, RoomHotspotDef def, GreyboxController controller, RoomHotspots hotspots, Camera cam, float k,
+        SpriteRenderer far, SpriteRenderer ground, SpriteRenderer drift, SpriteRenderer counter, SpriteRenderer pool)
     {
-        float k = viewH / FrameH; // 窗框图铺满画面高：每像素多少世界单位
         WindowSill sill = root.AddComponent<WindowSill>();
         sill.controller = controller;
         sill.hotspots = hotspots;
         sill.cam = cam;
         sill.lightPoint = def.lightPoint;
-        sill.openingLeft = (OpeningLeftPx - FrameW * 0.5f) * k;
-        sill.openingRight = (OpeningRightPx - FrameW * 0.5f) * k;
-        sill.openingTop = (FrameH * 0.5f - OpeningTopPx) * k;
-        sill.sillY = (FrameH * 0.5f - SillTopPx) * k;
-        sill.guestBottom = sill.sillY - 0.6f;                        // 腰以下藏在窗台后面
-        sill.guestHeight = (sill.openingTop - 0.5f - sill.guestBottom) / 0.85f; // 立绘里身子占画布 85% 高，头顶离窗洞上沿 0.5
-        sill.goodsSize = 1.1f;
-        sill.goodsSpacing = 1.7f;
+        sill.far = far;
+        sill.ground = ground;
+        sill.drift = drift;
+        sill.counter = counter;
+        sill.lightPool = pool;
+
+        // 画面像素（原点左上）→ WindowView 里的世界坐标
+        System.Func<float, float> X = px => (px - FrameW * 0.5f) * k;
+        System.Func<float, float> Y = py => (FrameH * 0.5f - py) * k;
+        sill.openingLeft = X(OpeningLeftPx);
+        sill.openingRight = X(OpeningRightPx);
+        sill.openingTop = Y(OpeningTopPx - FrameShiftPx);
+        sill.openingBottom = Y(SillTopPx - 4f - FrameShiftPx);
+        // 窗口前：底边藏在窗台后面；排队的：底边藏在雪堆（make_window_layers.py 的 DRIFT_Y = 236）后面，越远越小、越靠上
+        sill.frontSlot = new Vector3(X(405f), Y(345f), 215f * k);
+        sill.waitSlots = new Vector3[]
+        {
+            new Vector3(X(548f), Y(264f), 100f * k),
+            new Vector3(X(268f), Y(264f), 100f * k),
+            new Vector3(X(500f), Y(250f), 76f * k),
+            new Vector3(X(318f), Y(250f), 76f * k),
+        };
+        sill.enterX = X(650f);              // 右边窗柱后面
+        sill.goodsY = Y(412f);              // 台面第二块板上（make_window_layers.py 的 SILL_TOP = 369）
+        sill.goodsX = X(413f);
+        sill.goodsSize = 60f * k;
+        sill.goodsSpacing = 82f * k;
 
         sill.guestSprites = new Sprite[15];
         for (int i = 0; i < 15; i++)
@@ -1043,26 +1102,47 @@ public static class GreyboxSceneBuilder
         for (int i = 0; i < 8; i++)
             sill.itemSprites[i] = AssetDatabase.LoadAssetAtPath<Sprite>(ItemFile((GameJam.Core.ItemId)i)); // 木炭、蘑菇、茶叶还没有图，留空用文字牌
 
-        GameObject guestGo = new GameObject("Guest");
-        guestGo.transform.SetParent(root.transform, false);
-        sill.guest = guestGo.AddComponent<SpriteRenderer>();
-        sill.guest.sortingLayerName = "UI";
-        sill.guest.sortingOrder = 5;
-        if (_unlit != null)
-            sill.guest.sharedMaterial = _unlit;
+        sill.guests = new SpriteRenderer[4];
+        for (int i = 0; i < sill.guests.Length; i++)
+            sill.guests[i] = ViewSprite("Guest" + i, null, 2, root.transform);
 
+        Sprite shadow = AssetDatabase.LoadAssetAtPath<Sprite>(ViewDir + "/view_shadow.png");
         sill.goods = new SpriteRenderer[4];
+        sill.shadows = new SpriteRenderer[4];
         for (int i = 0; i < sill.goods.Length; i++)
         {
-            GameObject g = new GameObject("SillGood" + i);
-            g.transform.SetParent(root.transform, false);
-            SpriteRenderer sr = g.AddComponent<SpriteRenderer>();
-            sr.sortingLayerName = "UI";
-            sr.sortingOrder = 30;
-            if (_unlit != null)
-                sr.sharedMaterial = _unlit;
-            sill.goods[i] = sr;
+            sill.shadows[i] = ViewSprite("SillShadow" + i, shadow, 29, root.transform);
+            sill.goods[i] = ViewSprite("SillGood" + i, null, 30, root.transform);
         }
+    }
+
+    /// <summary>第一视角里一个精灵：UI 排序层、不吃灯光（颜色由脚本按房间的光染）。〔2026-12-12 Claude 新建〕</summary>
+    private static SpriteRenderer ViewSprite(string name, Sprite sprite, int order, Transform parent)
+    {
+        GameObject go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = sprite;
+        if (_unlit != null)
+            sr.sharedMaterial = _unlit;
+        sr.sortingLayerName = "UI";
+        sr.sortingOrder = order;
+        return sr;
+    }
+
+    /// <summary>窗口画面的一层：图的 1 像素 = 画面像素（缩放 k×100，图是 100 像素每单位），放在 offset。图不在就返回 null。〔2026-12-12 Claude 新建〕</summary>
+    private static SpriteRenderer ViewLayer(string name, Sprite sprite, int order, Transform parent, float k, Vector2 offset)
+    {
+        if (sprite == null)
+        {
+            Debug.LogWarning("T05a: 窗口画面缺一层 " + name + "（先跑 python3 tools/art/make_window_layers.py）");
+            return null;
+        }
+        SpriteRenderer sr = ViewSprite(name, sprite, order, parent);
+        float scale = k * sprite.pixelsPerUnit;
+        sr.transform.localScale = new Vector3(scale, scale, 1f);
+        sr.transform.localPosition = new Vector3(offset.x, offset.y, 0f);
+        return sr;
     }
 
     /// <summary>第一视角的一层：UI 排序层、不吃灯光的材质，等比缩放铺满画面（多出来的裁掉）。〔2026-12-12 Claude 新建〕</summary>

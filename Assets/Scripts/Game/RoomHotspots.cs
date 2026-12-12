@@ -49,7 +49,7 @@ namespace GameJam.Game
     /// 鼠标：点一下物件先高亮，再点一下同一个才进去（远就先走过去）——用户 2026-12-12 对界面提的要求，房间里照做。〔2026-12-12 Claude 改〕
     /// 切换 0.4 秒：先 0.2 秒朝物件推近、变暗，换画面，再 0.2 秒亮起来；退回时反过来，猫还站在物件前。
     /// 第一视角里的面板（交易、添柴、烹饪）归 T05：订阅 ViewOpened / ViewClosed 显示、收起。
-    /// 这里画的按钮和「添木头」是临时的，T05 面板来了就删。
+    /// 按钮、提示用 UiKit（ui_kit 画风）画〔2026-12-12 Claude 改〕；「添木头」是临时的，T05 面板来了就删。
     /// </summary>
     public sealed class RoomHotspots : MonoBehaviour
     {
@@ -102,10 +102,6 @@ namespace GameJam.Game
         private bool _camSaved;
         private float _fade;
 
-        private Font _font;
-        private Texture2D _boxTex;
-        private Texture2D _keyTex;
-
         private void Start()
         {
             if (cam != null)
@@ -124,10 +120,6 @@ namespace GameJam.Game
                 if (spots[i] != null && spots[i].outline != null)
                     spots[i].outline.enabled = false;
             }
-
-            _font = Font.CreateDynamicFontFromOSFont(new string[] { "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC" }, 22);
-            _boxTex = SolidTexture(new Color(0.11f, 0.08f, 0.07f, 0.78f));
-            _keyTex = SolidTexture(new Color(0.96f, 0.90f, 0.78f, 1f));
         }
 
         private void Update()
@@ -451,7 +443,7 @@ namespace GameJam.Game
             }
         }
 
-        /// <summary>物件上方的「E 窗口」提示（GDD 3.2、15.2），轻轻上下浮动。</summary>
+        /// <summary>物件上方的「E 窗口」提示（GDD 3.2、15.2），轻轻上下浮动。〔2026-12-12 Claude 改：换 ui_kit 画风（小告示板 + 圆角标写 E）〕</summary>
         private void DrawPrompt(RoomHotspotDef def, float s)
         {
             if (def == null || cam == null)
@@ -459,78 +451,51 @@ namespace GameJam.Game
 
             Vector3 sp = cam.WorldToScreenPoint(def.promptPoint);
             float bob = Mathf.Sin(Time.time * 3f) * 3f * s;
-
-            GUIStyle text = NewStyle(Mathf.RoundToInt(22f * s), new Color(0.98f, 0.94f, 0.86f, 1f));
-            GUIStyle key = NewStyle(Mathf.RoundToInt(20f * s), new Color(0.15f, 0.10f, 0.08f, 1f));
-            key.fontStyle = FontStyle.Bold;
-
             string label = string.IsNullOrEmpty(def.label) ? def.id.ToString() : def.label;
+            GUIStyle text = UiKit.Text(Mathf.RoundToInt(22f * s), UiKit.Ink, TextAnchor.MiddleCenter, true);
             Vector2 size = text.CalcSize(new GUIContent(label));
-            float keyW = 30f * s;
-            float pad = 8f * s;
-            float h = Mathf.Max(size.y, keyW) + pad * 2f;
-            float w = pad + keyW + pad + size.x + pad * 1.5f;
-
+            float h = 66f * s;
+            float w = size.x + 110f * s;
             Rect box = new Rect(sp.x - w * 0.5f, Screen.height - sp.y - h * 0.5f + bob, w, h);
-            GUI.DrawTexture(box, _boxTex);
-            Rect keyRect = new Rect(box.x + pad, box.y + (h - keyW) * 0.5f, keyW, keyW);
-            GUI.DrawTexture(keyRect, _keyTex);
-            GUI.Label(keyRect, "E", key);
-            GUI.Label(new Rect(keyRect.xMax + pad, box.y, size.x + pad, h), label, text);
+            Rect paper = UiKit.Board(box, 0.40f * s);
+            float badge = Mathf.Min(paper.height + 8f * s, 38f * s);
+            UiKit.Badge(new Rect(paper.x - 2f * s, paper.center.y - badge * 0.5f, badge, badge), "E", UiKit.Ink, Mathf.RoundToInt(18f * s));
+            GUI.Label(new Rect(paper.x + badge, paper.y, paper.width - badge, paper.height), label, text);
         }
 
-        /// <summary>第一视角右上角：回到屋里、去另一个第一视角（GDD 3.3）；壁炉里临时的「添木头」。T05 面板来了就删。</summary>
+        /// <summary>
+        /// 第一视角右上角：回到屋里、去另一个第一视角（GDD 3.3）；壁炉里临时的「添木头」。
+        /// 〔2026-12-12 Claude 改：用户说按钮「太简单了」「风格接近那个 UI」，换成 ui_kit 的木框按钮，按键写在左边圆角标里〕
+        /// </summary>
         private void DrawViewButtons(float s)
         {
-            GUIStyle button = new GUIStyle(GUI.skin.button);
-            button.fontSize = Mathf.RoundToInt(20f * s);
-            if (_font != null)
-                button.font = _font;
-
-            float bw = 200f * s;
-            float bh = 44f * s;
-            float m = 16f * s;
+            int font = Mathf.RoundToInt(20f * s);
+            float bw = 230f * s;
+            float bh = 64f * s;
+            float m = 18f * s;
             Rect back = new Rect(Screen.width - bw - m, m, bw, bh);
-            if (GUI.Button(back, "回到屋里  Esc", button))
+            if (UiKit.Button(back, "回到屋里", "Esc", font))
                 Close();
 
-            Rect other = new Rect(back.x, back.yMax + 8f * s, bw, bh);
+            Rect other = new Rect(back.x, back.yMax + 6f * s, bw, bh);
             if (Open == RoomHotspot.Window && Find(RoomHotspot.Fireplace) != null)
             {
-                if (GUI.Button(other, "去壁炉  1", button))
+                if (UiKit.Button(other, "去壁炉", "1", font))
                     Jump(RoomHotspot.Fireplace);
             }
             else if (Open == RoomHotspot.Fireplace && Find(RoomHotspot.Window) != null)
             {
-                if (GUI.Button(other, "去窗口  2", button))
+                if (UiKit.Button(other, "去窗口", "2", font))
                     Jump(RoomHotspot.Window);
             }
 
             if (Open == RoomHotspot.Fireplace)
             {
-                Rect wood = new Rect((Screen.width - bw * 1.3f) * 0.5f, Screen.height - bh - 40f * s, bw * 1.3f, bh);
-                if (GUI.Button(wood, "添木头（临时）  火 " + controller.Fire + "/" + controller.maxFire, button))
+                Rect wood = new Rect((Screen.width - bw * 1.6f) * 0.5f, Screen.height - bh - 40f * s, bw * 1.6f, bh);
+                if (UiKit.Button(wood, "添木头（临时）  火 " + controller.Fire + "/" + controller.maxFire, null, font))
                     controller.AddWood();
             }
         }
 
-        private GUIStyle NewStyle(int size, Color color)
-        {
-            GUIStyle style = new GUIStyle(GUI.skin.label);
-            style.fontSize = size;
-            style.alignment = TextAnchor.MiddleCenter;
-            style.normal.textColor = color;
-            if (_font != null)
-                style.font = _font;
-            return style;
-        }
-
-        private static Texture2D SolidTexture(Color c)
-        {
-            Texture2D tex = new Texture2D(1, 1, TextureFormat.RGBA32, false);
-            tex.SetPixel(0, 0, c);
-            tex.Apply();
-            return tex;
-        }
     }
 }
