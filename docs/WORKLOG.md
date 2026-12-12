@@ -19,6 +19,20 @@
 
 ## 日志
 
+### 2026-12-12 · Claude（T05a 灯光重调）
+- **本次做了**：
+  - 查出后期（暗角、调色）在 Unity 里从来没生效：搭场景脚本赋的是 `volume.profile`，不存进场景，`Main.unity` 里是空的。改成 `sharedProfile`。
+  - 写了离线灯光模拟 `tools/look/light_sim.py`（按 URP 2D 的公式），和第二次实机截图逐点对过，误差 ≤ 0.03。用它对着参考视频调光：原来整体偏暗（白天地板亮度 0.16，参考 0.57；夜里火 12 地板 0.49，参考 0.68），夜色蓝得太纯。新数值见 `ART_BIBLE.md` 9.1。
+  - 生火后的暖光改成不比冷光暗（原来白天生火屋里反而变暗）。
+  - 加菜单 `GameJam/T05a 截 4 张对照图`：自动搭场景、进 Play、截 4 张、退出 Play；Play 里按 F12 也行。
+- **分支 / 最后提交**：`claude/T05a-room` @ `bf594ca`（已推送）
+- **下一步（沃克巴蒂）**：
+  1. 拉 `claude/T05a-room` 最新；Game 视图选 1920×1080。
+  2. 点菜单 `GameJam → T05a 截 4 张对照图`，等它自己退出 Play。
+  3. 把 `Art_Source/T05a/captures/` 里的 4 张图发给 Claude；Console 有红字一起发。
+  4. 顺便来回点几下地板，看走路自不自然、会不会卡住（上一轮的修复）。
+  5. 把编辑器生成的文件提交推到 `claude/T05a-room`：`Main.unity`、`room_main_shade.png.meta`、`SoftParticle.mat` 和 `.meta`、`PostProcess_2D.asset` 和 `.meta`、新的 `T05aCaptureMenu.cs.meta`。截图不用提交。
+
 ### 2026-12-12 · Claude
 - **本次做了**：看了用户发的 4 个 PDF。「场景」「道具」和仓库里的 `scenes.pdf`、`props.pdf` 是同一个文件；「杂货铺角色1」就是 `docs/art/characters/` 那 16 张设定图（像獾的那张是臭鼬·小雾，猞猁是备用）。只有「道具1」是新的，存为 `docs/art/references/props2.pdf`，在 `ART_BIBLE.md` 第 7 节加了「图标 → 参考图 → 缺什么」对照表。
 - **分支 / 最后提交**：`main`（本条所在提交，已推送）
