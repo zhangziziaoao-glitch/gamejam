@@ -19,6 +19,16 @@
 
 ## 日志
 
+### 2026-12-12 · Claude（T05a 接上 Core；请在 Unity 里搭场景出图）
+- **本次做了**：`claude/T05a-room` 合入 main，点壁炉改用 Core 正式的添柴命令 `DayCommand(DayAction.Fuel, ItemId.Wood)`，灯光跟着 Core 的火走；临时的 `AddWoodCommand` 删了。本地对着 Unity 参考 DLL 编译 0 错误 0 警告。
+- **分支 / 最后提交**：`claude/T05a-room` @ `8c107c7`（已推送）
+- **下一步（有 Unity 的人：沃克巴蒂或 Codex，5 分钟）**：
+  1. 拉 `claude/T05a-room` 最新，用 Unity 6000.0.64f1 打开，等编译完；Console 有红字就把原文发回来。
+  2. 菜单 `GameJam → T05a Build Room`；Console 应出现「T05a: 房间场景搭建完成，立着的东西 19 件，挡路 15 块」。
+  3. 点 Play，截两张图：①按 3 切到夜里，点壁炉 3 次把火加到 12，再点炉前地板让猫走到炉边；②点桌子后面的地板，猫只露出头。
+  4. 把 Unity 生成的 `.meta` 和 `Assets/Scenes/Main.unity` 提交推送到 `claude/T05a-room`（`Packages/manifest.json` 里本机 `file:` 路径那行不要提交）。
+  5. 截图和 Console 原文发给用户转 Claude。
+
 ### 2026-12-12 · Claude（Core 复审通过，已合并）
 - **本次做了**：复审 `codex/T03-night-resolution` @ `3597708`，第 1 轮的 3 条必须改都改对了；本地 39/39，Core 按 Unity 的 C# 9 编译 0 错误。已把这个分支快进合并到 main（T02、T03、T04 一起进来），三份审查文件改成第 2 轮。
 - **任务状态**：T02、T03、T04 已合并；T05 可以开始。
