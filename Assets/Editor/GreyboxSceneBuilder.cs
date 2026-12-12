@@ -36,7 +36,7 @@ public static class GreyboxSceneBuilder
     private const string CharDir = "Assets/Art/Characters"; // 〔2026-12-12 Claude 新建〕客人立绘（窗台交易）
     private const string ItemDir = "Assets/Art/Items";      // 〔2026-12-12 Claude 新建〕物品图标（窗台交易）
     private const string UiDir = "Assets/Art/UI";            // 〔2026-12-12 Claude 新建〕界面图（tools/art/cut_ui.py 从 ui_kit_v1.jpg 切的）
-    private const int HighlightMargin = 10; // 〔2026-12-12 Claude 新建〕要和 tools/art/cut_room.py 的 HL_MARGIN 一致
+    private const int HighlightMargin = 22; // 〔2026-12-12 Claude 新建；同日改 10→22，外光要地方〕要和 tools/art/cut_room.py 的 HL_MARGIN 一致
 
     // 〔2026-12-12 Claude 新建〕窗框图 view_window_frame.png（864×486）上量的位置，像素，原点左上：窗洞左右、窗洞上沿（横撑下面）、窗台面
     private const float FrameW = 864f, FrameH = 486f;
@@ -922,6 +922,23 @@ public static class GreyboxSceneBuilder
         kit.scroll = AssetDatabase.LoadAssetAtPath<Texture2D>(UiDir + "/ui_scroll.png");
         if (kit.board == null || kit.bar == null || kit.badge == null)
             Debug.LogWarning("T05a: " + UiDir + " 里缺界面图（ui_board / ui_bar / ui_badge），按钮会是纯色块。先拉 main（图在 main 上），或跑 python3 tools/art/cut_ui.py <ui_kit_v1.jpg>");
+
+        // 〔2026-12-12 Claude 新建〕点击、成交、不行、添柴的短音效（tools/audio/gen_sfx.py 合成）
+        kit.tap = Sfx("sfx_tap");
+        kit.select = Sfx("sfx_select");
+        kit.whoosh = Sfx("sfx_whoosh");
+        kit.coin = Sfx("sfx_coin");
+        kit.refuse = Sfx("sfx_refuse");
+        kit.wood = Sfx("sfx_wood");
+        kit.pick = Sfx("sfx_pick");
+        kit.drop = Sfx("sfx_drop");
+        if (kit.tap == null || kit.coin == null)
+            Debug.LogWarning("T05a: Assets/Audio 里缺音效 sfx_*.wav，点击没有声音。跑 python3 tools/audio/gen_sfx.py");
+    }
+
+    private static AudioClip Sfx(string name)
+    {
+        return AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/" + name + ".wav");
     }
 
     /// <summary>

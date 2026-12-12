@@ -84,6 +84,22 @@ namespace GameJam.Game
         private Font _font;
         private bool _cjk;
         private float _breathTime;
+        private Vector2 _clickRing;
+        private float _clickRingTime = -10f;
+
+        /// <summary>点地板后的那一圈光：0.45 秒里从大收小、变淡。〔2026-12-12 Claude 新建〕</summary>
+        private void DrawClickRing()
+        {
+            float t = (Time.time - _clickRingTime) / 0.45f;
+            if (t < 0f || t > 1f || cam == null || (hotspots != null && hotspots.Busy))
+                return;
+            Vector3 sp = cam.WorldToScreenPoint(_clickRing);
+            float s = Screen.height / 1080f;
+            float w = Mathf.Lerp(90f, 46f, t) * s;
+            float h = w * 0.42f; // 贴在地上，压扁一点
+            UiKit.Ring(new Rect(sp.x - w * 0.5f, Screen.height - sp.y - h * 0.5f, w, h), new Color(1f, 0.85f, 0.6f), 0.8f * (1f - t));
+        }
+
         private readonly Rect _hudRect = new Rect(16f, 16f, 470f, 238f); // 〔2026-12-12 Claude 改：操作说明多两行〕
 
         // 全局光当前值（用于 1.5 秒渐变）
@@ -139,7 +155,8 @@ namespace GameJam.Game
 
             // 〔2026-12-12 Claude 改：先问交互点（点窗口 / 壁炉 = 走过去切第一视角）；第一视角里和切换中不处理房间里的点击〕
             bool busy = hotspots != null && hotspots.Busy;
-            if (Input.GetMouseButtonDown(0) && !busy && !(showHud && OverHud(Input.mousePosition)))
+            // 〔2026-12-12 Claude 改〕鼠标在任何界面（调试面板、按钮、告示板、物品栏）上都不算点房间，免得点按钮时猫也跑过去
+            if (Input.GetMouseButtonDown(0) && !busy && !PointerOverUi(Input.mousePosition))
             {
                 Vector2 p = cam.ScreenToWorldPoint(Input.mousePosition);
                 if (hotspots != null && hotspots.TryClick(p))
@@ -148,7 +165,12 @@ namespace GameJam.Game
                 else if (hotspots == null && fireplace != null && fireplace.OverlapPoint(p))
                     AddWood();
                 else if (floor != null && floor.OverlapPoint(p))
+                {
                     SetTarget(p);
+                    // 〔2026-12-12 Claude 新建〕点地板：脚下要去的地方一圈光，收一下就散（点到了有反馈）
+                    _clickRing = _hasTarget ? _target : p;
+                    _clickRingTime = Time.time;
+                }
             }
 
             if (Input.GetKeyDown(KeyCode.P))
@@ -255,7 +277,8 @@ namespace GameJam.Game
         }
 
         // 〔2026-12-12 Claude 改：T02 合并了，换成 Core 正式的添柴命令；灯光跟着 Core 的火走（woodFireGain 已删，火由 Core 算），调试滑块仍可单独拖〕
-        public void AddWood()
+        /// <summary>添一根木头（Core 的正式命令）。成功返回 null，不行返回原因键（界面拿去说给玩家听）。〔2026-12-12 Claude 改：原来不返回，壁炉按钮不行时没反应〕</summary>
+        public string AddWood()
         {
             DayCommand command = new DayCommand(DayAction.Fuel, ItemId.Wood);
             CheckResult check = Session.Check(command);
@@ -263,12 +286,13 @@ namespace GameJam.Game
             if (!check.Ok)
             {
                 CoreMessage = check.ReasonKey;
-                return;
+                return check.ReasonKey;
             }
 
             Session.Execute(command);
             CoreMessage = "ok";
             SetFire(Session.State.Fire);
+            return null;
         }
 
         /// <summary>
@@ -896,8 +920,15 @@ namespace GameJam.Game
             return _hudRect.Contains(gui);
         }
 
+        /// <summary>鼠标（Input.mousePosition）在调试面板或任何 UiKit 画的界面上。〔2026-12-12 Claude 新建〕</summary>
+        public bool PointerOverUi(Vector3 mouse)
+        {
+            return (showHud && OverHud(mouse)) || UiKit.OverUiScreen(mouse);
+        }
+
         private void OnGUI()
         {
+            DrawClickRing();
             if (paperOverlay && _paper != null)
             {
                 GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), _paper,

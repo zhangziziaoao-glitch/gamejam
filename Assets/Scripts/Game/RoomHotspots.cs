@@ -20,11 +20,11 @@ namespace GameJam.Game
     public sealed class RoomHotspotDef
     {
         public RoomHotspot id;
-        [Tooltip("提示框上的名字，如「窗口」")]
+        [Tooltip("名字，如「窗口」（壁炉里的提示用）")]
         public string label;
         [Tooltip("猫站在这里交互（脚底，世界坐标）；点它、按 1/2 时猫走到 / 瞬移到这里")]
         public Vector2 standPoint;
-        [Tooltip("「E 窗口」提示框画在这里（物件上方，世界坐标）")]
+        [Tooltip("物件中心偏上（世界坐标）：切换时镜头朝这里推近，猫朝这边转身")]
         public Vector2 promptPoint;
         [Tooltip("第一视角里屋里那层按这一点的屋里光 + 炉火光染色")]
         public Vector2 lightPoint;
@@ -38,15 +38,17 @@ namespace GameJam.Game
         public SpriteRenderer outsideLayer;
         [Tooltip("第一视角里屋里那层：跟屋里光和炉火变色")]
         public SpriteRenderer insideLayer;
-        [Tooltip("点一下时盖在物件上的提亮图（hl_*.png，吃灯光），一呼一吸。〔2026-12-12 Claude 新建〕")]
+        [Tooltip("盖在物件上的提亮图（hl_*.png，吃灯光）。〔2026-12-12 Claude 新建〕")]
         public SpriteRenderer highlight;
-        [Tooltip("点一下时物件外面一整圈描边（hlo_*.png，不吃灯光）。〔2026-12-12 Claude 新建：用户要「完全描边」〕")]
+        [Tooltip("物件外面一圈暖红的光（hlo_*.png，不吃灯光）。〔2026-12-12 Claude 新建：用户要「完全描边」；同日改成亮红光〕")]
         public SpriteRenderer outline;
     }
 
     /// <summary>
     /// 走近窗口 / 壁炉按 E 切第一视角，Esc / 右键 / 「回到屋里」退回（GDD 2.3、2.4、3.1–3.3）。〔2026-12-12 Claude 新建〕
     /// 鼠标：点一下物件先高亮，再点一下同一个才进去（远就先走过去）——用户 2026-12-12 对界面提的要求，房间里照做。〔2026-12-12 Claude 改〕
+    /// 〔2026-12-12 Claude 改：用户「要那些亮红光，而不是一个小框」〕不再画「E 窗口」小框。能交互的东西自己会亮：
+    /// 鼠标移上去、或猫走到跟前 → 外面一圈暖红光淡淡亮起；点一下 → 光一闪变满、一呼一吸，「叮」一声；再点一下 → 进去。
     /// 切换 0.4 秒：先 0.2 秒朝物件推近、变暗，换画面，再 0.2 秒亮起来；退回时反过来，猫还站在物件前。
     /// 第一视角里的面板（交易、添柴、烹饪）归 T05：订阅 ViewOpened / ViewClosed 显示、收起。
     /// 按钮、提示用 UiKit（ui_kit 画风）画〔2026-12-12 Claude 改〕；「添木头」是临时的，T05 面板来了就删。
@@ -72,6 +74,8 @@ namespace GameJam.Game
         public RoomHotspot Near { get; private set; }
         /// <summary>点了一下、正在高亮的物件。〔2026-12-12 Claude 新建〕</summary>
         public RoomHotspot Selected { get; private set; }
+        /// <summary>鼠标正停在上面的物件。〔2026-12-12 Claude 新建〕</summary>
+        public RoomHotspot Hovered { get; private set; }
 
         /// <summary>没在切换（第一视角里的东西这时才接受鼠标）。〔2026-12-12 Claude 新建〕</summary>
         public bool Settled
@@ -101,6 +105,13 @@ namespace GameJam.Game
         private float _camSize;
         private bool _camSaved;
         private float _fade;
+        private float[] _glow = new float[0];
+        private float _flash;
+        private RoomHotspot _flashOn;
+        private string _toast;
+        private float _toastTime;
+        private Vector2 _toastPos;
+        private float _flare;
 
         private void Start()
         {
@@ -127,7 +138,8 @@ namespace GameJam.Game
             if (controller == null || controller.player == null)
                 return;
 
-            StepHighlight();
+            Hovered = _phase == Phase.Idle && Open == RoomHotspot.None ? HoverSpot() : RoomHotspot.None;
+            StepHighlight(Time.deltaTime);
 
             if (_phase != Phase.Idle)
             {
@@ -186,6 +198,9 @@ namespace GameJam.Game
                 if (Selected != def.id)
                 {
                     Selected = def.id;
+                    _flash = 1f;
+                    _flashOn = def.id;
+                    UiKit.Play(UiKit.Sound.Select, 0.8f);
                     return true;
                 }
 
@@ -240,6 +255,7 @@ namespace GameJam.Game
         {
             if (target == Open || _phase != Phase.Idle)
                 return;
+            UiKit.Play(UiKit.Sound.Whoosh, 0.55f, target == RoomHotspot.None ? 0.9f : 1f);
             _from = Open;
             _next = target;
             _phase = Phase.Out;
@@ -340,31 +356,55 @@ namespace GameJam.Game
         }
 
         /// <summary>
-        /// 高亮的那个：一整圈描边常亮（透明度 0.85–1 轻轻呼吸），物件本身提亮一呼一吸（0.35–0.75，约 1.5 秒一次）；
-        /// 其他的关掉。在第一视角里不显示。
+        /// 亮光〔2026-12-12 Claude 改：用户要「亮红光」〕：鼠标停在上面或猫走到跟前 → 外面一圈暖红光淡淡亮起（0.45）；
+        /// 点了一下（Selected）→ 满亮、一呼一吸，点下去那一瞬再闪一下。亮暗 0.1 秒左右跟上，不是一下跳变。在第一视角里不显示。
         /// </summary>
-        private void StepHighlight()
+        private void StepHighlight(float dt)
         {
+            if (_glow.Length != spots.Count)
+                _glow = new float[spots.Count];
+            _flash = Mathf.MoveTowards(_flash, 0f, dt / 0.35f);
             float wave = Mathf.Sin(Time.time * 4.2f);
             for (int i = 0; i < spots.Count; i++)
             {
                 RoomHotspotDef def = spots[i];
                 if (def == null)
                     continue;
-                bool on = def.id == Selected && Open == RoomHotspot.None;
+                bool room = Open == RoomHotspot.None;
+                float target = !room ? 0f : def.id == Selected ? 1f : (def.id == Hovered || def.id == Near) ? 0.45f : 0f;
+                _glow[i] = Mathf.MoveTowards(_glow[i], target, dt / 0.12f);
+                float g = _glow[i];
+                float pulse = def.id == Selected ? 0.12f * wave : 0f;
+                float flash = def.id == _flashOn ? _flash * _flash : 0f;
+                bool on = g > 0.001f;
                 if (def.highlight != null)
                 {
                     def.highlight.enabled = on;
                     if (on)
-                        def.highlight.color = new Color(1f, 1f, 1f, 0.55f + 0.2f * wave);
+                        def.highlight.color = new Color(1f, 1f, 1f, Mathf.Clamp01(g * 0.55f + pulse + flash * 0.35f));
                 }
                 if (def.outline != null)
                 {
                     def.outline.enabled = on;
                     if (on)
-                        def.outline.color = new Color(1f, 1f, 1f, 0.925f + 0.075f * wave);
+                        def.outline.color = new Color(1f, 1f, 1f, Mathf.Clamp01(g * 0.9f + pulse * 0.6f + flash * 0.3f));
                 }
             }
+        }
+
+        /// <summary>鼠标下面是哪个物件（鼠标在界面上时不算）。〔2026-12-12 Claude 新建〕</summary>
+        private RoomHotspot HoverSpot()
+        {
+            if (cam == null || controller.PointerOverUi(Input.mousePosition))
+                return RoomHotspot.None;
+            Vector2 p = cam.ScreenToWorldPoint(Input.mousePosition);
+            for (int i = 0; i < spots.Count; i++)
+            {
+                RoomHotspotDef def = spots[i];
+                if (def != null && def.clickArea != null && def.clickArea.OverlapPoint(p))
+                    return def.id;
+            }
+            return RoomHotspot.None;
         }
 
         private static void ScaleView(RoomHotspotDef def, float s)
@@ -428,11 +468,12 @@ namespace GameJam.Game
 
             float s = Screen.height / 1080f;
 
-            if (_phase == Phase.Idle && Open == RoomHotspot.None && Near != RoomHotspot.None)
-                DrawPrompt(Find(Near), s);
-
+            // 〔2026-12-12 Claude 改：用户不要「小框」，走近 / 鼠标停上去由物件自己亮红光表示，见 StepHighlight〕
             if (_phase == Phase.Idle && Open != RoomHotspot.None)
                 DrawViewButtons(s);
+
+            if (Open == RoomHotspot.Fireplace)
+                DrawFireFeedback(s);
 
             if (_fade > 0.001f)
             {
@@ -441,26 +482,6 @@ namespace GameJam.Game
                 GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
                 GUI.color = prev;
             }
-        }
-
-        /// <summary>物件上方的「E 窗口」提示（GDD 3.2、15.2），轻轻上下浮动。〔2026-12-12 Claude 改：换 ui_kit 画风（小告示板 + 圆角标写 E）〕</summary>
-        private void DrawPrompt(RoomHotspotDef def, float s)
-        {
-            if (def == null || cam == null)
-                return;
-
-            Vector3 sp = cam.WorldToScreenPoint(def.promptPoint);
-            float bob = Mathf.Sin(Time.time * 3f) * 3f * s;
-            string label = string.IsNullOrEmpty(def.label) ? def.id.ToString() : def.label;
-            GUIStyle text = UiKit.Text(Mathf.RoundToInt(22f * s), UiKit.Ink, TextAnchor.MiddleCenter, true);
-            Vector2 size = text.CalcSize(new GUIContent(label));
-            float h = 66f * s;
-            float w = size.x + 110f * s;
-            Rect box = new Rect(sp.x - w * 0.5f, Screen.height - sp.y - h * 0.5f + bob, w, h);
-            Rect paper = UiKit.Board(box, 0.40f * s);
-            float badge = Mathf.Min(paper.height + 8f * s, 38f * s);
-            UiKit.Badge(new Rect(paper.x - 2f * s, paper.center.y - badge * 0.5f, badge, badge), "E", UiKit.Ink, Mathf.RoundToInt(18f * s));
-            GUI.Label(new Rect(paper.x + badge, paper.y, paper.width - badge, paper.height), label, text);
         }
 
         /// <summary>
@@ -493,7 +514,52 @@ namespace GameJam.Game
             {
                 Rect wood = new Rect((Screen.width - bw * 1.6f) * 0.5f, Screen.height - bh - 40f * s, bw * 1.6f, bh);
                 if (UiKit.Button(wood, "添木头（临时）  火 " + controller.Fire + "/" + controller.maxFire, null, font))
-                    controller.AddWood();
+                {
+                    // 〔2026-12-12 Claude 改〕原来不行时什么都不发生；现在添进去「咚」一声、炉火亮一下，不行就在按钮上方说为什么
+                    string reason = controller.AddWood();
+                    if (reason == null)
+                    {
+                        UiKit.Play(UiKit.Sound.Wood, 0.9f);
+                        _flare = 1f;
+                    }
+                    else
+                    {
+                        UiKit.Play(UiKit.Sound.Refuse, 0.9f);
+                        _toast = FuelReason(reason);
+                        _toastTime = Time.time;
+                        _toastPos = new Vector2(wood.center.x, wood.y);
+                    }
+                }
+            }
+        }
+
+        /// <summary>壁炉里的反馈：添柴后炉口一团暖光闪一下；不行的原因浮在按钮上方。〔2026-12-12 Claude 新建〕</summary>
+        private void DrawFireFeedback(float s)
+        {
+            _flare = Mathf.MoveTowards(_flare, 0f, Time.deltaTime / 0.6f);
+            if (_flare > 0.001f)
+                UiKit.Glow(new Rect(Screen.width * 0.30f, Screen.height * 0.38f, Screen.width * 0.40f, Screen.height * 0.36f), new Color(1f, 0.55f, 0.25f), 0.35f * _flare);
+
+            if (string.IsNullOrEmpty(_toast) || Time.time - _toastTime > 1.6f)
+                return;
+            float t = (Time.time - _toastTime) / 1.6f;
+            GUIStyle st = UiKit.Text(Mathf.RoundToInt(26f * s), new Color(1f, 0.66f, 0.56f), TextAnchor.MiddleCenter, true);
+            Color prev = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, 1f - t * t);
+            UiKit.Outlined(new Rect(_toastPos.x - 300f * s, _toastPos.y - 48f * s - t * 30f * s, 600f * s, 36f * s), _toast, st, new Color(0.15f, 0.09f, 0.05f, 0.9f));
+            GUI.color = prev;
+        }
+
+        private static string FuelReason(string key)
+        {
+            switch (key)
+            {
+                case "fire.full": return "火已经满了";
+                case "inventory.missing": return "木头用完了";
+                case "day.finished": return "今天的行动用完了，去睡吧";
+                case "body.tooCold": return "太冷了，先吃点东西或去睡吧";
+                case "game.finished": return "冬天已经结束了";
+                default: return key;
             }
         }
 

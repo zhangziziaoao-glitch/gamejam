@@ -15,6 +15,8 @@ namespace GameJam.Game
     ///   - 开窗后客人从右边窗柱后面一个个走过来：第一位走到窗口正中，其他的站在后面雪地里（被雪堆挡住下半身）。点雪地里的客人，他走上前、原来那位退回去。
     ///   - 窗口前那位卖的东西摆在台面上（带影子和价钱角标）。买：把货拖进底部物品栏。卖：把物品栏里的东西拖到窗台上。
     ///   - 没开窗：台面上一张告示板写今天会来谁，加「开窗迎客」；第一天没烧暖时是外婆的便签（GDD 4.4）。
+    /// 〔2026-12-12 Claude 改〕接新交易规则（GDD 9.4）：价钱、钱包、首访全从 Core 读；物品栏 5 格（前 2 格燃料，后 3 格先放这位客人收的）；
+    /// 零卖最多 2 件，拖着东西时滚轮选「整批 3 件 / 5 件」。拿起、成交、不行都有声音；点在按钮、名牌上不会点到后面的客人。
     /// 挂在 WindowView 上：窗口画面关着时这个组件也停着。T05 合并后 Session 换成 GameController 的。
     /// </summary>
     public sealed class WindowSill : MonoBehaviour
@@ -93,6 +95,9 @@ namespace GameJam.Game
         private readonly List<Walker> _walkers = new List<Walker>();
         private int _front;
         private readonly List<ItemId> _shown = new List<ItemId>();
+        /// <summary>物品栏 5 格里各放什么（null = 空格）。〔2026-12-12 Claude 新建〕</summary>
+        private readonly ItemId?[] _slots = new ItemId?[UiKit.BarSlots];
+        private int _sellQty = 1;
         private float _goodsFade;
 
         private Vector2 _par;
@@ -155,6 +160,7 @@ namespace GameJam.Game
             StepParallax(dt);
             StepWalkers(dt);
             Layout(s, dt);
+            FillSlots(s);
 
             if (hotspots != null && !hotspots.Settled)
                 return;
@@ -239,6 +245,52 @@ namespace GameJam.Game
             _front = i;
             Retarget();
             _goodsFade = 0f;
+            UiKit.Play(UiKit.Sound.Select, 0.7f);
+        }
+
+        /// <summary>
+        /// 物品栏 5 格放什么〔2026-12-12 Claude 新建〕：前 2 格固定木头、木炭（用户定）；后 3 格先放窗口前这位收的、背包里有的，
+        /// 剩下的按数量多少补上。这样能卖给他的东西总在手边（客人最多收 3 样非燃料的东西）。
+        /// </summary>
+        private void FillSlots(GameSession s)
+        {
+            GameState state = s.State;
+            _slots[0] = ItemId.Wood;
+            _slots[1] = ItemId.Charcoal;
+            int n = 2;
+            GuestDef def = state.WindowOpened ? FrontDef(s) : null;
+            if (def != null)
+            {
+                for (int i = 0; i < def.Buys.Count && n < _slots.Length; i++)
+                {
+                    ItemId item = def.Buys[i].Item;
+                    if (item != ItemId.Wood && item != ItemId.Charcoal && state.Inventory[item] > 0 && !InSlots(item, n))
+                        _slots[n++] = item;
+                }
+            }
+            while (n < _slots.Length)
+            {
+                ItemId? best = null;
+                for (int i = 2; i < ItemNames.Length; i++)
+                {
+                    ItemId item = (ItemId)i;
+                    if (state.Inventory[item] <= 0 || InSlots(item, n))
+                        continue;
+                    if (best == null || state.Inventory[item] > state.Inventory[best.Value])
+                        best = item;
+                }
+                _slots[n++] = best;
+            }
+        }
+
+        private bool InSlots(ItemId item, int upTo)
+        {
+            for (int i = 0; i < upTo; i++)
+            {
+                if (_slots[i] == item)
+                    return true;
+            }
+            return false;
         }
 
         private void StepWalkers(float dt)
@@ -417,6 +469,20 @@ namespace GameJam.Game
             if (Input.GetMouseButtonDown(0))
             {
                 _pressed = false;
+                // 物品栏：开始拖（卖）
+                Rect bar = UiKit.BarRect();
+                for (int i = 0; i < _slots.Length; i++)
+                {
+                    ItemId? item = _slots[i];
+                    if (item.HasValue && UiKit.SlotRect(bar, i).Contains(gui) && s.State.Inventory[item.Value] > 0)
+                    {
+                        Press(false, item.Value, gui);
+                        return;
+                    }
+                }
+                // 〔2026-12-12 Claude 改〕点在按钮、名牌、告示板、物品栏上：那是界面的事，别点到后面的客人和货
+                if (UiKit.OverUi(gui))
+                    return;
                 // 雪地里排队的客人：点一下请他走上前
                 int hit = GuestAt(gui, true);
                 if (hit >= 0)
@@ -433,20 +499,25 @@ namespace GameJam.Game
                         return;
                     }
                 }
-                // 物品栏：开始拖（卖）
-                Rect bar = UiKit.BarRect();
-                for (int i = 0; i < ItemNames.Length; i++)
-                {
-                    if (UiKit.SlotRect(bar, i).Contains(gui) && s.State.Inventory[(ItemId)i] > 0)
-                    {
-                        Press(false, (ItemId)i, gui);
-                        return;
-                    }
-                }
             }
 
             if (_pressed && !_dragging && Input.GetMouseButton(0) && (gui - _pressPos).sqrMagnitude > 36f)
+            {
                 _dragging = true;
+                UiKit.Play(UiKit.Sound.Pick, 0.6f);
+                if (!_dragBuy)
+                    _sellQty = FirstSellQty(s);
+            }
+
+            // 拖着要卖的东西时滚轮换数量：1 → 3（整批 −10%）→ 5（整批 −20%），背包里不够的跳过
+            if (_dragging && !_dragBuy)
+            {
+                float wheel = Input.mouseScrollDelta.y;
+                if (wheel > 0.01f)
+                    StepQty(s, 1);
+                else if (wheel < -0.01f)
+                    StepQty(s, -1);
+            }
 
             if (Input.GetMouseButtonUp(0))
             {
@@ -454,6 +525,40 @@ namespace GameJam.Game
                     Drop(s, gui);
                 _dragging = false;
                 _pressed = false;
+            }
+        }
+
+        private static readonly int[] SellSteps = { 1, 3, 5 };
+
+        /// <summary>开始拖一样要卖的东西：零卖还行就 1 件；零卖卖够了、整批能卖就直接从 3 件开始。〔2026-12-12 Claude 新建〕</summary>
+        private int FirstSellQty(GameSession s)
+        {
+            GuestDef def = FrontDef(s);
+            if (def == null)
+                return 1;
+            CheckResult one = s.Check(new TradeCommand(def.Id, _dragItem, false, 1));
+            if (one.Ok || one.ReasonKey != "trade.loose")
+                return 1;
+            for (int i = 1; i < SellSteps.Length; i++)
+            {
+                if (s.Check(new TradeCommand(def.Id, _dragItem, false, SellSteps[i])).Ok)
+                    return SellSteps[i];
+            }
+            return 1;
+        }
+
+        private void StepQty(GameSession s, int dir)
+        {
+            int have = s.State.Inventory[_dragItem];
+            int at = System.Array.IndexOf(SellSteps, _sellQty);
+            for (int i = at + dir; i >= 0 && i < SellSteps.Length; i += dir)
+            {
+                if (SellSteps[i] <= have)
+                {
+                    _sellQty = SellSteps[i];
+                    UiKit.Play(UiKit.Sound.Tap, 0.5f, 1f + 0.08f * i);
+                    return;
+                }
             }
         }
 
@@ -500,19 +605,28 @@ namespace GameJam.Game
         {
             GuestDef def = FrontDef(s);
             if (def == null)
+            {
+                UiKit.Play(UiKit.Sound.Drop, 0.6f);
                 return;
+            }
 
             if (_dragBuy)
             {
                 if (!UiKit.BarRect().Contains(gui))
-                    return; // 没放进物品栏：货回到台面上
+                {
+                    UiKit.Play(UiKit.Sound.Drop, 0.6f); // 没放进物品栏：货回到台面上
+                    return;
+                }
                 Run(s, new TradeCommand(def.Id, _dragItem, true), gui, def);
             }
             else
             {
                 if (!SillDropRect().Contains(gui))
-                    return; // 没放到窗台上：东西回物品栏
-                Run(s, new TradeCommand(def.Id, _dragItem, false), gui, def);
+                {
+                    UiKit.Play(UiKit.Sound.Drop, 0.6f); // 没放到窗台上：东西回物品栏
+                    return;
+                }
+                Run(s, new TradeCommand(def.Id, _dragItem, false, _sellQty), gui, def);
             }
         }
 
@@ -522,11 +636,14 @@ namespace GameJam.Game
             if (r.Check.Ok)
             {
                 int change = r.Check.Preview.CrystalChange;
-                Toast((change >= 0 ? "+" : "") + change + " 冰晶", change >= 0 ? UiKit.Warm : new Color(0.85f, 0.92f, 1f), gui);
+                string what = cmd.Quantity > 1 ? ItemNames[(int)cmd.Item] + " ×" + cmd.Quantity + "  " : "";
+                Toast(what + (change >= 0 ? "+" : "") + change + " 冰晶", change >= 0 ? UiKit.Warm : new Color(0.85f, 0.92f, 1f), gui);
+                UiKit.Play(UiKit.Sound.Coin, 0.9f, change >= 0 ? 1.08f : 0.94f); // 卖出叮得亮一点，买入低一点
             }
             else
             {
                 Toast(ReasonText(r.Check.ReasonKey, cmd.Buying, def), new Color(1f, 0.62f, 0.52f), gui);
+                UiKit.Play(UiKit.Sound.Refuse, 0.9f);
             }
         }
 
@@ -544,11 +661,20 @@ namespace GameJam.Game
             return dot > 0 ? def.Name.Substring(0, dot) : def.Name;
         }
 
-        private static string ReasonText(string key, bool buying, GuestDef def)
+        private string ReasonText(string key, bool buying, GuestDef def)
         {
+            GameSession s = Session;
+            int buyLimit = s != null ? s.Config.BuyLimitPerItem : 2;
+            int loose = s != null ? s.Config.SellLooseLimit : 2;
+            string who = def != null ? ShortName(def) : "客人";
             switch (key)
             {
-                case "trade.limit": return "这样东西这次最多买 2 份";
+                // 〔2026-12-12 Claude 改〕新交易规则的原因（GDD 9.4）；限购数读 Core 的配置，不写死
+                case "trade.limit": return "这样东西这次最多买 " + buyLimit + " 份";
+                case "trade.cap": return "一次最多买 " + buyLimit + " 份";
+                case "trade.loose": return "零卖最多 " + loose + " 件；拖着时滚轮选整批（3 件 / 5 件）";
+                case "trade.sellLimit": return who + "这样东西这次收够了";
+                case "trade.budget": return who + "身上的冰晶不够了";
                 case "trade.funds": return "冰晶不够";
                 case "inventory.missing": return "背包里没有了";
                 case "trade.unavailable": return def == null ? "客人不在窗口" : buying ? ShortName(def) + "不卖这个" : ShortName(def) + "不收这个";
@@ -666,7 +792,12 @@ namespace GameJam.Game
                 {
                     ExecResult r = s.Execute(new OpenWindowCommand());
                     if (!r.Check.Ok)
+                    {
                         Toast(ReasonText(r.Check.ReasonKey, false, null), new Color(1f, 0.62f, 0.52f), btn.center);
+                        UiKit.Play(UiKit.Sound.Refuse, 0.9f);
+                    }
+                    else
+                        UiKit.Play(UiKit.Sound.Whoosh, 0.6f, 1.15f); // 推开窗
                 }
             }
             else
@@ -696,7 +827,7 @@ namespace GameJam.Game
             if (def == null)
                 return;
 
-            DrawGuestCard(def, sc);
+            DrawGuestCard(s, def, sc);
 
             // 台面上的货：右上角一个圆角标写价钱；买不了的写红字。还没有图的货画一块小告示板写名字
             for (int i = 0; i < _shown.Count; i++)
@@ -712,7 +843,7 @@ namespace GameJam.Game
                     GUI.Label(p, ItemNames[(int)_shown[i]], UiKit.Text(Mathf.RoundToInt(17f * sc), UiKit.Ink, TextAnchor.MiddleCenter));
                 }
                 CheckResult c = s.Check(new TradeCommand(def.Id, _shown[i], true));
-                string price = c.Ok ? (-c.Preview.CrystalChange).ToString() : PriceOf(def, _shown[i]).ToString();
+                string price = c.Ok ? (-c.Preview.CrystalChange).ToString() : s.UnitCrystals(def.Id, _shown[i], true).ToString();
                 float bs = 40f * sc;
                 UiKit.Badge(new Rect(g.xMax - bs * 0.55f, g.y - bs * 0.35f, bs, bs), price, c.Ok ? UiKit.Ink : UiKit.InkRed, Mathf.RoundToInt(18f * sc));
                 GUI.color = prev;
@@ -720,21 +851,36 @@ namespace GameJam.Game
         }
 
         /// <summary>
-        /// 窗口前那位的名牌：挂在窗户右边墙上的告示板（ui_kit 的木框）。写名字和他收什么（物品图标 + 价钱）。〔2026-12-12 Claude 改：换 ui_kit 画风〕
+        /// 窗口前那位的名牌：挂在窗户右边墙上的告示板（ui_kit 的木框）。写名字、钱包、他收什么（物品图标 + 卖给他一件的价钱）。
+        /// 〔2026-12-12 Claude 改：换 ui_kit 画风；接新交易规则——价钱读 Core，加钱包 x/y 和「第一次来」〕
         /// </summary>
-        private void DrawGuestCard(GuestDef def, float sc)
+        private void DrawGuestCard(GameSession s, GuestDef def, float sc)
         {
+            bool first = s.IsFirstVisit(def.Id);
             float w = 300f * sc;
-            float h = 190f * sc;
+            float h = (first ? 252f : 228f) * sc;
             Rect box = new Rect(Screen.width - w - 22f * sc, 150f * sc, w, h);
             Rect paper = UiKit.Board(box, 0.72f * sc);
-            GUI.Label(new Rect(paper.x, paper.y, paper.width, 34f * sc), def.Name, UiKit.Text(Mathf.RoundToInt(24f * sc), UiKit.Ink, TextAnchor.MiddleCenter, true));
-            GUI.Label(new Rect(paper.x, paper.y + 36f * sc, paper.width, 24f * sc), "想要（拖到窗台上卖给它）", UiKit.Text(Mathf.RoundToInt(15f * sc), UiKit.InkSoft, TextAnchor.MiddleCenter));
+            float y = paper.y;
+            GUI.Label(new Rect(paper.x, y, paper.width, 34f * sc), def.Name, UiKit.Text(Mathf.RoundToInt(24f * sc), UiKit.Ink, TextAnchor.MiddleCenter, true));
+            y += 34f * sc;
+            int left = s.GuestBudgetRemaining(def.Id);
+            int all = s.GuestBudget(def.Id);
+            GUI.Label(new Rect(paper.x, y, paper.width, 24f * sc), "身上的冰晶 " + left + " / " + all,
+                UiKit.Text(Mathf.RoundToInt(17f * sc), left > 0 ? UiKit.Ink : UiKit.InkRed, TextAnchor.MiddleCenter, true));
+            y += 24f * sc;
+            if (first)
+            {
+                GUI.Label(new Rect(paper.x, y, paper.width, 22f * sc), "第一次来：从它手里买便宜 1/4",
+                    UiKit.Text(Mathf.RoundToInt(15f * sc), UiKit.InkRed, TextAnchor.MiddleCenter));
+                y += 24f * sc;
+            }
+            GUI.Label(new Rect(paper.x, y, paper.width, 22f * sc), "想要（拖到窗台上卖给它）", UiKit.Text(Mathf.RoundToInt(15f * sc), UiKit.InkSoft, TextAnchor.MiddleCenter));
+            y += 26f * sc;
 
             int n = def.Buys.Count;
             float cell = Mathf.Min(78f * sc, paper.width / Mathf.Max(1, n));
             float x0 = paper.center.x - cell * n * 0.5f;
-            float y = paper.y + 64f * sc;
             for (int i = 0; i < n; i++)
             {
                 ItemId item = def.Buys[i].Item;
@@ -744,23 +890,15 @@ namespace GameJam.Game
                     GUI.DrawTexture(icon, sp.texture, ScaleMode.ScaleToFit);
                 else
                     GUI.Label(icon, ItemNames[(int)item], UiKit.Text(Mathf.RoundToInt(15f * sc), UiKit.Ink, TextAnchor.MiddleCenter));
-                GUI.Label(new Rect(icon.xMax - 4f * sc, icon.y + icon.height * 0.45f, cell * 0.5f, icon.height * 0.55f), "+" + def.Buys[i].Crystals,
+                GUI.Label(new Rect(icon.xMax - 4f * sc, icon.y + icon.height * 0.45f, cell * 0.5f, icon.height * 0.55f), "+" + s.UnitCrystals(def.Id, item, false),
                     UiKit.Text(Mathf.RoundToInt(17f * sc), UiKit.Ink, TextAnchor.MiddleLeft, true));
             }
         }
 
-        /// <summary>价钱角标上的数：能买时用 Core 预览的扣款；买不了（冰晶不够、买够了）时显示客人的标价。</summary>
-        private static int PriceOf(GuestDef def, ItemId item)
-        {
-            for (int i = 0; i < def.Sells.Count; i++)
-            {
-                if (def.Sells[i].Item == item)
-                    return def.Sells[i].Crystals;
-            }
-            return 0;
-        }
-
-        /// <summary>底部 8 格物品栏（GDD 15.1，ui_kit 的木框）。客人收的那几格亮一层暖光；鼠标停上去说卖多少或为什么不收。</summary>
+        /// <summary>
+        /// 底部 5 格物品栏（GDD 15.1，ui_kit 的木框；前 2 格燃料，后 3 格先放这位客人收的）。客人收的那几格亮一层暖光；
+        /// 鼠标停上去说卖多少或为什么不收。〔2026-12-12 Claude 改：8 格 → 5 格；价钱、整批读 Core〕
+        /// </summary>
         private void DrawBar(GameSession s, float sc, Vector2 mouse)
         {
             GameState state = s.State;
@@ -773,43 +911,56 @@ namespace GameJam.Game
             if (buyTarget)
                 UiKit.Glow(bar, UiKit.Warm, bar.Contains(mouse) ? 0.35f : 0.18f);
 
-            for (int i = 0; i < ItemNames.Length; i++)
+            for (int i = 0; i < _slots.Length; i++)
             {
-                ItemId item = (ItemId)i;
                 Rect r = UiKit.SlotRect(bar, i);
+                if (!_slots[i].HasValue)
+                    continue;
+                ItemId item = _slots[i].Value;
                 int count = state.Inventory[item];
-                bool sellable = false;
                 CheckResult sell = null;
+                int qty = 1;
                 if (def != null && count > 0)
                 {
-                    sell = s.Check(new TradeCommand(def.Id, item, false));
-                    sellable = sell.Ok;
+                    sell = s.Check(new TradeCommand(def.Id, item, false, 1));
+                    // 零卖卖够了，看整批还能不能卖
+                    for (int k = 1; !sell.Ok && sell.ReasonKey == "trade.loose" && k < SellSteps.Length; k++)
+                    {
+                        CheckResult batch = s.Check(new TradeCommand(def.Id, item, false, SellSteps[k]));
+                        if (batch.Ok)
+                        {
+                            sell = batch;
+                            qty = SellSteps[k];
+                        }
+                    }
                 }
+                bool sellable = sell != null && sell.Ok;
                 if (sellable)
                     UiKit.Glow(r, UiKit.Warm, 0.30f + 0.10f * Mathf.Sin(Time.time * 3f));
 
                 bool draggingThis = _dragging && !_dragBuy && _dragItem == item;
                 Color prev = GUI.color;
                 GUI.color = new Color(1f, 1f, 1f, count > 0 && !draggingThis ? 1f : 0.28f);
-                Sprite sp = itemSprites[i];
+                Sprite sp = itemSprites[(int)item];
                 Rect icon = new Rect(r.x + r.width * 0.12f, r.y + r.height * 0.08f, r.width * 0.76f, r.height * 0.76f);
                 if (sp != null)
                     GUI.DrawTexture(icon, sp.texture, ScaleMode.ScaleToFit);
                 else
-                    GUI.Label(icon, ItemNames[i], UiKit.Text(Mathf.RoundToInt(17f * sc), UiKit.Ink, TextAnchor.MiddleCenter));
+                    GUI.Label(icon, ItemNames[(int)item], UiKit.Text(Mathf.RoundToInt(17f * sc), UiKit.Ink, TextAnchor.MiddleCenter));
                 GUI.color = prev;
-                if (count > 0)
-                    UiKit.Outlined(new Rect(r.x, r.yMax - 24f * sc, r.width - 4f * sc, 22f * sc), count.ToString(),
-                        UiKit.Text(Mathf.RoundToInt(18f * sc), new Color(1f, 0.97f, 0.9f), TextAnchor.LowerRight, true), new Color(0.2f, 0.12f, 0.06f, 0.95f));
+                UiKit.Outlined(new Rect(r.x, r.yMax - 24f * sc, r.width - 4f * sc, 22f * sc), count.ToString(),
+                    UiKit.Text(Mathf.RoundToInt(18f * sc), count > 0 ? new Color(1f, 0.97f, 0.9f) : new Color(0.75f, 0.72f, 0.68f), TextAnchor.LowerRight, true), new Color(0.2f, 0.12f, 0.06f, 0.95f));
 
                 if (!_dragging && r.Contains(mouse))
                 {
                     if (def == null)
-                        hover = ItemNames[i] + " × " + count;
+                        hover = ItemNames[(int)item] + " × " + count;
                     else if (count <= 0)
-                        hover = ItemNames[i] + "：背包里没有";
+                        hover = ItemNames[(int)item] + "：背包里没有";
+                    else if (sellable && qty > 1)
+                        hover = "拖到窗台上整批卖 " + qty + " 件给" + ShortName(def) + "：+" + sell.Preview.CrystalChange + " 冰晶";
                     else if (sellable)
-                        hover = "拖到窗台上卖给" + ShortName(def) + "：+" + sell.Preview.CrystalChange + " 冰晶";
+                        hover = "拖到窗台上卖给" + ShortName(def) + "：+" + sell.Preview.CrystalChange + " 冰晶" + (count >= 3 ? "（拖着时滚轮可整批卖）" : "");
                     else
                         hover = ReasonText(sell != null ? sell.ReasonKey : "trade.unavailable", false, def);
                 }
@@ -835,7 +986,7 @@ namespace GameJam.Game
             if (hover != null)
             {
                 GUIStyle st = UiKit.Text(Mathf.RoundToInt(20f * sc), new Color(1f, 0.96f, 0.88f), TextAnchor.MiddleCenter);
-                UiKit.Outlined(new Rect(bar.x, bar.y - 32f * sc, bar.width, 28f * sc), hover, st, new Color(0.15f, 0.09f, 0.05f, 0.9f));
+                UiKit.Outlined(new Rect(bar.center.x - 400f * sc, bar.y - 32f * sc, 800f * sc, 28f * sc), hover, st, new Color(0.15f, 0.09f, 0.05f, 0.9f));
             }
         }
 
@@ -862,18 +1013,32 @@ namespace GameJam.Game
                 GUI.Label(p, ItemNames[(int)_dragItem], UiKit.Text(Mathf.RoundToInt(18f * sc), UiKit.Ink, TextAnchor.MiddleCenter));
             }
 
+            int qty = _dragBuy ? 1 : _sellQty;
+            if (qty > 1)
+            {
+                float bs = 38f * sc;
+                UiKit.Badge(new Rect(r.xMax - bs * 0.7f, r.yMax - bs * 0.8f, bs, bs), "×" + qty, UiKit.Ink, Mathf.RoundToInt(15f * sc));
+            }
+
             if (def == null)
                 return;
-            CheckResult c = s.Check(new TradeCommand(def.Id, _dragItem, _dragBuy));
+            CheckResult c = s.Check(new TradeCommand(def.Id, _dragItem, _dragBuy, qty));
             string hint;
             if (!c.Ok)
                 hint = ReasonText(c.ReasonKey, _dragBuy, def);
             else if (_dragBuy)
                 hint = "放进格子：" + c.Preview.CrystalChange + " 冰晶";
+            else if (qty > 1)
+                hint = "整批 " + qty + " 件（便宜 " + s.BatchDiscountPercent(qty) + "%）：+" + c.Preview.CrystalChange + " 冰晶";
             else
                 hint = "放到窗台上：+" + c.Preview.CrystalChange + " 冰晶";
             GUIStyle st = UiKit.Text(Mathf.RoundToInt(20f * sc), c.Ok ? new Color(1f, 0.95f, 0.8f) : new Color(1f, 0.66f, 0.56f), TextAnchor.MiddleLeft, true);
-            UiKit.Outlined(new Rect(m.x + size * 0.55f, m.y - 16f * sc, 380f * sc, 32f * sc), hint, st, new Color(0.15f, 0.09f, 0.05f, 0.9f));
+            UiKit.Outlined(new Rect(m.x + size * 0.55f, m.y - 16f * sc, 460f * sc, 32f * sc), hint, st, new Color(0.15f, 0.09f, 0.05f, 0.9f));
+            if (!_dragBuy && s.State.Inventory[_dragItem] >= 3)
+            {
+                GUIStyle small = UiKit.Text(Mathf.RoundToInt(16f * sc), new Color(1f, 0.92f, 0.8f), TextAnchor.MiddleLeft);
+                UiKit.Outlined(new Rect(m.x + size * 0.55f, m.y + 14f * sc, 460f * sc, 26f * sc), "滚轮：1 件 / 整批 3 件 / 整批 5 件", small, new Color(0.15f, 0.09f, 0.05f, 0.9f));
+            }
         }
     }
 }
