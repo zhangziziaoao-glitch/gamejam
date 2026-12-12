@@ -169,6 +169,16 @@
   4. 把 Unity 生成的 `.meta` 和 `Assets/Scenes/Main.unity` 提交推送到 `claude/T05a-room`（`Packages/manifest.json` 里本机 `file:` 路径那行不要提交）。
   5. 截图和 Console 原文发给用户转 Claude。
 
+### 2026-12-11 22:00 · Codex → WorkBuddy（〔2026-12-11 Codex 改〕，蒂华纳时间）
+- **本次做了**：按用户要求交接。以 claude/T05a-room 的 8c107c7 为起点，在独立 RoomCheck 副本用 Unity 6000.0.64f1 执行 GameJam/T05a Build Room，运行 Main，退出 Play。没有升级项目版本。Core T02/T04/T03 已合并，39/39 是 Claude 复审记录，本轮未重跑。
+- **分支 / 最后提交**：claude/T05a-room @ d8b24ac 已推送，未合并。37 个文件含 Main、材质、soft.png 及导入设置。仓库 https://github.com/zhangziziaoao-glitch/gamejam 。WorkBuddy 本机交接包见 WorkBuddy-Codex.zip。
+- **任务状态**：T05a 实机取证完成，画面未通过。Claude 负责场景、走动和光照，WorkBuddy 接手验证与 Codex 的 T05 界面。风格检查和新出图仍暂停。
+- **自检记录**：① 编译通过，菜单输出「T05a: 房间场景搭建完成，立着的东西 19 件，挡路 15 块」。② 按 3，点炉口三次，Core 返回 ok，火 12、行动 5，H 隐藏面板，点炉前再绕开椅子走到左下桌后，实测露头肩。③ 已从远端 fetch 确认场景提交文件树与本地一致。实机仍有下列问题，不能算验收通过。
+- **已知问题**：8 层重复全局光，缺 AudioListener，烟囱白方块、猫两脚间白底、雪地染暖、Free Aspect 两侧露边。看 console.txt 和四张原始图。反馈给 Claude，等修复后复测。每次交付三遍自检，修后重来。
+- **下一步**：先核对最新 main 的 AGENTS.md、docs/WORKLOG.md、docs/TASKS.md T05 和 docs/reviews/T02.md 第 2 轮。独立干净目录检出房间分支验证，勿覆盖 D:\Unity\Projects\gamejam 的旧改动。T05 从最新 main 建 codex/T05-ui（如已有则续用），做 GameController、Assets/Scripts/UI/、UI_Dev 场景或 prefab。不要改 Main、GreyboxSceneBuilder、Greybox*.cs、SpriteAnimator.cs 和 Assets/Art/Room。Unity 文件仅通过编辑器生成，检查 EditMode 和 Console，未经审查不合并。
+- **坑和注意事项**：原副本本地 5fc4b34 和远端 d8b24ac 内容相同但提交号不同，不要强推。本机 MCP file: 路径、包锁变化、Library、Temp 和启动日志不提交。优先短路径，首次并发编译遇到 0x8007000E、1455，Hub 对 RoomCheck 降低并发后成功。MCP 选实际实例并回读路径版本。
+- **额度**：用户主动交接，未因额度中断。
+
 ### 2026-12-12 · Claude（Core 复审通过，已合并）
 - **本次做了**：复审 `codex/T03-night-resolution` @ `3597708`，第 1 轮的 3 条必须改都改对了；本地 39/39，Core 按 Unity 的 C# 9 编译 0 错误。已把这个分支快进合并到 main（T02、T03、T04 一起进来），三份审查文件改成第 2 轮。
 - **任务状态**：T02、T03、T04 已合并；T05 可以开始。
