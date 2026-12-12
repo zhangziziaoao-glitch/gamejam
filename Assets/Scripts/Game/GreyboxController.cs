@@ -51,7 +51,7 @@ namespace GameJam.Game
         [Header("数值")]
         public float moveSpeed = 9.65f; // 〔2026-12-12 Claude 改：搭场景时按「横穿地板 1.6 秒」重算，这里只是默认值〕
         public int maxFire = 12;
-        [Range(0f, 0.4f)] public float fireIntensityMax = 0.4f;
+        [Range(0f, 1.5f)] public float fireIntensityMax = 0.7f; // 〔2026-12-12 Claude 改：对着参考视频调光，见 ART_BIBLE 9.1〕
         [Range(0f, 12f)] public float fireRadiusMax = 9.6f;
         public TimeOfDay time = TimeOfDay.Day;
         [Range(0, 50)] public int roomTemperature = 40;
@@ -81,14 +81,19 @@ namespace GameJam.Game
         private float _globalIntensity;
         private float _flickerTime;
 
-        private static readonly Color DayColor = new Color(0.604f, 0.651f, 0.737f, 1f);      // #9AA6BC
+        // 〔2026-12-12 Claude 改：对着参考视频调光，见 ART_BIBLE 9.1〕
+        //   后期修好后暗角和对比度生效，原来的数整体偏暗（白天地板亮度 0.16，参考 0.57）；夜色原来蓝得太纯，改成偏紫、饱和度低一点。
+        private static readonly Color DayColor = new Color(0.880f, 0.950f, 1.000f, 1f);      // #E0F2FF
         private static readonly Color DuskColor = new Color(0.780f, 0.639f, 0.706f, 1f);     // #C7A3B4
-        private static readonly Color NightColor = new Color(0.306f, 0.310f, 0.588f, 1f);    // #4E4F96
+        private static readonly Color NightColor = new Color(0.760f, 0.640f, 1.000f, 1f);    // #C2A3FF
         private static readonly Color IndoorWarm = new Color(0.890f, 0.745f, 0.561f, 1f);    // #E3BE8F
         private static readonly Color FireColor = new Color(1f, 0.690f, 0.400f, 1f);         // #FFB066
         private const float WallLightScale = 0.6f;
-        private const float IndoorColdScale = 0.7f;
-        private const float IndoorWarmIntensity = 0.8f;
+        private const float IndoorColdScale = 0.8f;
+        private const float IndoorWarmIntensity = 1.0f;
+        // 白天屋里本来就亮：火旺时的暖光至少是冷光的 1.15 倍，不然生火反而变暗
+        private const float WarmOverCold = 1.15f;
+        private const float FireFalloff = 0.4f; // 衰减更缓：整片地板都暖，炉边最亮
 
         private void Awake()
         {
@@ -221,17 +226,17 @@ namespace GameJam.Game
             if (t == TimeOfDay.Day)
             {
                 color = DayColor;
-                intensity = 0.75f;
+                intensity = 1.4f;
             }
             else if (t == TimeOfDay.Dusk)
             {
                 color = DuskColor;
-                intensity = 0.6f;
+                intensity = 1.12f;
             }
             else
             {
                 color = NightColor;
-                intensity = 0.8f;
+                intensity = 0.68f;
             }
         }
 
@@ -242,8 +247,8 @@ namespace GameJam.Game
 
         /// <summary>
         /// 三套光一起算（ART_BIBLE 9.1）：
-        /// 屋外光只跟时间；屋里环境光按火势在「屋外光的颜色 × 0.7」和「暖金 #E3BE8F 0.8」之间插值；
-        /// 墙只接收屋里环境光 × 0.6；炉火点光在暖金环境光上再亮一点，强度上限 0.4。
+        /// 屋外光只跟时间；屋里环境光按火势在「屋外光 × 0.8」和「暖金 #E3BE8F，强度 max(1.0, 冷光 × 1.15)」之间插值；
+        /// 墙只接收屋里环境光 × 0.6；炉火点光在暖金环境光上再亮一块，强度上限 0.7。〔2026-12-12 Claude 改：对着参考视频调光，见 ART_BIBLE 9.1〕
         /// </summary>
         private void ApplyAllLights(float flicker)
         {
@@ -256,7 +261,8 @@ namespace GameJam.Game
             }
 
             Color indoorColor = Color.Lerp(_globalColor, IndoorWarm, t);
-            float indoorIntensity = Mathf.Lerp(_globalIntensity * IndoorColdScale, IndoorWarmIntensity, t);
+            float coldIntensity = _globalIntensity * IndoorColdScale;
+            float indoorIntensity = Mathf.Lerp(coldIntensity, Mathf.Max(IndoorWarmIntensity, coldIntensity * WarmOverCold), t);
 
             if (indoorLight != null)
             {
@@ -291,7 +297,7 @@ namespace GameJam.Game
             if (fireLight != null)
             {
                 fireLight.color = FireColor;
-                fireLight.falloffIntensity = 0.7f;
+                fireLight.falloffIntensity = FireFalloff;
 
                 if (Fire <= 0)
                 {

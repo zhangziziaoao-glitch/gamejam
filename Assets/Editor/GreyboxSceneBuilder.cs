@@ -573,7 +573,7 @@ public static class GreyboxSceneBuilder
         profile.components.RemoveAll(c => c == null);
 
         Vignette vignette = GetOrAdd<Vignette>(profile);
-        vignette.intensity.Override(0.35f);
+        vignette.intensity.Override(0.25f); // 〔2026-12-12 Claude 改：后期修好后实测 0.35 太重，屋角压到一成多亮度〕
         vignette.smoothness.Override(0.5f);
 
         ColorAdjustments grading = GetOrAdd<ColorAdjustments>(profile);
@@ -746,10 +746,10 @@ public static class GreyboxSceneBuilder
 
         // ---- 灯光：屋外光只照 Default；屋里环境光照屋里各层；炉火和马灯照屋里（ART_BIBLE 9.1）----
         string[] indoorLayers = new string[] { "Floor", "Props", "Characters", "Foreground", "FX" };
-        Color dayColor = new Color(0.604f, 0.651f, 0.737f, 1f);
+        Color dayColor = new Color(0.880f, 0.950f, 1.000f, 1f); // 只是初值，运行时由 GreyboxController 按时间和火势算〔2026-12-12 Claude 改〕
 
-        Light2D outdoorLight = MakeGlobalLight("OutdoorLight", w, 0.75f, dayColor, new string[] { "Default" });
-        Light2D indoorLight = MakeGlobalLight("IndoorAmbient", w, 0.5f, dayColor, indoorLayers);
+        Light2D outdoorLight = MakeGlobalLight("OutdoorLight", w, 1.4f, dayColor, new string[] { "Default" });
+        Light2D indoorLight = MakeGlobalLight("IndoorAmbient", w, 1.12f, dayColor, indoorLayers);
         // 墙已经和地板在同一张“屋里”图上，这盏只照 Background 层（现在是空的，留给以后单独的墙件）
         Light2D wallLight = MakeGlobalLight("WallLight", w, 0.3f, dayColor, new string[] { "Background" });
 
