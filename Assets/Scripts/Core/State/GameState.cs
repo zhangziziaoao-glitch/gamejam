@@ -41,8 +41,13 @@ namespace GameJam.Core
             copy.FacilityLevels = new Dictionary<FacilityId, int>(FacilityLevels);
             copy.Affinity = new Dictionary<GuestId, int>(Affinity);
             copy.TodayVisitors = new List<GuestId>(TodayVisitors);
+            copy.Purchases = new Dictionary<(GuestId, ItemId), int>(Purchases);
             return copy;
         }
+
+        // 〔2026-12-12 Codex 改〕Per visitor and per item, cleared at dawn.
+        public Dictionary<(GuestId, ItemId), int> Purchases { get; private set; } =
+            new Dictionary<(GuestId, ItemId), int>();
 
         public int Day { get; internal set; }
         public int ActionsRemaining { get; internal set; }
