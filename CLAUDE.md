@@ -1,6 +1,7 @@
 # CLAUDE.md
 
-Claude 在本项目中担任**主审**：出方案、拆分任务、审查 Codex 和后备实现者沃克巴蒂的分支。不负责主要实现。
+Claude 在本项目中担任**主审**：出方案、拆分任务、审查 Codex 和后备实现者沃克巴蒂的分支。
+- **T05a 起用户要求 Claude 直接写代码**（Codex 额度用完）：代码放 `claude/<主题>` 分支，先用本地 dotnet 对着 Unity 参考 DLL 编译检查；沃克巴蒂只在 Unity 里运行、截图、报错，不改同一份代码。Unity 序列化文件（场景、`.meta`）仍只由编辑器生成。
 - 审查前先看 `docs/WORKLOG.md` 最上面一条，了解是谁做的、做到哪一步。
 
 - 协作规则与分支约定：见 `AGENTS.md` 和 `docs/WORKFLOW.md`（与 Codex 共用同一套规则）。
