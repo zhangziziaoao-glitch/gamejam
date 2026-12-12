@@ -78,6 +78,41 @@ namespace GameJam.Core
         public int WindowLevelThreeFirstChance { get; set; } = 70;
         public int WindowLevelThreeSecondChance { get; set; } = 40;
 
+        // 〔2026-12-12 DSH 改〕交易：难度、限购、整批折扣、客人钱包、黄牛涨价。
+        public GameDifficulty Difficulty { get; set; } = GameDifficulty.Normal;
+        public TradeRules Trade
+        {
+            get { return TradeRules.For(Difficulty); }
+        }
+
+        /// <summary>玩家从客人手里买，每样每次来访最多 2 份（GDD 14、UI_CORE 4）。</summary>
+        public int BuyLimitPerItem { get; set; } = 2;
+        /// <summary>玩家卖给客人，每样每次来访最多 5 份——整批折扣要留出凑整的空间。</summary>
+        public int SellLimitPerItem { get; set; } = 5;
+
+        /// <summary>整批折扣：3 份 −10%，5 份 −20%（整批价 = S − floor(S×d÷100)）。</summary>
+        public int BatchSmallQuantity { get; set; } = 3;
+        public int BatchSmallDiscount { get; set; } = 10;
+        public int BatchLargeQuantity { get; set; } = 5;
+        public int BatchLargeDiscount { get; set; } = 20;
+
+        /// <summary>首访进价便宜（%）：客人的第一次来访，进货价打这个折扣，换他下次还来。</summary>
+        public int FirstVisitDiscount { get; set; } = 25;
+        /// <summary>好感 ≥ 这个数，每件进价再便宜 1 冰晶。</summary>
+        public int AffinityDiscountThreshold { get; set; } = 6;
+        public int AffinityDiscountCrystals { get; set; } = 1;
+
+        /// <summary>客人钱包 = 基础 + floor((需求温度 − 20) ÷ 10) × 每档冰晶，一次来访封顶。</summary>
+        public int GuestBudgetBase { get; set; } = 8;
+        public int GuestBudgetBaseTemperature { get; set; } = 20;
+        public int GuestBudgetStepTemperature { get; set; } = 10;
+        public int GuestBudgetStepCrystals { get; set; } = 4;
+
+        /// <summary>黄牛货（木炭）：基础 5 冰晶，每 3 天涨 1 冰晶。</summary>
+        public int CharcoalBaseCrystals { get; set; } = 5;
+        public int CharcoalStepDays { get; set; } = 3;
+        public int CharcoalStepCrystals { get; set; } = 1;
+
         public int DaysToSurvive { get; set; } = 10;
         public int[] ReferenceNightLosses { get; } = { 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 };
         public int[] SuggestedSleepTemperatures { get; } = { 40, 42, 44, 46, 48, 50, 52, 54, 56, 60 };

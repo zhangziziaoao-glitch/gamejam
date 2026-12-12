@@ -28,6 +28,8 @@ namespace GameJam.Core
                 Affinity.Add(guest.Id, 0);
 
             TodayVisitors = new List<GuestId>();
+            BudgetSpent = new Dictionary<GuestId, int>();
+            MetGuests = new HashSet<GuestId>();
         }
 
         // 〔2026-12-12 Codex 改〕Drop protection and RNG are part of the same save snapshot.
@@ -54,8 +56,16 @@ namespace GameJam.Core
             copy.TodayOrdinaryGuests = new List<GuestId>(TodayOrdinaryGuests);
             copy.TodayVisitors = new List<GuestId>(TodayVisitors);
             copy.Purchases = new Dictionary<(GuestId, ItemId), int>(Purchases);
+            copy.BudgetSpent = new Dictionary<GuestId, int>(BudgetSpent);
+            copy.MetGuests = new HashSet<GuestId>(MetGuests);
             return copy;
         }
+
+        // 〔2026-12-12 DSH 改〕客人这一次来访已经花掉的钱，清晨清空。
+        public Dictionary<GuestId, int> BudgetSpent { get; private set; }
+
+        /// <summary>来过（或者已经接待过）的客人：黄牛价和首访折扣都看这个。</summary>
+        public HashSet<GuestId> MetGuests { get; private set; }
 
         // 〔2026-12-12 Codex 改〕Per visitor and per item, cleared at dawn.
         public Dictionary<(GuestId, ItemId), int> Purchases { get; private set; } =
