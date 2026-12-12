@@ -63,6 +63,12 @@ namespace GameJam.Game
         private Texture2D _paperTex;
         private Texture2D _warmTex;
 
+        /// <summary>站在窗口正中的客人（窗没开或没客人 = null）。T05 的聊天、送礼、请帮忙面板读这个，不用自己再选客人。〔2026-12-12 Claude 新建〕</summary>
+        public GuestId? FrontGuest
+        {
+            get { return _visitors.Count > 0 ? _visitors[Mathf.Clamp(_front, 0, _visitors.Count - 1)] : (GuestId?)null; }
+        }
+
         private GameSession Session
         {
             get { return controller != null ? controller.Session : null; }
