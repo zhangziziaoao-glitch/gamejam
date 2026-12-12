@@ -37,6 +37,9 @@ namespace GameJam.Core
         }
     }
 
+    // 〔2026-12-12 Codex 改〕
+    public sealed class SleepCommand : IGameCommand { }
+
     public sealed class Preview
     {
         public Preview(int fire, int roomTemperature, int bodyTemperature)
@@ -50,6 +53,9 @@ namespace GameJam.Core
         public GuestId? NextGuest { get; internal set; }
         public int? DegreesNeeded { get; internal set; }
         public bool RequiresConfirmation { get; internal set; }
+        public int NightLoss { get; internal set; }
+        public int NightBodyChange { get; internal set; }
+        public Ending Ending { get; internal set; }
         public int CrystalChange { get; internal set; }
         public int Fire { get; }
         public int RoomTemperature { get; }
@@ -127,14 +133,22 @@ namespace GameJam.Core
             var log = new List<LogEntry>();
             bool costs = command is DayCommand action && action.Action != DayAction.EatRaw;
             string reason;
-            if (next.NightPending) reason = "day.finished";
+            int loss = 0;
+            int bodyChange = 0;
+            if (next.Ending != Ending.None) reason = "game.finished";
+            else if (command is SleepCommand) reason = null;
             else if (command is DayCommand day) reason = ApplyDay(next, day, log);
             else if (command is OpenWindowCommand) reason = OpenWindow(next, log);
             else if (command is TradeCommand trade) reason = Trade(next, trade, log);
             else reason = UnsupportedCommand;
+            if (reason == null && (command is SleepCommand || next.ActionsRemaining == 0 && costs))
+                SettleNight(next, log, out loss, out bodyChange);
             bool ok = reason == null;
             var result = ok ? next : State;
             var preview = new Preview(result.Fire, result.RoomTemperature, result.BodyTemperature);
+            preview.NightLoss = loss;
+            preview.NightBodyChange = bodyChange;
+            preview.Ending = result.Ending;
             preview.Visitors = result.TodayVisitors.AsReadOnly();
             preview.CrystalChange = result.Crystals - State.Crystals;
             var check = new CheckResult(ok, reason, preview, costs);
@@ -208,9 +222,57 @@ namespace GameJam.Core
             return surplus < 0 ? 0 : Math.Min(3, 1 + surplus / 10);
         }
 
+        // 〔2026-12-12 Codex 改〕Use bedtime temperatures throughout GDD 10.1–10.2.
+        private void SettleNight(GameState state, List<LogEntry> log, out int loss, out int bodyChange)
+        {
+            int room = state.RoomTemperature;
+            int body = state.BodyTemperature;
+            foreach (var guest in state.TodayVisitors)
+            {
+                int fee = HeatingFee(guest, room);
+                state.Crystals = checked(state.Crystals + fee);
+                log.Add(new LogEntry($"night.fee.{guest}.{fee}"));
+            }
+            bool burning = state.Fire >= Config.MinimumBurningFire;
+            int adjustment = burning ? Config.BurningNightLossAdjustment : Config.ExtinguishedNightLossAdjustment;
+            int requested = Math.Max(0, Config.BaseNightTemperatureLoss + state.Day + state.ColdWaveBonus + adjustment);
+            state.RoomTemperature = Math.Clamp(room - requested, Config.MinRoomTemperature, Config.MaxRoomTemperature);
+            loss = room - state.RoomTemperature;
+            log.Add(new LogEntry($"night.loss.{loss}"));
+
+            int delta = !burning ? Config.ExtinguishedNightBodyChange :
+                room >= Config.WarmRoomThreshold ? Config.WarmNightBodyChange : Config.CoolNightBodyChange;
+            log.Add(new LogEntry($"night.body.{delta}"));
+            int bonus = Config.BedBodyBonusByLevel[state.FacilityLevels[FacilityId.Bed] - 1];
+            log.Add(new LogEntry($"night.bed.{bonus}"));
+            state.BodyTemperature = Math.Clamp(body + delta + bonus, Config.LongWinterThreshold, Config.MaxBodyTemperature);
+            bodyChange = state.BodyTemperature - body;
+            if (state.BodyTemperature <= Config.LongWinterThreshold) state.Ending = Ending.LongWinter;
+            else if (state.Day >= Config.DaysToSurvive) state.Ending = Ending.Spring;
+            state.TodayVisitors.Clear();
+            state.Purchases.Clear();
+            state.WindowOpened = false;
+            state.SaplingUses = 0;
+            state.HelpUsed = false;
+            state.EventResolved = false;
+            state.LampOilUsed = false;
+            state.ColdWaveBonus = 0;
+            if (state.Ending != Ending.None)
+            {
+                state.ActionsRemaining = 0;
+                log.Add(new LogEntry("ending." + state.Ending));
+                return;
+            }
+            state.Day++;
+            state.ActionsRemaining = Config.ActionsPerDay;
+            log.Add(new LogEntry($"day.start.{state.Day}"));
+            log.Add(new LogEntry("forecast.request"));
+            log.Add(new LogEntry("save.request"));
+        }
+
         private string ApplyDay(GameState state, DayCommand command, List<LogEntry> log)
         {
-            if (state.NightPending || state.ActionsRemaining <= 0) return "day.finished";
+            if (state.ActionsRemaining <= 0) return "day.finished";
             var item = command.Item;
             int stove = state.FacilityLevels[FacilityId.Fireplace];
             bool burning = state.Fire >= Config.MinimumBurningFire;
@@ -270,9 +332,7 @@ namespace GameJam.Core
             log.Add(new LogEntry("day." + command.Action));
             if (state.ActionsRemaining == 0)
             {
-                state.NightPending = true;
                 if (!state.WindowOpened) OpenWindow(state, log, true);
-                log.Add(new LogEntry("night.pending"));
             }
             return null;
         }

@@ -100,9 +100,9 @@ public class DayTests
         var game = GameSession.NewGame(1);
         game.State.ActionsRemaining = 1;
         var result = game.Execute(new DayCommand(Fuel));
-        Assert.IsTrue(game.State.NightPending);
+        Assert.AreEqual(2, game.State.Day);
         Assert.AreEqual("window.auto", result.Log[1].Key);
-        Assert.AreEqual("night.pending", result.Log[2].Key);
+        StringAssert.StartsWith("night.fee.", result.Log[2].Key);
     }
 
     [Test]
