@@ -1,17 +1,20 @@
 Shader "GameJam/HatchOverlay"
 {
     // 暗处排线叠加：一层盖在墙和家具上的排线。
-    // 排线用世界坐标铺（不随镜头滑动）；透明度 = 该处暗度 × 成团噪声，越暗越密，很暗处再叠一层交叉线。
-    // 暗度按「离炉火的距离 + 火势 + 时间」算，不读灯光贴图。地板中间留干净。
+    // 〔2026-12-12 Claude 改：实测整块矩形盖满、连屋外雪地都有线。现在挂在「暗处遮罩」精灵上
+    //   （tools/art/cut_room.py 生成的 <图名>_shade.png，透明度 = 原图这里有多暗，屋外为 0），只在暗处画线；
+    //   去掉地板留白矩形 _CleanRect（遮罩本身就不含亮的地板）。〕
+    // 排线用世界坐标铺（不随镜头滑动）；透明度 = 遮罩 × 暗度 × 成团噪声，很暗处再叠一层交叉线。
+    // 暗度按「离炉火的距离 + 火势 + 时间」算：离炉火近、火旺时线淡。
     Properties
     {
+        [PerRendererData] _MainTex ("Shade Mask", 2D) = "white" {}
         _LineColor ("Line Color", Color) = (0.165, 0.114, 0.09, 1)
-        _MaxAlpha ("Max Alpha", Range(0, 1)) = 0.45
+        _MaxAlpha ("Max Alpha", Range(0, 1)) = 0.35
         _FirePos ("Fire Pos", Vector) = (3, 2, 0, 0)
         _FireRadius ("Fire Radius", Float) = 9.6
         _Darkness ("Darkness", Range(0, 1)) = 0.5
         _LineDensity ("Line Density", Float) = 8
-        _CleanRect ("Clean Rect (xy center, zw half size)", Vector) = (0, -0.9, 5.0, 2.2)
     }
 
     SubShader
@@ -33,13 +36,18 @@ Shader "GameJam/HatchOverlay"
             struct Attributes
             {
                 float4 positionOS : POSITION;
+                float2 uv         : TEXCOORD0;
             };
 
             struct Varyings
             {
                 float4 positionHCS : SV_POSITION;
                 float3 positionWS  : TEXCOORD0;
+                float2 uv          : TEXCOORD1;
             };
+
+            TEXTURE2D(_MainTex);
+            SAMPLER(sampler_MainTex);
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _LineColor;
@@ -48,7 +56,6 @@ Shader "GameJam/HatchOverlay"
                 float  _FireRadius;
                 float  _Darkness;
                 float  _LineDensity;
-                float4 _CleanRect;
             CBUFFER_END
 
             Varyings vert(Attributes IN)
@@ -56,6 +63,7 @@ Shader "GameJam/HatchOverlay"
                 Varyings OUT;
                 OUT.positionWS = TransformObjectToWorld(IN.positionOS.xyz);
                 OUT.positionHCS = TransformWorldToHClip(OUT.positionWS);
+                OUT.uv = IN.uv;
                 return OUT;
             }
 
@@ -80,15 +88,13 @@ Shader "GameJam/HatchOverlay"
             {
                 float2 p = IN.positionWS.xy;
 
-                // 暗度：离炉火越远越暗
-                float dist = distance(p, _FirePos.xy);
-                float dark = saturate(dist / max(0.001, _FireRadius));
-                dark = saturate(dark * (0.4 + _Darkness * 1.6));
+                // 原图这里有多暗（屋外和亮处为 0）
+                float shade = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, IN.uv).a;
 
-                // 地板中间留干净
-                float2 q = abs(p - _CleanRect.xy) / max(float2(0.001, 0.001), _CleanRect.zw);
-                float edge = saturate(max(q.x, q.y));
-                dark *= smoothstep(0.0, 1.0, edge);
+                // 暗度：离炉火越远越暗；夜里、火小更暗
+                float dist = distance(p, _FirePos.xy);
+                float dark = lerp(0.35, 1.0, saturate(dist / max(0.001, _FireRadius)));
+                dark = saturate(shade * dark * (0.4 + _Darkness * 1.6));
 
                 // 成团噪声：让排线成组出现，而不是均匀铺满
                 float clump = valueNoise(p * 0.45);

@@ -5,6 +5,7 @@
 
 读 JSON 里的多边形（图片像素，原点左上），输出到 JSON 所在目录：
   - <图名>_inside.png   房子范围（墙 + 地板 + 家具）抠出来，屋外透明。屋里的灯只照这一层。
+  - <图名>_shade.png    暗处遮罩：房子里原图越暗的地方越不透明（屋外全透明），Unity 里的排线只画在这里。〔2026-12-12 Claude 改〕
   - occ_<名字>.png      立着的东西（桌子、床、箱子、柜子……）从同一张图里抠出来，
                         外轮廓外面再描一圈 outlinePx 像素的墨线，让它们从背景里“站出来”。
 所有层都来自同一张图，叠回去位置严丝合缝；只有立着的东西多一圈粗轮廓。
@@ -15,9 +16,10 @@ import json
 import os
 import sys
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 SUPER = 4  # 遮罩先画 4 倍大再缩小，边缘柔一点
+SHADE_DARK, SHADE_LIGHT = 45, 85  # 〔2026-12-12 Claude 改〕亮度（0–255，先模糊 4 像素）≤45 全排线，≥85 不排线
 INK_COLOR = (30, 23, 18)  # 描出来的那圈轮廓的颜色（深褐黑，和原图墨线一致，不用纯黑）
 
 
@@ -73,6 +75,20 @@ def main(json_path):
     inside.putalpha(mask_for(pairs(data["house"]), (w, h)))
     inside.save(os.path.join(folder, stem + "_inside.png"), optimize=True)
     print("wrote", stem + "_inside.png")
+
+    # 〔2026-12-12 Claude 新建〕暗处遮罩：白色，透明度 = 暗的程度（平滑过渡），乘上房子范围
+    lum = src.convert("L").filter(ImageFilter.GaussianBlur(4))
+    span = float(SHADE_LIGHT - SHADE_DARK)
+    ramp = [0] * 256
+    for v in range(256):
+        t = min(1.0, max(0.0, (SHADE_LIGHT - v) / span))
+        ramp[v] = int(round(255 * t * t * (3 - 2 * t)))
+    dark = lum.point(ramp)
+    house = mask_for(pairs(data["house"]), (w, h))
+    shade = Image.new("RGBA", (w, h), (255, 255, 255, 0))
+    shade.putalpha(ImageChops.multiply(dark, house))
+    shade.save(os.path.join(folder, stem + "_shade.png"), optimize=True)
+    print("wrote", stem + "_shade.png")
 
     line = int(data.get("outlinePx", 0))
     margin = line + 1 if line > 0 else 0

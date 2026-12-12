@@ -159,6 +159,7 @@ public static class GreyboxSceneBuilder
         // 房间各层：和原图同一个像素每单位、不压缩，叠起来才能严丝合缝
         ConfigureSprite(RoomDir + "/" + _room.image, _ppu, SpriteAlignment.Center, 2048, TextureImporterCompression.Uncompressed);
         ConfigureSprite(RoomDir + "/" + InsideFile(), _ppu, SpriteAlignment.Center, 2048, TextureImporterCompression.Uncompressed);
+        ConfigureSprite(RoomDir + "/" + ShadeFile(), _ppu, SpriteAlignment.Center, 2048, TextureImporterCompression.Uncompressed); // 〔2026-12-12 Claude 改〕
         for (int i = 0; i < _room.occluders.Length; i++)
         {
             RoomPoly occ = _room.occluders[i];
@@ -239,6 +240,25 @@ public static class GreyboxSceneBuilder
         return material;
     }
 
+    // 〔2026-12-12 Claude 新建：粒子用柔和圆点，不再是没贴图的方块〕
+    private static Material CreateParticleMaterial()
+    {
+        string path = ArtDir + "/SoftParticle.mat";
+        Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (material == null)
+        {
+            Shader shader = Shader.Find("Sprites/Default");
+            if (shader == null)
+                return _unlit;
+            material = new Material(shader);
+            AssetDatabase.CreateAsset(material, path);
+        }
+        if (_soft != null)
+            material.mainTexture = _soft.texture;
+        EditorUtility.SetDirty(material);
+        return material;
+    }
+
     private static Material CreateGlowMaterial()
     {
         string path = ArtDir + "/FireGlow.mat";
@@ -304,7 +324,6 @@ public static class GreyboxSceneBuilder
         public float[] chimneyTop;
         public float[] lantern;
         public float[] playerStart;
-        public float[] cleanRect;
         public float[] demo;
         public int outlinePx; // 〔2026-12-12 Claude 改〕立着的东西外面描的轮廓宽度（像素）
     }
@@ -349,6 +368,12 @@ public static class GreyboxSceneBuilder
     private static string InsideFile(RoomData data)
     {
         return Path.GetFileNameWithoutExtension(data.image) + "_inside.png";
+    }
+
+    // 〔2026-12-12 Claude 新建〕暗处遮罩，排线只画在这里
+    private static string ShadeFile()
+    {
+        return Path.GetFileNameWithoutExtension(_room.image) + "_shade.png";
     }
 
     private static string OccluderFile(RoomPoly occ)
@@ -462,13 +487,18 @@ public static class GreyboxSceneBuilder
         return frames;
     }
 
+    // 〔2026-12-12 Claude 改：实测粒子沿本地 Z（朝镜头）飞，烟叠成一个白方块、雪落不下来。
+    //   现在把发射器转到 direction 方向；粒子用柔和圆点贴图；drift 是左右飘；fade 时粒子由小变大、先显后隐（烟用）。〕
     private static ParticleSystem MakeParticles(string name, Transform parent, Vector3 position,
         string sortingLayer, int order, float rate, float speedMin, float speedMax,
-        float sizeMin, float sizeMax, float lifetime, Color color, Vector2 boxSize)
+        float sizeMin, float sizeMax, float lifetime, Color color, Vector2 boxSize,
+        Vector2 direction, float drift, bool fade)
     {
         GameObject go = new GameObject(name);
         go.transform.SetParent(parent, false);
         go.transform.position = position;
+        // 粒子沿本地 +Z 发射：把本地 +Z 转到 direction；本地 X 仍是水平方向
+        go.transform.rotation = Quaternion.LookRotation(new Vector3(direction.x, direction.y, 0f).normalized, Vector3.forward);
 
         ParticleSystem ps = go.AddComponent<ParticleSystem>();
 
@@ -487,42 +517,84 @@ public static class GreyboxSceneBuilder
 
         ParticleSystem.ShapeModule shape = ps.shape;
         shape.shapeType = ParticleSystemShapeType.Box;
-        shape.scale = new Vector3(boxSize.x, boxSize.y, 1f);
+        shape.scale = new Vector3(boxSize.x, 0.01f, boxSize.y); // 本地 Y 转成了深度方向，厚度放到本地 Z（沿飞行方向）
         shape.randomDirectionAmount = 0f;
 
+        if (drift > 0f)
+        {
+            ParticleSystem.VelocityOverLifetimeModule velocity = ps.velocityOverLifetime;
+            velocity.enabled = true;
+            velocity.space = ParticleSystemSimulationSpace.World;
+            velocity.x = new ParticleSystem.MinMaxCurve(-drift, drift);
+            velocity.y = new ParticleSystem.MinMaxCurve(0f, 0f);
+            velocity.z = new ParticleSystem.MinMaxCurve(0f, 0f);
+        }
+
+        if (fade)
+        {
+            ParticleSystem.SizeOverLifetimeModule grow = ps.sizeOverLifetime;
+            grow.enabled = true;
+            grow.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.5f, 1f, 1.8f));
+
+            ParticleSystem.ColorOverLifetimeModule fadeColor = ps.colorOverLifetime;
+            fadeColor.enabled = true;
+            Gradient g = new Gradient();
+            g.SetKeys(
+                new GradientColorKey[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new GradientAlphaKey[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.2f), new GradientAlphaKey(0f, 1f) });
+            fadeColor.color = new ParticleSystem.MinMaxGradient(g);
+        }
+
         ParticleSystemRenderer renderer = go.GetComponent<ParticleSystemRenderer>();
-        if (_unlit != null)
-            renderer.material = _unlit;
+        Material particle = CreateParticleMaterial();
+        if (particle != null)
+            renderer.material = particle;
         renderer.sortingLayerName = sortingLayer;
         renderer.sortingOrder = order;
 
         return ps;
     }
 
+    // 〔2026-12-12 Claude 改：①已有的配置也每次按这里的数改（以前只在第一次新建时写，改了数不生效）；
+    //   ②效果组件存成配置文件的子资源，重开工程不会丢；③亮部不再染暖色——实测雪地被染成黄褐色，
+    //   暖色只来自屋里的灯和炉火，屋外保持冷色（ART_BIBLE 9.1）。〕
     private static VolumeProfile CreatePostProcessProfile()
     {
         string path = "Assets/Settings/PostProcess_2D.asset";
         VolumeProfile profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(path);
-        if (profile != null)
-            return profile;
+        if (profile == null)
+        {
+            profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            AssetDatabase.CreateAsset(profile, path);
+        }
 
-        profile = ScriptableObject.CreateInstance<VolumeProfile>();
-
-        Vignette vignette = profile.Add<Vignette>(true);
+        Vignette vignette = GetOrAdd<Vignette>(profile);
         vignette.intensity.Override(0.35f);
         vignette.smoothness.Override(0.5f);
 
-        ColorAdjustments grading = profile.Add<ColorAdjustments>(true);
+        ColorAdjustments grading = GetOrAdd<ColorAdjustments>(profile);
         grading.contrast.Override(12f);
         grading.saturation.Override(-6f);
 
-        SplitToning toning = profile.Add<SplitToning>(true);
-        toning.shadows.Override(new Color(0.30f, 0.30f, 0.55f, 1f));
-        toning.highlights.Override(new Color(1.0f, 0.86f, 0.66f, 1f));
+        SplitToning toning = GetOrAdd<SplitToning>(profile);
+        toning.shadows.Override(new Color(0.42f, 0.44f, 0.58f, 1f)); // 暗部微微偏蓝
+        toning.highlights.Override(new Color(0.5f, 0.5f, 0.5f, 1f)); // 灰 = 不染色
         toning.balance.Override(0f);
 
-        AssetDatabase.CreateAsset(profile, path);
+        EditorUtility.SetDirty(profile);
+        AssetDatabase.SaveAssets();
         return profile;
+    }
+
+    private static T GetOrAdd<T>(VolumeProfile profile) where T : VolumeComponent
+    {
+        T component;
+        if (profile.TryGet(out component))
+            return component;
+        component = profile.Add<T>(true);
+        component.name = typeof(T).Name;
+        AssetDatabase.AddObjectToAsset(component, profile);
+        return component;
     }
 
     // 〔2026-12-12 Claude 改：整段重写。房间改成一整张图分层摆放，去掉方块白盒和 RoomLayout 滑块〕
@@ -566,6 +638,8 @@ public static class GreyboxSceneBuilder
         if (camData == null)
             camData = cam.gameObject.AddComponent<UniversalAdditionalCameraData>();
         camData.renderPostProcessing = true;
+        if (cam.GetComponent<AudioListener>() == null)
+            cam.gameObject.AddComponent<AudioListener>(); // 〔2026-12-12 Claude 改：实测场景没有 AudioListener，听不到声音〕
 
         Sprite outsideSprite = AssetDatabase.LoadAssetAtPath<Sprite>(RoomDir + "/" + _room.image);
         Sprite insideSprite = AssetDatabase.LoadAssetAtPath<Sprite>(RoomDir + "/" + InsideFile());
@@ -591,11 +665,11 @@ public static class GreyboxSceneBuilder
         Vector3 snowTop = new Vector3(0f, viewH * 0.5f + 0.3f, 0f);
         Vector2 snowBox = new Vector2(viewW * 1.1f, 0.4f);
         MakeParticles("SnowFar", w, snowTop, "Default", 1,
-            22f, 0.9f, 1.4f, 0.05f, 0.08f, 9f, new Color(0.86f, 0.88f, 0.95f, 0.55f), snowBox);
+            22f, 0.9f, 1.4f, 0.05f, 0.08f, 9f, new Color(0.86f, 0.88f, 0.95f, 0.55f), snowBox, Vector2.down, 0.15f, false);
         MakeParticles("SnowMid", w, snowTop, "Default", 1,
-            14f, 1.4f, 2.1f, 0.09f, 0.14f, 7f, new Color(0.90f, 0.92f, 0.97f, 0.7f), snowBox);
+            14f, 1.4f, 2.1f, 0.09f, 0.14f, 7f, new Color(0.90f, 0.92f, 0.97f, 0.7f), snowBox, Vector2.down, 0.25f, false);
         MakeParticles("SnowNear", w, snowTop, "Default", 1,
-            7f, 2.0f, 3.0f, 0.16f, 0.24f, 5.5f, new Color(0.94f, 0.95f, 0.98f, 0.8f), snowBox);
+            7f, 2.0f, 3.0f, 0.16f, 0.24f, 5.5f, new Color(0.94f, 0.95f, 0.98f, 0.8f), snowBox, Vector2.down, 0.35f, false);
 
         // ---- 第 2 层 屋里：墙 + 地板 + 贴墙的小东西，Floor 层，吃屋里的光和炉火 ----
         MakeLayer("Inside", insideSprite, "Floor", 0, room);
@@ -636,21 +710,19 @@ public static class GreyboxSceneBuilder
         SpriteRenderer glow = glowGo.GetComponent<SpriteRenderer>();
 
         MakeParticles("ChimneySmoke", w, W(_room.chimneyTop), "FX", 2,
-            3.5f, 0.35f, 0.6f, 0.25f, 0.5f, 4.5f, new Color(0.72f, 0.72f, 0.78f, 0.35f), new Vector2(0.15f, 0.1f));
+            3.5f, 0.25f, 0.4f, 0.25f, 0.45f, 3f, new Color(0.72f, 0.72f, 0.78f, 0.3f), new Vector2(0.15f, 0.1f), new Vector2(0.25f, 1f), 0.08f, true);
 
-        // 暗处排线叠加：盖住房子范围，地板中间留一块干净的
+        // 暗处排线叠加〔2026-12-12 Claude 改：实测整块矩形盖满房子、连屋外雪地都有线。
+        //   现在用 cut_room.py 生成的「暗处遮罩」（<图名>_shade.png，和原图同尺寸、同位置），只在房子里本来就暗的地方画线〕
         Material hatch = CreateHatchMaterial();
-        RectInt houseBox = Box(_room.house, 0);
-        Vector2 houseSize = new Vector2(houseBox.width, houseBox.height) / _ppu;
-        GameObject hatchGo = MakeSprite("HatchOverlay", _block, W(houseBox.x + houseBox.width * 0.5f, houseBox.yMax), houseSize,
-            "Foreground", Color.white, w, 0, hatch);
-        hatchGo.GetComponent<SpriteRenderer>().enabled = hatch != null;
-        if (hatch != null && _room.cleanRect != null && _room.cleanRect.Length >= 4)
-        {
-            Vector2 c = W(_room.cleanRect[0], _room.cleanRect[1]);
-            hatch.SetVector("_CleanRect", new Vector4(c.x, c.y, _room.cleanRect[2] / _ppu, _room.cleanRect[3] / _ppu));
-            EditorUtility.SetDirty(hatch); // 改的是材质资源，要标脏才会存盘
-        }
+        Sprite shadeSprite = AssetDatabase.LoadAssetAtPath<Sprite>(RoomDir + "/" + ShadeFile());
+        GameObject hatchGo = MakeLayer("HatchOverlay", shadeSprite, "Foreground", 0, room);
+        SpriteRenderer hatchRenderer = hatchGo.GetComponent<SpriteRenderer>();
+        hatchRenderer.enabled = hatch != null && shadeSprite != null;
+        if (hatch != null)
+            hatchRenderer.sharedMaterial = hatch;
+        if (shadeSprite == null)
+            Debug.LogWarning("T05a: 缺少暗处遮罩 " + ShadeFile() + "，先运行 python3 tools/art/cut_room.py Assets/Art/Room/room_main.json");
 
         // ---- 玩家：侧面走路 5 帧，身高 = 门高 / 1.6 ----
         GameObject playerGo = MakeSprite("Player", walkFrames[0], W(_room.playerStart), HeightFit(walkFrames[0], _catH),
@@ -756,8 +828,7 @@ public static class GreyboxSceneBuilder
         light.lightType = Light2D.LightType.Global;
         light.intensity = intensity;
         light.color = color;
-        for (int i = 0; i < layers.Length; i++)
-            light.AddTargetSortingLayer(layers[i]);
+        SetTargetLayers(light, layers);
         return light;
     }
 
@@ -774,9 +845,20 @@ public static class GreyboxSceneBuilder
         light.falloffIntensity = 0.7f;
         light.pointLightInnerRadius = innerRadius;
         light.pointLightOuterRadius = outerRadius;
+        SetTargetLayers(light, layers);
+        return light;
+    }
+
+    // 〔2026-12-12 Claude 新建：Unity 实测新建的 Light2D 默认照全部 8 层，只往上加等于没限制，
+    //   结果几盏全局光叠在同一层（Console 报冲突）、炉火照到屋外雪地。先全部去掉再加需要的层。〕
+    private static void SetTargetLayers(Light2D light, string[] layers)
+    {
+        SortingLayer[] all = SortingLayer.layers;
+        for (int i = 0; i < all.Length; i++)
+            light.RemoveTargetSortingLayer(all[i].id);
         for (int i = 0; i < layers.Length; i++)
             light.AddTargetSortingLayer(layers[i]);
-        return light;
+        light.shadowsEnabled = false; // 场景里没有投影物，关掉省开销
     }
 
     private static AudioSource MakeLoop(GameObject host, string clipPath, float volume)
