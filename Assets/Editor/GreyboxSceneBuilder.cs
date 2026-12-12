@@ -233,8 +233,15 @@ public static class GreyboxSceneBuilder
             if (AssetImporter.GetAtPath(path) != null)
                 ConfigureSprite(path, 100f, SpriteAlignment.Center, 512, TextureImporterCompression.Uncompressed);
         }
+        // 〔2026-12-12 Claude 新建〕烤好的样子（壁炉里烤完从炉口冒出来）：和物品图标一样居中
+        for (int i = 0; i < 8; i++)
+        {
+            string path = CookedFile((GameJam.Core.ItemId)i);
+            if (AssetImporter.GetAtPath(path) != null)
+                ConfigureSprite(path, 100f, SpriteAlignment.Center, 512, TextureImporterCompression.Uncompressed);
+        }
         // 〔2026-12-12 Claude 新建〕T15 第二阶段的玩家猫精灵（47 张，256×256，ART_BIBLE 第 10 节：底部中心、PPU 200）。
-        // .meta 由编辑器生成，导入设置在这里统一设，不手写 .meta。还没接进房间（房间里的猫仍是 cat_side_walk_*）。
+        // .meta 由编辑器生成，导入设置在这里统一设，不手写 .meta。〔2026-12-12 Claude 改：已接进房间，见 BuildRoom 的 CatAnimator〕
         foreach (string guid in AssetDatabase.FindAssets("player_cat_ t:Texture2D", new[] { CharDir }))
         {
             string path = AssetDatabase.GUIDToAssetPath(guid);
@@ -573,6 +580,20 @@ public static class GreyboxSceneBuilder
         return go;
     }
 
+    /// <summary>〔2026-12-12 Claude 新建〕正式猫精灵的一组帧：Characters/player_cat_&lt;name&gt;_00.png 起，读到缺号为止。</summary>
+    private static Sprite[] LoadCatFrames(string name)
+    {
+        List<Sprite> frames = new List<Sprite>();
+        for (int i = 0; i < 16; i++)
+        {
+            Sprite sp = AssetDatabase.LoadAssetAtPath<Sprite>(CharDir + "/player_cat_" + name + "_" + i.ToString("D2") + ".png");
+            if (sp == null)
+                break;
+            frames.Add(sp);
+        }
+        return frames.ToArray();
+    }
+
     private static Sprite[] LoadFrames(string prefix, int count)
     {
         Sprite[] frames = new Sprite[count];
@@ -745,6 +766,9 @@ public static class GreyboxSceneBuilder
         Sprite outsideSprite = AssetDatabase.LoadAssetAtPath<Sprite>(RoomDir + "/" + _room.image);
         Sprite insideSprite = AssetDatabase.LoadAssetAtPath<Sprite>(RoomDir + "/" + InsideFile());
         Sprite[] walkFrames = LoadFrames("cat_side_walk_", 5);
+        // 〔2026-12-12 Claude 新建〕正式猫精灵（T15 第二阶段）：齐了就用它，缺了还用上面的占位猫
+        Sprite[] catSideWalk = LoadCatFrames("side_walk");
+        bool realCat = catSideWalk.Length > 0;
         if (outsideSprite == null || insideSprite == null || _block == null || _soft == null || walkFrames[0] == null)
         {
             Debug.LogError("T05a: 缺少素材（房间图、屋里层、猫走路帧、block.png 或 soft.png）");
@@ -826,7 +850,10 @@ public static class GreyboxSceneBuilder
             Debug.LogWarning("T05a: 缺少暗处遮罩 " + ShadeFile() + "，先运行 python3 tools/art/cut_room.py Assets/Art/Room/room_main.json");
 
         // ---- 玩家：侧面走路 5 帧，身高 = 门高 / 1.6 ----
-        GameObject playerGo = MakeSprite("Player", walkFrames[0], W(_room.playerStart), HeightFit(walkFrames[0], _catH),
+        // 〔2026-12-12 Claude 改〕正式猫精灵是 256×256 的画布，猫只占下面约 231 像素：按「猫本身 = 门高 / 1.6」放大画布
+        Sprite firstFrame = realCat ? catSideWalk[0] : walkFrames[0];
+        float frameH = realCat ? _catH * 256f / 231f : _catH;
+        GameObject playerGo = MakeSprite("Player", firstFrame, W(_room.playerStart), HeightFit(firstFrame, frameH),
             "Characters", Color.white, w, 0, _lit);
         SortByFeet(playerGo);
         SpriteRenderer playerRenderer = playerGo.GetComponent<SpriteRenderer>();
@@ -836,10 +863,34 @@ public static class GreyboxSceneBuilder
         playerCollider.size = new Vector2(0.4f * _catH, 0.2f * _catH) / playerScale;
         playerCollider.offset = new Vector2(0f, 0.1f * _catH) / playerScale;
 
-        SpriteAnimator animator = playerGo.AddComponent<SpriteAnimator>();
-        animator.target = playerRenderer;
-        animator.frames = walkFrames;
-        animator.fps = 10f; // 下面按走路速度重新算〔2026-12-12 Claude 改〕
+        // 〔2026-12-12 Claude 改〕有正式猫精灵时用 CatAnimator（四向走 / 站 / 摇树 / 伸爪 / 睡觉），不再加只会走路的 SpriteAnimator
+        SpriteAnimator animator = null;
+        CatAnimator catAnim = null;
+        if (realCat)
+        {
+            catAnim = playerGo.AddComponent<CatAnimator>();
+            catAnim.target = playerRenderer;
+            catAnim.downIdle = LoadCatFrames("down_idle");
+            catAnim.downWalk = LoadCatFrames("down_walk");
+            catAnim.sideIdle = LoadCatFrames("side_idle");
+            catAnim.sideWalk = catSideWalk;
+            catAnim.sideReach = LoadCatFrames("side_reach");
+            catAnim.sideShake = LoadCatFrames("side_shake");
+            catAnim.sideSleep = LoadCatFrames("side_sleep");
+            catAnim.upIdle = LoadCatFrames("up_idle");
+            catAnim.upWalk = LoadCatFrames("up_walk");
+            catAnim.upReach = LoadCatFrames("up_reach");
+            catAnim.upShake = LoadCatFrames("up_shake");
+            if (catAnim.downIdle.Length > 0)
+                playerRenderer.sprite = catAnim.downIdle[0]; // 开局面朝玩家
+        }
+        else
+        {
+            animator = playerGo.AddComponent<SpriteAnimator>();
+            animator.target = playerRenderer;
+            animator.frames = walkFrames;
+            animator.fps = 10f; // 下面按走路速度重新算〔2026-12-12 Claude 改〕
+        }
 
         // ---- 灯光：屋外光只照 Default；屋里环境光照屋里各层；炉火和马灯照屋里（ART_BIBLE 9.1）----
         string[] indoorLayers = new string[] { "Floor", "Props", "Characters", "Foreground", "FX" };
@@ -871,6 +922,9 @@ public static class GreyboxSceneBuilder
         controller.playerCollider = playerCollider;
         controller.playerRenderer = playerRenderer;
         controller.animator = animator;
+        controller.cat = catAnim; // 〔2026-12-12 Claude 新建〕
+        if (catAnim != null)
+            catAnim.controller = controller;
         controller.floor = floor;
         controller.fireplace = fireplace;
         controller.blockers = blockers;
@@ -890,7 +944,10 @@ public static class GreyboxSceneBuilder
         // 〔2026-12-12 Claude 改：用户和实机都说 0.6 秒横穿太快、腿跟不上，像贴地滑。
         //   改成横穿整块地板 CrossSeconds 秒（GDD 3.1），走路动画的帧率跟着速度算：一个循环（5 帧）走 StrideCatHeights 个猫身高。〕
         controller.moveSpeed = floor.bounds.size.x / CrossSeconds;
-        animator.fps = Mathf.Clamp(walkFrames.Length * controller.moveSpeed / (StrideCatHeights * _catH), 10f, 20f);
+        if (animator != null)
+            animator.fps = Mathf.Clamp(walkFrames.Length * controller.moveSpeed / (StrideCatHeights * _catH), 10f, 20f);
+        if (catAnim != null)
+            catAnim.walkFps = Mathf.Clamp(catSideWalk.Length * controller.moveSpeed / (StrideCatHeights * _catH), 10f, 20f);
 
         controller.fireSource = MakeLoop(controllerGo, "Assets/Audio/fire_loop.wav", 0f);
         controller.windSource = MakeLoop(controllerGo, "Assets/Audio/wind_loop.wav", 0.5f);
@@ -1099,6 +1156,7 @@ public static class GreyboxSceneBuilder
             fv.cam = cam;
             fv.image = def.insideLayer;
             fv.itemSprites = ItemSprites();
+            fv.cookedSprites = CookedSprites(); // 〔2026-12-12 Claude 新建〕烤鱼、烤果、烤肉
         }
 
         if (root == null)
@@ -1176,6 +1234,20 @@ public static class GreyboxSceneBuilder
     }
 
     /// <summary>〔2026-12-12 Claude 新建〕物品图标，按 ItemId 的顺序（木炭、蘑菇、茶叶还没有图，留空用文字牌）。</summary>
+    /// <summary>〔2026-12-12 Claude 新建〕烤好的样子 Items/cooked_&lt;物品&gt;.png，按 ItemId 排；现在只有水果、鱼、肉三张，其余为空。</summary>
+    private static Sprite[] CookedSprites()
+    {
+        Sprite[] a = new Sprite[8];
+        for (int i = 0; i < a.Length; i++)
+            a[i] = AssetDatabase.LoadAssetAtPath<Sprite>(CookedFile((GameJam.Core.ItemId)i));
+        return a;
+    }
+
+    private static string CookedFile(GameJam.Core.ItemId id)
+    {
+        return ItemDir + "/cooked_" + id.ToString().ToLowerInvariant() + ".png";
+    }
+
     private static Sprite[] ItemSprites()
     {
         Sprite[] a = new Sprite[8];

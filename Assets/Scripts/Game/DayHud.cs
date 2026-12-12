@@ -70,7 +70,8 @@ namespace GameJam.Game
         private readonly List<KeyValuePair<string, Color>> _diaryLines = new List<KeyValuePair<string, Color>>();
         private bool _diaryEnding;
 
-        private const float FadeOutSeconds = 0.9f, FadeInSeconds = 0.9f;
+        // 〔2026-12-12 Claude 改：淡出 0.9 → 1.3 秒，先慢后快，让人看见猫跳上床蜷起来〕
+        private const float FadeOutSeconds = 1.3f, FadeInSeconds = 0.9f;
 
         private GameSession Session
         {
@@ -346,6 +347,10 @@ namespace GameJam.Game
                 _phaseT = 0f;
                 UiKit.Modal = true;
                 UiKit.Play(UiKit.Sound.Whoosh, 0.5f, 0.55f);
+                // 〔2026-12-12 Claude 新建〕猫跳上床、蜷成一团，屏幕慢慢暗下去
+                RoomHotspotDef bed = hotspots != null ? hotspots.Def(RoomHotspot.Bed) : null;
+                if (bed != null && controller != null && controller.cat != null)
+                    controller.cat.LieDown(controller.cat.BedPoint(bed));
             }
         }
 
@@ -361,12 +366,12 @@ namespace GameJam.Game
             _phaseT += dt;
             if (_phase == Phase.FadeOut && _phaseT >= FadeOutSeconds)
             {
-                // 黑屏的那一刻：回到屋里，猫在床边醒来
+                // 黑屏的那一刻：回到屋里，猫睡在床上（没有正式猫精灵时站到床边）
                 if (hotspots != null)
                 {
                     hotspots.ForceClose();
                     RoomHotspotDef bed = hotspots.Def(RoomHotspot.Bed);
-                    if (bed != null && controller != null)
+                    if (bed != null && controller != null && (controller.cat == null || !controller.cat.InBed))
                         controller.Teleport(bed.standPoint);
                 }
                 _phase = Phase.Page;
@@ -377,6 +382,10 @@ namespace GameJam.Game
             {
                 _phase = Phase.None;
                 UiKit.Modal = false;
+                // 〔2026-12-12 Claude 新建〕天亮了：猫伸个懒腰，跳下床
+                RoomHotspotDef bed = hotspots != null ? hotspots.Def(RoomHotspot.Bed) : null;
+                if (bed != null && controller != null && controller.cat != null)
+                    controller.cat.GetUp(bed.standPoint);
             }
         }
 
@@ -814,7 +823,10 @@ namespace GameJam.Game
                 return;
             float dark;
             if (_phase == Phase.FadeOut)
-                dark = Mathf.Clamp01(_phaseT / FadeOutSeconds);
+            {
+                float k = Mathf.Clamp01(_phaseT / FadeOutSeconds);
+                dark = k * k; // 〔2026-12-12 Claude 改〕先慢后快：前半段还看得见猫蜷起来
+            }
             else if (_phase == Phase.Page)
                 dark = 1f;
             else

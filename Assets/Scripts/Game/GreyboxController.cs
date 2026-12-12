@@ -30,6 +30,8 @@ namespace GameJam.Game
         public List<Collider2D> blockers = new List<Collider2D>();
         public SpriteAnimator animator;
         public SpriteRenderer playerRenderer;
+        [Tooltip("〔2026-12-12 Claude 新建〕正式猫精灵（四向走 / 站 / 摇树 / 伸爪 / 睡觉）。有它时 animator 为空")]
+        public CatAnimator cat;
         public Vector3 playerBaseScale = Vector3.one;
         [Tooltip("窗口、壁炉交互点和第一视角切换。〔2026-12-12 Claude 新建〕空 = 老办法：点壁炉直接添柴")]
         public RoomHotspots hotspots;
@@ -177,7 +179,7 @@ namespace GameJam.Game
 
             // 〔2026-12-12 Claude 改：先问交互点（点窗口 / 壁炉 = 走过去切第一视角）；第一视角里和切换中不处理房间里的点击〕
             // 〔2026-12-12 Claude 改〕睡前卡片、夜里日记盖着的时候也不处理（UiKit.Modal）
-            bool busy = (hotspots != null && hotspots.Busy) || UiKit.Modal;
+            bool busy = (hotspots != null && hotspots.Busy) || UiKit.Modal || (cat != null && cat.Busy); // 〔2026-12-12 Claude 改〕猫跳上 / 跳下床时也不处理
             // 〔2026-12-12 Claude 改〕鼠标在任何界面（调试面板、按钮、告示板、物品栏）上都不算点房间，免得点按钮时猫也跑过去
             if (Input.GetMouseButtonDown(0) && !busy && !PointerOverUi(Input.mousePosition))
             {
@@ -254,6 +256,8 @@ namespace GameJam.Game
         public void Teleport(Vector2 worldPoint)
         {
             CancelMove();
+            if (cat != null)
+                cat.Cancel(); // 〔2026-12-12 Claude 改〕躺在床上时被挪走就不再躺着
             if (player != null)
                 player.position = new Vector3(worldPoint.x, worldPoint.y, player.position.z);
         }
@@ -266,6 +270,16 @@ namespace GameJam.Game
             float dx = worldX - player.position.x;
             if (Mathf.Abs(dx) > 0.01f)
                 playerRenderer.flipX = dx < 0f;
+        }
+
+        /// <summary>
+        /// 〔2026-12-12 Claude 新建〕猫转向某一点：左右朝向同 FaceTowards；有正式猫精灵时，上下差得多就换成背影 / 正面。
+        /// </summary>
+        public void FacePoint(Vector2 worldPoint)
+        {
+            FaceTowards(worldPoint.x);
+            if (cat != null && player != null)
+                cat.FacePoint(player.position, worldPoint);
         }
 
         /// <summary>屋外光现在的颜色 × 强度（夹到 0–1）。第一视角里窗外那层用它染色。〔2026-12-12 Claude 新建〕</summary>

@@ -275,7 +275,9 @@ namespace GameJam.Game
             _pending = RoomHotspot.None;
             Selected = RoomHotspot.None;
             controller.CancelMove();
-            controller.FaceTowards(def.promptPoint.x);
+            controller.FacePoint(def.promptPoint); // 〔2026-12-12 Claude 改〕茶树、窗口、壁炉在猫上方时转成背影
+            if (def.view != null && controller.cat != null)
+                controller.cat.Play(CatAnimator.Act.Reach, 0.35f); // 〔2026-12-12 Claude 新建〕伸爪够一下，镜头接着推进
 
             if (Interact != null)
                 Interact(def.id);

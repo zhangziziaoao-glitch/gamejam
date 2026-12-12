@@ -30,6 +30,17 @@ namespace GameJam.Game
         private bool _card;
         private float _cardT;
 
+        // 〔2026-12-12 Claude 新建〕摇树时从枝头抖下来的雪（GUI 坐标，设计像素/秒）
+        private struct Flake
+        {
+            public Vector2 pos;
+            public Vector2 vel;
+            public float age;
+            public float life;
+            public float size;
+        }
+        private readonly List<Flake> _snow = new List<Flake>();
+
         private GameSession Session
         {
             get { return controller != null ? controller.Session : null; }
@@ -77,10 +88,14 @@ namespace GameJam.Game
             _shakeT = 0f;
             _shakeDone = false;
             UiKit.Play(UiKit.Sound.Select, 0.7f, 0.75f); // 树枝沙沙一下
+            if (controller.cat != null)
+                controller.cat.Play(CatAnimator.Act.Shake, shakeSeconds); // 〔2026-12-12 Claude 新建〕猫抱住树摇
+            SpawnSnow(); // 〔2026-12-12 Claude 新建〕枝头的雪抖下来
         }
 
         private void Update()
         {
+            StepSnow(Time.deltaTime);
             if (_shakeT >= 0f)
             {
                 _shakeT += Time.deltaTime;
@@ -142,6 +157,75 @@ namespace GameJam.Game
             }
         }
 
+        /// <summary>〔2026-12-12 Claude 新建〕树冠里撒一把雪：先被抖得往两边一跳，再慢慢飘落、变淡。</summary>
+        private void SpawnSnow()
+        {
+            Rect crown = TreeCrown();
+            if (crown.width <= 0f)
+                return;
+            float s = UiKit.Scale;
+            for (int i = 0; i < 18; i++)
+            {
+                Flake f;
+                f.pos = new Vector2(Random.Range(crown.xMin, crown.xMax), Random.Range(crown.yMin, crown.yMin + crown.height * 0.65f));
+                f.vel = new Vector2(Random.Range(-90f, 90f), Random.Range(-60f, 20f)) * s;
+                f.age = -Random.Range(0f, 0.25f); // 不是一下全掉，前后错开一点
+                f.life = Random.Range(0.8f, 1.3f);
+                f.size = Random.Range(5f, 10f) * s;
+                _snow.Add(f);
+            }
+        }
+
+        private void StepSnow(float dt)
+        {
+            float s = UiKit.Scale;
+            for (int i = _snow.Count - 1; i >= 0; i--)
+            {
+                Flake f = _snow[i];
+                f.age += dt;
+                if (f.age > f.life)
+                {
+                    _snow.RemoveAt(i);
+                    continue;
+                }
+                if (f.age > 0f)
+                {
+                    f.vel.y += 260f * s * dt;                 // 往下掉
+                    f.vel.x *= 1f - Mathf.Clamp01(dt * 2.5f); // 横向很快被空气拖住
+                    f.vel.y = Mathf.Min(f.vel.y, 140f * s);   // 雪粒轻，落得慢
+                    f.pos += f.vel * dt;
+                    f.pos.x += Mathf.Sin((f.age + i) * 5f) * 12f * s * dt; // 晃晃悠悠
+                }
+                _snow[i] = f;
+            }
+        }
+
+        private void DrawSnow()
+        {
+            if (_snow.Count == 0 || (hotspots != null && hotspots.Open != RoomHotspot.None))
+                return;
+            for (int i = 0; i < _snow.Count; i++)
+            {
+                Flake f = _snow[i];
+                if (f.age < 0f)
+                    continue;
+                float a = 1f - Mathf.Clamp01((f.age - f.life * 0.6f) / (f.life * 0.4f));
+                UiKit.Dot(new Rect(f.pos.x - f.size * 0.5f, f.pos.y - f.size * 0.5f, f.size, f.size), new Color(0.95f, 0.97f, 1f, 0.9f * a));
+            }
+        }
+
+        /// <summary>树冠的范围（GUI 坐标）：茶树那张图的外接框上半截。</summary>
+        private Rect TreeCrown()
+        {
+            SpriteRenderer sr = tree != null ? tree.GetComponent<SpriteRenderer>() : null;
+            if (cam == null || sr == null)
+                return new Rect(0f, 0f, 0f, 0f);
+            Bounds b = sr.bounds;
+            Vector3 lo = cam.WorldToScreenPoint(new Vector3(b.min.x, b.center.y, 0f));
+            Vector3 hi = cam.WorldToScreenPoint(new Vector3(b.max.x, b.max.y, 0f));
+            return Rect.MinMaxRect(lo.x, Screen.height - hi.y, hi.x, Screen.height - lo.y);
+        }
+
         private static int[] Counts(GameState st)
         {
             int[] c = new int[GameText.ItemNames.Length];
@@ -199,9 +283,10 @@ namespace GameJam.Game
 
         private void OnGUI()
         {
+            GUI.depth = -15; // 盖住房间和第一视角的按钮；DayHud（-20）的夜里日记再盖住它
+            DrawSnow(); // 〔2026-12-12 Claude 改〕摇树抖下来的雪
             if (!_card || Session == null)
                 return;
-            GUI.depth = -15; // 盖住房间和第一视角的按钮；DayHud（-20）的夜里日记再盖住它
             float s = UiKit.Scale;
             GameSession game = Session;
             GameState st = game.State;

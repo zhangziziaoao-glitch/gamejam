@@ -23,6 +23,8 @@ namespace GameJam.Game
         public SpriteRenderer image;
         [Tooltip("物品图标，按 ItemId 的顺序")]
         public Sprite[] itemSprites = new Sprite[8];
+        [Tooltip("〔2026-12-12 Claude 新建〕烤好的样子（cooked_*.png），按 ItemId 的顺序；没有的格子用生的图染暖一点")]
+        public Sprite[] cookedSprites = new Sprite[8];
         [Tooltip("炉膛口在图上的位置（0–1，原点左上）。量的是 view_fireplace_mid.png")]
         public Rect firebox = new Rect(0.365f, 0.525f, 0.225f, 0.245f);
         [Tooltip("壁炉台上的水壶（茶叶拖到这里也算煮茶）")]
@@ -39,6 +41,8 @@ namespace GameJam.Game
         private float _flare;
         private float _steam;
         private Vector2 _steamAt;
+        private ItemId _cooked;          // 〔2026-12-12 Claude 新建〕刚烤好的那样东西，从炉口冒出来
+        private float _cookedT = -1f;
 
         private bool _pressed;
         private bool _dragging;
@@ -191,6 +195,8 @@ namespace GameJam.Game
                 _steam = 1f;
                 _steamAt = item == ItemId.Tea ? new Vector2(ImgRect(kettle).center.x, ImgRect(kettle).y) : new Vector2(fb.center.x, fb.y);
                 UiKit.Float(GameText.Item(item) + (item == ItemId.Tea ? "煮好了" : "烤好了"), _steamAt + new Vector2(0f, -20f * UiKit.Scale), UiKit.Warm, 28f);
+                _cooked = item;
+                _cookedT = 0f;
             }
             return true;
         }
@@ -216,6 +222,12 @@ namespace GameJam.Game
         {
             _flare = Mathf.MoveTowards(_flare, 0f, dt / 0.7f);
             _steam = Mathf.MoveTowards(_steam, 0f, dt / 1.4f);
+            if (_cookedT >= 0f)
+            {
+                _cookedT += dt;
+                if (_cookedT > CookedSeconds)
+                    _cookedT = -1f;
+            }
             float s = UiKit.Scale;
             for (int i = _sparks.Count - 1; i >= 0; i--)
             {
@@ -230,6 +242,36 @@ namespace GameJam.Game
                 p.pos += p.vel * dt;
                 _sparks[i] = p;
             }
+        }
+
+        private const float CookedSeconds = 1.2f;
+
+        /// <summary>
+        /// 〔2026-12-12 Claude 新建〕烤好的东西从炉口（茶是水壶口）弹出来：先放大一下，往上飘、慢慢淡掉。
+        /// 有 cooked_*.png 就用它（烤鱼、烤果、烤肉），没有就用生的图染暖一点。
+        /// </summary>
+        private void DrawCooked(float s)
+        {
+            if (_cookedT < 0f)
+                return;
+            int i = (int)_cooked;
+            Sprite sp = cookedSprites != null && i < cookedSprites.Length ? cookedSprites[i] : null;
+            Color tint = Color.white;
+            if (sp == null)
+            {
+                sp = itemSprites != null && i < itemSprites.Length ? itemSprites[i] : null;
+                tint = new Color(1f, 0.86f, 0.70f);
+            }
+            if (sp == null)
+                return;
+            float k = Mathf.Clamp01(_cookedT / CookedSeconds);
+            float pop = k < 0.18f ? Mathf.Lerp(0.5f, 1.15f, k / 0.18f) : Mathf.Lerp(1.15f, 1f, Mathf.Clamp01((k - 0.18f) / 0.15f));
+            float size = 120f * s * pop;
+            float rise = (1f - (1f - k) * (1f - k)) * 130f * s;
+            float a = 1f - Mathf.Clamp01((k - 0.65f) / 0.35f);
+            Vector2 c = _steamAt + new Vector2(0f, 30f * s - rise);
+            UiKit.Glow(new Rect(c.x - size, c.y - size * 0.8f, size * 2f, size * 1.6f), UiKit.Warm, 0.35f * a);
+            UiKit.DrawSprite(new Rect(c.x - size * 0.5f, c.y - size * 0.5f, size, size), sp, new Color(tint.r, tint.g, tint.b, a));
         }
 
         /// <summary>图上的 0–1 位置（原点左上）换成屏幕 GUI 坐标。没挂图就按整个屏幕算。</summary>
@@ -296,6 +338,7 @@ namespace GameJam.Game
                     UiKit.Dot(new Rect(px - r * 0.5f, py - r * 0.5f, r, r), new Color(0.95f, 0.93f, 0.90f, 0.28f * _steam));
                 }
             }
+            DrawCooked(s); // 〔2026-12-12 Claude 新建〕
 
             DrawFireBadge(game, st, cfg, s);
 
