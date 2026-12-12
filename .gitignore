@@ -50,3 +50,7 @@ Thumbs.db
 
 # 参考游戏截图：只放本机，给出图时参考，不进公开仓库
 /Art_Source/references_local/
+
+# Python 缓存（跑 tools/ 下的脚本会生成）〔2026-12-12 Claude 新建〕
+__pycache__/
+*.pyc
