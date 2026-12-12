@@ -20,6 +20,23 @@ namespace GameJam.Core
         }
     }
 
+    // 〔2026-12-12 Codex 改〕P0 has ordinary visitors only.
+    public sealed class OpenWindowCommand : IGameCommand { }
+
+    public sealed class TradeCommand : IGameCommand
+    {
+        public GuestId Guest { get; }
+        public ItemId Item { get; }
+        public bool Buying { get; }
+
+        public TradeCommand(GuestId guest, ItemId item, bool buying)
+        {
+            Guest = guest;
+            Item = item;
+            Buying = buying;
+        }
+    }
+
     public sealed class Preview
     {
         public Preview(int fire, int roomTemperature, int bodyTemperature)
@@ -29,6 +46,11 @@ namespace GameJam.Core
             BodyTemperature = bodyTemperature;
         }
 
+        public IReadOnlyList<GuestId> Visitors { get; internal set; } = Array.Empty<GuestId>();
+        public GuestId? NextGuest { get; internal set; }
+        public int? DegreesNeeded { get; internal set; }
+        public bool RequiresConfirmation { get; internal set; }
+        public int CrystalChange { get; internal set; }
         public int Fire { get; }
         public int RoomTemperature { get; }
         public int BodyTemperature { get; }
@@ -104,14 +126,86 @@ namespace GameJam.Core
             var next = State.Snapshot();
             var log = new List<LogEntry>();
             bool costs = command is DayCommand action && action.Action != DayAction.EatRaw;
-            string reason = command is DayCommand day ? ApplyDay(next, day, log) : UnsupportedCommand;
+            string reason;
+            if (next.NightPending) reason = "day.finished";
+            else if (command is DayCommand day) reason = ApplyDay(next, day, log);
+            else if (command is OpenWindowCommand) reason = OpenWindow(next, log);
+            else if (command is TradeCommand trade) reason = Trade(next, trade, log);
+            else reason = UnsupportedCommand;
             bool ok = reason == null;
             var result = ok ? next : State;
             var preview = new Preview(result.Fire, result.RoomTemperature, result.BodyTemperature);
+            preview.Visitors = result.TodayVisitors.AsReadOnly();
+            preview.CrystalChange = result.Crystals - State.Crystals;
             var check = new CheckResult(ok, reason, preview, costs);
             if (!ok || !commit) return new ExecResult(check, Array.Empty<LogEntry>());
             PublishState(next);
             return new ExecResult(check, log.AsReadOnly());
+        }
+
+        // 〔2026-12-12 Codex 改〕Sample without replacement on the preview snapshot.
+        private string OpenWindow(GameState state, List<LogEntry> log, bool automatic = false)
+        {
+            if (state.WindowOpened) return "window.open";
+            if (!automatic && state.Day == 1 && state.TutorialStep < 6) return "window.tutorial";
+            var pool = new List<GuestId>();
+            foreach (var guest in Config.Guests)
+                if (!guest.IsSpecial) pool.Add(guest.Id);
+            var random = new GameRandom(state.RandomState);
+            state.TodayVisitors.Clear();
+            for (int i = 0; i < 2; i++)
+            {
+                int index = random.NextInt(pool.Count);
+                state.TodayVisitors.Add(pool[index]);
+                pool.RemoveAt(index);
+            }
+            state.RandomState = random.State;
+            state.WindowOpened = true;
+            log.Add(new LogEntry(automatic ? "window.auto" : "window.opened"));
+            return null;
+        }
+
+        private string Trade(GameState state, TradeCommand command, List<LogEntry> log)
+        {
+            if (!state.WindowOpened || !state.TodayVisitors.Contains(command.Guest)) return "trade.absent";
+            var guest = FindGuest(command.Guest);
+            var offers = command.Buying ? guest.Sells : guest.Buys;
+            foreach (var offer in offers)
+            {
+                if (offer.Item != command.Item) continue;
+                if (command.Buying)
+                {
+                    var key = (command.Guest, command.Item);
+                    state.Purchases.TryGetValue(key, out int count);
+                    if (count >= 2) return "trade.limit";
+                    int price = offer.Crystals - (state.Affinity[guest.Id] >= 6 ? 1 : 0);
+                    if (state.Crystals < price) return "trade.funds";
+                    state.Crystals -= price;
+                    state.Inventory.Add(command.Item, 1);
+                    state.Purchases[key] = count + 1;
+                }
+                else
+                {
+                    if (!state.Inventory.TryRemove(command.Item, 1)) return "inventory.missing";
+                    state.Crystals = checked(state.Crystals + offer.Crystals);
+                }
+                log.Add(new LogEntry(command.Buying ? "trade.bought" : "trade.sold"));
+                return null;
+            }
+            return "trade.unavailable";
+        }
+
+        private GuestDef FindGuest(GuestId id)
+        {
+            foreach (var guest in Config.Guests)
+                if (guest.Id == id) return guest;
+            throw new ArgumentOutOfRangeException(nameof(id));
+        }
+
+        public int HeatingFee(GuestId guest, int roomTemperature)
+        {
+            int surplus = roomTemperature - FindGuest(guest).RequiredTemperature;
+            return surplus < 0 ? 0 : Math.Min(3, 1 + surplus / 10);
         }
 
         private string ApplyDay(GameState state, DayCommand command, List<LogEntry> log)
@@ -177,7 +271,7 @@ namespace GameJam.Core
             if (state.ActionsRemaining == 0)
             {
                 state.NightPending = true;
-                if (!state.WindowOpened) log.Add(new LogEntry("window.auto"));
+                if (!state.WindowOpened) OpenWindow(state, log, true);
                 log.Add(new LogEntry("night.pending"));
             }
             return null;
