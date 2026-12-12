@@ -19,6 +19,15 @@
 
 ## 日志
 
+### 2026-12-12 · Claude（主界面、好坏结局：更清楚 + 立体浮字）
+- **本次做了**（用户：「结局图清晰还是不够，字体都要有漂浮立体感」「主界面清晰继续优化」）：
+  - 新工具 `tools/art/screen_text.py`（共用）：把字从图上拆出来，做成立体字（描边 + 往右下的厚度 + 上亮下暗），影子单独一张；底图补字后锐化。
+  - `tools/art/split_title.py` 改用它：`screen_title_bg.png` 锐化，`screen_title_logo/play.png` 变立体，新增 `_shadow.png`，`screen_title_layout.json` 坐标变了。
+  - 新工具 `tools/art/split_endings.py`：好、坏结局各拆成底图 + 大字 + 小字（各带影子），位置在 `screen_end_layout.json`。两行小字原图太糊，用思源宋体粗体（开源可商用，下载地址写在工具开头，字体文件不进 git）重排。
+  - 预览 `docs/design/img/screens_2026-12-12.jpg`。自检两遍：三张逐张看了全屏和局部；好结局小字句号、坏结局「天」字的残笔已修。好结局「春」「开」底下还带着一点雪堆的残影，不仔细看不出来。
+  - `docs/tasks/T06b-screens.md` 第 1、2 步改成分层画法，加了「浮字」的写法（字浮 ±6、影子不动只变浓淡）。
+  - **注意（沃克巴蒂 15:20 那条之后）**：这次重做后主界面的坐标变了（标题字现在是 x 842、y 23），**以 `screen_title_layout.json` 为准**；结局不再用整张的 `screen_end_good.png` / `screen_end_bad.jpg`，改用拆好的层（见 `screen_end_layout.json`）。新图的 `.meta` 和沃克巴蒂说的一样，要等 Unity 打开工程时生成。
+- **下一步（沃克巴蒂）**：照 `docs/tasks/T06b-screens.md` 做，坐标运行时读 json，别抄死。
 ### 2026-12-12 15:20 · 沃克巴蒂（T06b 素材核对完成：主界面三层 + 齿轮 + 两张结局图全部可用；代码部分没动）
 
 - **本次做了**：按用户「只换图、不碰 Codex 在改的代码」的分工，只做 T06b 的**素材核对**，没有改任何 `.cs`。

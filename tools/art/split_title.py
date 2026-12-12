@@ -12,7 +12,9 @@
 为了更清楚：
   - 字的颜色统一成暖白，保留原图的飞白（干笔）纹理；
   - 字边收紧一点（透明度曲线变陡）；
-  - 字外面一圈 2 像素的深棕细描边，后面垫一层软投影，字从灯笼的暖光里跳出来。
+  - 〔2026-12-12 Claude 改〕字做成立体浮字（screen_text.build3d）：深棕描边 + 往右下的厚度 + 上亮下暗；
+    影子另存 screen_title_<logo|play>_shadow.png（和字层同大小、同位置），游戏里字浮、影子不动；
+  - 〔2026-12-12 Claude 改〕底图补完字后再锐化（screen_text.sharpen）。
 用法：python3 tools/art/split_title.py
 """
 import json
@@ -22,6 +24,10 @@ import cv2
 import numpy as np
 from PIL import Image
 from scipy import ndimage
+
+import sys
+sys.path.insert(0, os.path.dirname(__file__))
+import screen_text as st  # noqa: E402  〔2026-12-12 Claude 改〕立体字、锐化和结局图共用
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DIR = os.path.join(ROOT, "Assets", "Art", "Screens")
@@ -79,30 +85,20 @@ def build():
     logo_a, logo_near = layer(img, LOGO_BOX, NOT_TITLE, SNOW_REGIONS)
     play_a, play_near = layer(img, PLAY_BOX)
 
-    # 底图：字的位置（放宽几像素）用周围补上
+    # 底图：字的位置（放宽几像素）用周围补上；〔2026-12-12 Claude 改〕再锐化（用户：「主界面清晰继续优化」）
     hole = ndimage.binary_dilation(logo_near | play_near, iterations=3).astype(np.uint8) * 255
     bg = cv2.inpaint(img[..., ::-1].astype(np.uint8), hole, 9, cv2.INPAINT_TELEA)[..., ::-1]
+    bg = st.sharpen(bg.astype(np.float64)).round().astype(np.uint8)
     Image.fromarray(bg).save(os.path.join(DIR, "screen_title_bg.png"), optimize=True)
 
-    # 字的颜色：暖白 × 原图亮度的起伏（留住飞白），字后面垫淡投影
-    lum = img.mean(axis=2) / 255.0
-    tex = np.clip(0.88 + 0.12 * (lum - 0.85) / 0.15, 0.82, 1.0)[..., None]
+    # 〔2026-12-12 Claude 改〕字做成立体浮字（用户：「字体都要有漂浮立体感」）：正面暖白 + 深棕描边 + 往右下的厚度，影子单独一张
     layout = {"canvas": [w, h]}
-    for name, a, box, pad, shadow_alpha in (("logo", logo_a, LOGO_BOX, 28, 0.8), ("play", play_a, PLAY_BOX, 18, 0.8)):
-        # 一圈 2 像素的细描边 + 往右下偏一点的软投影，都是深棕色
-        rim = ndimage.grey_dilation(a, size=(5, 5)) * 0.55
-        sh = np.roll(ndimage.gaussian_filter(a, 9.0), (5, 3), axis=(0, 1)) * shadow_alpha
-        sh = np.maximum(sh, rim)
-        out_a = a + sh * (1.0 - a)
-        rgb = (CREAM * tex * a[..., None] + SHADOW * (sh * (1.0 - a))[..., None]) / np.maximum(out_a, 1e-4)[..., None]
-        rgba = np.dstack([np.clip(rgb, 0, 255), out_a * 255.0]).round().astype(np.uint8)
-        ys, xs = np.nonzero(out_a > 0.01)
-        x0 = max(0, xs.min() - pad)
-        y0 = max(0, ys.min() - pad)
-        x1 = min(w, xs.max() + 1 + pad)
-        y1 = min(h, ys.max() + 1 + pad)
-        Image.fromarray(rgba[y0:y1, x0:x1], "RGBA").save(os.path.join(DIR, "screen_title_%s.png" % name), optimize=True)
-        layout[name] = {"x": int(x0), "y": int(y0), "w": int(x1 - x0), "h": int(y1 - y0)}
+    for name, a, depth, blur in (("logo", logo_a, 10, 12), ("play", play_a, 5, 7)):
+        text, shadow, (x, y, bw, bh) = st.build3d(img, a, CREAM, SHADOW, (92, 56, 36), depth=depth, rim_px=2,
+                                                  shadow_alpha=0.65, shadow_blur=blur)
+        text.save(os.path.join(DIR, "screen_title_%s.png" % name), optimize=True)
+        shadow.save(os.path.join(DIR, "screen_title_%s_shadow.png" % name), optimize=True)
+        layout[name] = {"x": x, "y": y, "w": bw, "h": bh}
         print(name, layout[name])
     with open(os.path.join(DIR, "screen_title_layout.json"), "w", encoding="utf-8") as f:
         json.dump(layout, f, ensure_ascii=False, indent=2)
