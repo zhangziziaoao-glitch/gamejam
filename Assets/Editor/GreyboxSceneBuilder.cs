@@ -9,27 +9,33 @@ using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 /// <summary>
-/// T05a 白盒场景搭建器。全部通过编辑器 API 生成，不手写 Unity 序列化文件。
-/// 房子外壳是纯色方块，家具用抠好的图，大小都按猫的身高定。
-/// 布局坐标来自 ART_BIBLE 5.1（占房间宽高的百分比，原点左上，标的是物件底部中心），
-/// 由 RoomLayout 按“地板宽 / 深（猫）”和“房子占画面宽”两个滑块换算成世界坐标。
+/// T05a 场景搭建器。全部通过编辑器 API 生成，不手写 Unity 序列化文件。
+/// 〔2026-12-12 Claude 改：房间不再用方块白盒，改成一整张画好的房间图〕
+/// 房间图和布局数据在 Assets/Art/Room/：room_main.jpg（整张图）、room_main.json（地板、家具、炉口等的像素坐标）。
+/// 先跑 tools/art/cut_room.py 把图切成“屋里一层 + 会挡住猫的家具”，这里再按 JSON 摆进场景：
+///   屋外整张图（只吃屋外光）→ 屋里一层（吃屋里的光和炉火）→ 家具前景（和猫一起按脚底排前后）。
+/// 图片铺满整个画面：图高 = 画面高 10.8，像素每单位 = 图高 / 10.8。猫的身高 = 门高 / 1.6。
 /// </summary>
 public static class GreyboxSceneBuilder
 {
     private const string ArtDir = "Assets/Art/Placeholder";
     private const string ScenePath = "Assets/Scenes/Main.unity";
-    private const float ViewW = 19.2f;
     private const float ViewH = 10.8f;
 
-    // 猫身高（世界单位）。房子、家具都按它定；猫在画面里占多高由 RoomLayout 的镜头远近决定
-    private const float CatH = ViewH * 0.12f;
 
     private static Material _lit;
     private static Material _unlit;
     private static Sprite _block;
     private static Sprite _soft;
 
-    [MenuItem("GameJam/T05a Build Greybox")]
+    private const string RoomDir = "Assets/Art/Room";
+    private const string RoomJson = RoomDir + "/room_main.json";
+
+    private static RoomData _room;
+    private static float _ppu;
+    private static float _catH;
+
+    [MenuItem("GameJam/T05a Build Room")] // 〔2026-12-12 Claude 改：菜单改名，先读房间 JSON〕
     public static void Build()
     {
         EnsureFolders();
@@ -37,6 +43,13 @@ public static class GreyboxSceneBuilder
         CreateBlockTexture();
         CreateSoftTexture();
         AssetDatabase.Refresh();
+
+        _room = LoadRoom();
+        if (_room == null)
+            return;
+        _ppu = _room.height / ViewH;
+        _catH = _room.doorHeightPx / 1.6f / _ppu;
+
         ConfigureImports();
 
         _lit = CreateLitMaterial();
@@ -134,27 +147,33 @@ public static class GreyboxSceneBuilder
         UnityEngine.Object.DestroyImmediate(tex);
     }
 
+    // 〔2026-12-12 Claude 改：加房间图、屋里层、立着的东西的导入设置〕
     private static void ConfigureImports()
     {
-        // 房子外壳现在是方块（T05a 第 0 条：先定比例），旧的整张房间底图不再用
-        ConfigureSprite(ArtDir + "/room_fg_table.png", 400f, SpriteAlignment.BottomCenter, 2048, TextureImporterCompression.Uncompressed);
-
         for (int i = 0; i < 5; i++)
             ConfigureSprite(ArtDir + "/cat_side_walk_0" + i + ".png", 540f, SpriteAlignment.BottomCenter, 2048, TextureImporterCompression.Uncompressed);
 
-        string[] props = new string[]
-        {
-            "prop_woodpile", "prop_teatree", "prop_rug", "prop_bed",
-            "prop_stoolcat", "prop_hooks", "prop_thermometer", "prop_board"
-        };
-        for (int i = 0; i < props.Length; i++)
-            ConfigureSprite(ArtDir + "/" + props[i] + ".png", 540f, SpriteAlignment.BottomCenter, 2048, TextureImporterCompression.Uncompressed);
-
         ConfigureSprite(ArtDir + "/soft.png", 100f, SpriteAlignment.Center, 512, TextureImporterCompression.Uncompressed);
         ConfigureSprite(ArtDir + "/block.png", 8f, SpriteAlignment.BottomCenter, 512, TextureImporterCompression.Uncompressed);
+
+        // 房间各层：和原图同一个像素每单位、不压缩，叠起来才能严丝合缝
+        ConfigureSprite(RoomDir + "/" + _room.image, _ppu, SpriteAlignment.Center, 2048, TextureImporterCompression.Uncompressed);
+        ConfigureSprite(RoomDir + "/" + InsideFile(), _ppu, SpriteAlignment.Center, 2048, TextureImporterCompression.Uncompressed);
+        for (int i = 0; i < _room.occluders.Length; i++)
+        {
+            RoomPoly occ = _room.occluders[i];
+            RectInt box = Box(occ.points, OutlineMargin());
+            Vector2 pivot = new Vector2(0.5f, box.height > 0 ? (box.yMax - occ.sortY) / box.height : 0f);
+            ConfigureSprite(RoomDir + "/" + OccluderFile(occ), _ppu, SpriteAlignment.Custom, 2048, TextureImporterCompression.Uncompressed, pivot);
+        }
     }
 
     private static void ConfigureSprite(string path, float ppu, SpriteAlignment alignment, int maxSize, TextureImporterCompression compression)
+    {
+        ConfigureSprite(path, ppu, alignment, maxSize, compression, new Vector2(0.5f, 0.5f));
+    }
+
+    private static void ConfigureSprite(string path, float ppu, SpriteAlignment alignment, int maxSize, TextureImporterCompression compression, Vector2 pivot)
     {
         TextureImporter importer = AssetImporter.GetAtPath(path) as TextureImporter;
         if (importer == null)
@@ -175,6 +194,7 @@ public static class GreyboxSceneBuilder
         TextureImporterSettings settings = new TextureImporterSettings();
         importer.ReadTextureSettings(settings);
         settings.spriteAlignment = (int)alignment;
+        settings.spritePivot = pivot;
         settings.spriteMeshType = SpriteMeshType.FullRect;
         importer.SetTextureSettings(settings);
 
@@ -257,48 +277,145 @@ public static class GreyboxSceneBuilder
         return material;
     }
 
-    // ---------- 房间搭建小工具（尺寸都以猫身高为单位）----------
+    // ---------- 房间图的数据和坐标换算 ----------〔2026-12-12 Claude 新建〕
 
-    private static Color Hex(string hex)
+    [System.Serializable]
+    private sealed class RoomPoly
     {
-        Color c;
-        return ColorUtility.TryParseHtmlString(hex, out c) ? c : Color.magenta;
+        public string name;
+        public float sortY;
+        public float scale; // 〔2026-12-12 Claude 改〕不写 = 0，按 1 处理
+        public float[] points;
     }
 
-    /// <summary>外壳方块：大小和位置由 RoomLayout 定，这里只定颜色和层。</summary>
-    private static SpriteRenderer MakeBlock(string name, string layer, int order, string hex, Transform parent)
+    [System.Serializable]
+    private sealed class RoomData
     {
-        return MakeSprite(name, _block, Vector2.zero, Vector2.one, layer, Hex(hex), parent, order, _lit).GetComponent<SpriteRenderer>();
+        public string image;
+        public int width;
+        public int height;
+        public float doorHeightPx;
+        public float[] house;
+        public float[] floor;
+        public float[] fireplace;
+        public RoomPoly[] blockers;
+        public RoomPoly[] occluders;
+        public float[] fireMouth;
+        public float[] chimneyTop;
+        public float[] lantern;
+        public float[] playerStart;
+        public float[] cleanRect;
+        public float[] demo;
+        public int outlinePx; // 〔2026-12-12 Claude 改〕立着的东西外面描的轮廓宽度（像素）
     }
 
-    /// <summary>固定大小的方块（门、窗、壁炉），底部中心对齐。</summary>
-    private static Transform BlockAt(string name, string layer, int order, string hex, Vector2 sizeCats, Transform parent)
+    private static RoomData LoadRoom()
     {
-        return MakeSprite(name, _block, Vector2.zero, sizeCats * CatH, layer, Hex(hex), parent, order, _lit).transform;
+        if (!File.Exists(RoomJson))
+        {
+            Debug.LogError("T05a: 找不到 " + RoomJson);
+            return null;
+        }
+
+        RoomData data = JsonUtility.FromJson<RoomData>(File.ReadAllText(RoomJson));
+        if (data == null || data.width <= 0 || data.height <= 0 || data.floor == null || data.occluders == null || data.blockers == null)
+        {
+            Debug.LogError("T05a: " + RoomJson + " 内容不完整");
+            return null;
+        }
+
+        string missing = null;
+        if (AssetDatabase.LoadAssetAtPath<Texture2D>(RoomDir + "/" + InsideFile(data)) == null)
+            missing = InsideFile(data);
+        for (int i = 0; i < data.occluders.Length && missing == null; i++)
+        {
+            if (AssetDatabase.LoadAssetAtPath<Texture2D>(RoomDir + "/" + OccluderFile(data.occluders[i])) == null)
+                missing = OccluderFile(data.occluders[i]);
+        }
+        if (missing != null)
+        {
+            Debug.LogError("T05a: 缺少 " + RoomDir + "/" + missing + "，先在仓库根目录跑 python3 tools/art/cut_room.py " + RoomJson);
+            return null;
+        }
+
+        return data;
     }
 
-    private static Sprite LoadProp(string file)
+    private static string InsideFile()
     {
-        Sprite sprite = AssetDatabase.LoadAssetAtPath<Sprite>(ArtDir + "/" + file + ".png");
-        if (sprite == null)
-            Debug.LogWarning("T05a: 找不到 " + ArtDir + "/" + file + ".png，先用灰方块代替");
-        return sprite;
+        return InsideFile(_room);
     }
 
-    /// <summary>按宽度缩放，高度跟着图的比例走（图不变形）。</summary>
-    private static Vector2 WidthFit(Sprite sprite, float widthCats)
+    private static string InsideFile(RoomData data)
     {
-        Vector2 n = sprite.bounds.size;
-        float wv = widthCats * CatH;
-        return new Vector2(wv, n.x > 0.0001f ? wv * n.y / n.x : wv);
+        return Path.GetFileNameWithoutExtension(data.image) + "_inside.png";
+    }
+
+    private static string OccluderFile(RoomPoly occ)
+    {
+        return "occ_" + occ.name.ToLowerInvariant() + ".png";
+    }
+
+    /// <summary>图片像素（原点左上）换成世界坐标（原点在画面中心）。</summary>
+    private static Vector2 W(float px, float py)
+    {
+        return new Vector2((px - _room.width * 0.5f) / _ppu, (_room.height * 0.5f - py) / _ppu);
+    }
+
+    private static Vector2 W(float[] xy)
+    {
+        return W(xy[0], xy[1]);
+    }
+
+    private static Vector2[] WPoints(float[] flat)
+    {
+        Vector2[] pts = new Vector2[flat.Length / 2];
+        for (int i = 0; i < pts.Length; i++)
+            pts[i] = W(flat[i * 2], flat[i * 2 + 1]);
+        return pts;
+    }
+
+    /// <summary>
+    /// 外接矩形，算法和 tools/art/cut_room.py 的 bbox() 一样（取整数，往外扩 margin，夹在图内）。
+    /// 〔2026-12-12 Claude 改：加 margin，给描出来的轮廓留位置〕
+    /// </summary>
+    private static RectInt Box(float[] flat, int margin)
+    {
+        float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
+        for (int i = 0; i < flat.Length; i += 2)
+        {
+            minX = Mathf.Min(minX, flat[i]);
+            maxX = Mathf.Max(maxX, flat[i]);
+            minY = Mathf.Min(minY, flat[i + 1]);
+            maxY = Mathf.Max(maxY, flat[i + 1]);
+        }
+        int x0 = Mathf.Max(0, (int)minX - margin);
+        int y0 = Mathf.Max(0, (int)minY - margin);
+        int x1 = Mathf.Min(_room.width, (int)maxX + margin);
+        int y1 = Mathf.Min(_room.height, (int)maxY + margin);
+        return new RectInt(x0, y0, x1 - x0, y1 - y0);
+    }
+
+    /// <summary>立着的东西的图比多边形大一圈：轮廓宽 + 1 像素（和 cut_room.py 一致）。</summary>
+    private static int OutlineMargin()
+    {
+        return _room.outlinePx > 0 ? _room.outlinePx + 1 : 0;
+    }
+
+    private static PolygonCollider2D MakePolygon(string name, float[] flat, Transform parent)
+    {
+        GameObject go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        PolygonCollider2D collider = go.AddComponent<PolygonCollider2D>();
+        collider.points = WPoints(flat);
+        return collider;
     }
 
     /// <summary>按高度缩放，宽度跟着图的比例走（图不变形）。</summary>
-    private static Vector2 HeightFit(Sprite sprite, float heightCats)
+    private static Vector2 HeightFit(Sprite sprite, float heightWorld)
     {
         Vector2 n = sprite.bounds.size;
-        float hv = heightCats * CatH;
-        return new Vector2(n.y > 0.0001f ? hv * n.x / n.y : hv, hv);
+        return new Vector2(n.y > 0.0001f ? heightWorld * n.x / n.y : heightWorld, heightWorld);
     }
 
     /// <summary>和猫同层的东西按脚底（轴心）排前后，不按图中心。</summary>
@@ -307,52 +424,6 @@ public static class GreyboxSceneBuilder
         SpriteRenderer sr = go.GetComponent<SpriteRenderer>();
         if (sr != null)
             sr.spriteSortPoint = SpriteSortPoint.Pivot;
-    }
-
-    /// <summary>
-    /// 摆一件抠好的家具图。widthCats > 0 按宽缩放，否则按 heightCats 缩放；图不变形。
-    /// 找不到图时用灰方块代替，场景照样能搭。
-    /// </summary>
-    private static Transform Prop(string name, string file, float widthCats, float heightCats, string layer, int order, Transform parent)
-    {
-        Sprite sprite = LoadProp(file);
-        GameObject go;
-        if (sprite == null)
-        {
-            Vector2 size = new Vector2(widthCats > 0f ? widthCats : heightCats * 0.6f, heightCats > 0f ? heightCats : widthCats * 0.8f);
-            go = MakeSprite(name, _block, Vector2.zero, size * CatH, layer, Hex("#808080"), parent, order, _lit);
-        }
-        else
-        {
-            Vector2 size = widthCats > 0f ? WidthFit(sprite, widthCats) : HeightFit(sprite, heightCats);
-            go = MakeSprite(name, sprite, Vector2.zero, size, layer, Color.white, parent, order, _lit);
-        }
-
-        if (layer == "Characters")
-            SortByFeet(go);
-        return go.transform;
-    }
-
-    /// <summary>登记给 RoomLayout：布局点（%）+ 偏移（猫）+ 夹边半宽（猫）。</summary>
-    private static void Add(RoomLayout layout, string label, Transform target, float px, float py,
-        float offsetXCats, float offsetYCats, float halfWidthCats)
-    {
-        RoomLayout.Item item = new RoomLayout.Item();
-        item.label = label;
-        item.target = target;
-        item.layout = new Vector2(px, py);
-        item.offsetCats = new Vector2(offsetXCats, offsetYCats);
-        item.halfWidthCats = halfWidthCats;
-        layout.items.Add(item);
-    }
-
-    /// <summary>家具脚下挡路的那块地：底边和家具底边对齐。</summary>
-    private static BoxCollider2D Footprint(RoomLayout layout, string name, Vector2 sizeCats, float px, float py,
-        float offsetXCats, float halfWidthCats, Transform parent)
-    {
-        BoxCollider2D collider = MakeCollider(name, Vector2.zero, sizeCats * CatH, parent);
-        Add(layout, null, collider.transform, px, py, offsetXCats, sizeCats.y * 0.5f, halfWidthCats);
-        return collider;
     }
 
     private static GameObject MakeSprite(string name, Sprite sprite, Vector2 bottomCenter, Vector2 size,
@@ -376,17 +447,6 @@ public static class GreyboxSceneBuilder
         go.transform.position = new Vector3(bottomCenter.x, bottomCenter.y, 0f);
 
         return go;
-    }
-
-    private static BoxCollider2D MakeCollider(string name, Vector2 center, Vector2 size, Transform parent)
-    {
-        GameObject go = new GameObject(name);
-        go.transform.SetParent(parent, false);
-        go.transform.position = new Vector3(center.x, center.y, 0f);
-
-        BoxCollider2D collider = go.AddComponent<BoxCollider2D>();
-        collider.size = size;
-        return collider;
     }
 
     private static Sprite[] LoadFrames(string prefix, int count)
@@ -465,6 +525,7 @@ public static class GreyboxSceneBuilder
         return profile;
     }
 
+    // 〔2026-12-12 Claude 改：整段重写。房间改成一整张图分层摆放，去掉方块白盒和 RoomLayout 滑块〕
     private static void BuildScene()
     {
         Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
@@ -488,11 +549,14 @@ public static class GreyboxSceneBuilder
             GameObject camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
             cam = camGo.AddComponent<Camera>();
-            camGo.transform.position = new Vector3(0f, 0f, -10f);
         }
 
+        // 图高正好铺满画面
+        float viewH = _room.height / _ppu;
+        float viewW = viewH * 16f / 9f;
         cam.orthographic = true;
-        cam.orthographicSize = 5.4f;
+        cam.orthographicSize = viewH * 0.5f;
+        cam.transform.position = new Vector3(0f, 0f, -10f);
         cam.clearFlags = CameraClearFlags.SolidColor;
         Color bg;
         if (ColorUtility.TryParseHtmlString("#1E1F38", out bg))
@@ -503,203 +567,128 @@ public static class GreyboxSceneBuilder
             camData = cam.gameObject.AddComponent<UniversalAdditionalCameraData>();
         camData.renderPostProcessing = true;
 
-        Sprite table = AssetDatabase.LoadAssetAtPath<Sprite>(ArtDir + "/room_fg_table.png");
+        Sprite outsideSprite = AssetDatabase.LoadAssetAtPath<Sprite>(RoomDir + "/" + _room.image);
+        Sprite insideSprite = AssetDatabase.LoadAssetAtPath<Sprite>(RoomDir + "/" + InsideFile());
         Sprite[] walkFrames = LoadFrames("cat_side_walk_", 5);
-        if (table == null || _block == null || _soft == null || walkFrames[0] == null)
+        if (outsideSprite == null || insideSprite == null || _block == null || _soft == null || walkFrames[0] == null)
         {
-            Debug.LogError("T05a: 缺少素材（桌子、猫走路帧、block.png 或 soft.png），先跑一次 GameJam/T05a Slice Art");
+            Debug.LogError("T05a: 缺少素材（房间图、屋里层、猫走路帧、block.png 或 soft.png）");
             return;
         }
 
         GameObject world = new GameObject("World");
-        GameObject roomGo = new GameObject("Room");
-        roomGo.transform.SetParent(world.transform, false);
-        RoomLayout layout = roomGo.AddComponent<RoomLayout>();
-        layout.catHeight = CatH;
-        layout.cam = cam;
-
-        GameObject blockersRoot = new GameObject("Blockers");
-        blockersRoot.transform.SetParent(world.transform, false);
         Transform w = world.transform;
+        GameObject roomGo = new GameObject("Room");
+        roomGo.transform.SetParent(w, false);
+        Transform room = roomGo.transform;
+        GameObject blockersRoot = new GameObject("Blockers");
+        blockersRoot.transform.SetParent(w, false);
 
-        // ---- 房子外壳：纯色方块，位置和大小由 RoomLayout 按滑块算 ----
-        // 屋外雪地：只接收屋外光
-        layout.snowGround = MakeBlock("SnowGround", "Default", -5, "#CCCAD5", w);
-        layout.backWall = MakeBlock("BackWall", "Background", 0, "#7A5E4A", w);
-        layout.leftWall = MakeBlock("LeftWall", "Background", 1, "#6E5442", w);
-        layout.rightWall = MakeBlock("RightWall", "Background", 1, "#6E5442", w);
-        layout.floorBlock = MakeBlock("FloorBlock", "Floor", 0, "#B39074", w);
-        layout.frontWall = MakeBlock("FrontWall", "Foreground", -1, "#5A4434", w);
+        // ---- 第 1 层 屋外：整张图，Default 层，只吃屋外光（ART_BIBLE 5.2）----
+        MakeLayer("Outside", outsideSprite, "Default", -5, room);
 
-        BoxCollider2D floor = MakeCollider("Floor", Vector2.zero, Vector2.one, w);
-        layout.floorCollider = floor;
+        // 落雪三层：也在 Default 层，被屋里那层盖住，只在屋外露出来
+        Vector3 snowTop = new Vector3(0f, viewH * 0.5f + 0.3f, 0f);
+        Vector2 snowBox = new Vector2(viewW * 1.1f, 0.4f);
+        MakeParticles("SnowFar", w, snowTop, "Default", 1,
+            22f, 0.9f, 1.4f, 0.05f, 0.08f, 9f, new Color(0.86f, 0.88f, 0.95f, 0.55f), snowBox);
+        MakeParticles("SnowMid", w, snowTop, "Default", 1,
+            14f, 1.4f, 2.1f, 0.09f, 0.14f, 7f, new Color(0.90f, 0.92f, 0.97f, 0.7f), snowBox);
+        MakeParticles("SnowNear", w, snowTop, "Default", 1,
+            7f, 2.0f, 3.0f, 0.16f, 0.24f, 5.5f, new Color(0.94f, 0.95f, 0.98f, 0.8f), snowBox);
 
-        // 落雪三层：在 Default 层，被房子挡住，只在屋外露出来
-        layout.snow.Add(MakeParticles("SnowFar", w, Vector3.zero, "Default", 1,
-            22f, 0.9f, 1.4f, 0.05f, 0.08f, 9f, new Color(0.86f, 0.88f, 0.95f, 0.55f), new Vector2(ViewW, 0.4f)));
-        layout.snow.Add(MakeParticles("SnowMid", w, Vector3.zero, "Default", 1,
-            14f, 1.4f, 2.1f, 0.09f, 0.14f, 7f, new Color(0.90f, 0.92f, 0.97f, 0.7f), new Vector2(ViewW, 0.4f)));
-        layout.snow.Add(MakeParticles("SnowNear", w, Vector3.zero, "Default", 1,
-            7f, 2.0f, 3.0f, 0.16f, 0.24f, 5.5f, new Color(0.94f, 0.95f, 0.98f, 0.8f), new Vector2(ViewW, 0.4f)));
+        // ---- 第 2 层 屋里：墙 + 地板 + 贴墙的小东西，Floor 层，吃屋里的光和炉火 ----
+        MakeLayer("Inside", insideSprite, "Floor", 0, room);
 
-        // ---- 门、窗、壁炉：先用方块，标上名字（尺寸以猫身高为单位）----
-        // 门在左墙带正中，高约 1.6 个猫；侧墙是斜着看的，门画得窄
-        // （墙、壁炉、门窗在 Background 层，比地板低一层，所以都不能伸进地板范围，否则被地板盖住）
-        Add(layout, "门", BlockAt("Door", "Background", 2, "#4A372C", new Vector2(0.45f, 1.6f), w), 3f, 48f, 0f, 0f, 0f);
-        // 窗嵌在后墙上
-        Add(layout, "窗", BlockAt("Window", "Background", 2, "#3A4060", new Vector2(1.3f, 0.8f), w), 36f, 26f, 0f, 0f, 0.65f);
+        // ---- 第 3 层 立着的东西：每件一张图，和猫同在 Characters 层，按脚底线排前后 ----
+        // 图片的轴心在它的脚底线（sortY）上，摆在 W(外接矩形中心 x, sortY)，像素和底图严丝合缝。
+        // 猫的脚比这条线高（更靠里）→ 猫被它挡住；猫的脚比这条线低（更靠外）→ 猫挡住它。
+        int outline = OutlineMargin();
+        GameObject occRoot = new GameObject("StandingObjects");
+        occRoot.transform.SetParent(room, false);
+        for (int i = 0; i < _room.occluders.Length; i++)
+        {
+            RoomPoly occ = _room.occluders[i];
+            Sprite sprite = AssetDatabase.LoadAssetAtPath<Sprite>(RoomDir + "/" + OccluderFile(occ));
+            if (sprite == null)
+                continue;
+            RectInt box = Box(occ.points, outline);
+            GameObject go = MakeLayer(occ.name, sprite, "Characters", 0, occRoot.transform);
+            go.transform.position = W(box.x + box.width * 0.5f, occ.sortY);
+            // scale 不写就是 1；大于 1 时以脚底线中点为中心放大，原图那件会被盖住
+            float s = occ.scale > 0f ? occ.scale : 1f;
+            go.transform.localScale = new Vector3(s, s, 1f);
+            SortByFeet(go);
+        }
 
-        // 壁炉：贴着后墙底边立着（白盒先不做凸出来的炉台）；炉口、烟囱、火光、烟都跟着它走
-        const float FireHalf = 0.75f;
-        Vector2 fireplaceSize = new Vector2(1.5f, 1.5f);
-        Add(layout, "壁炉", BlockAt("Fireplace", "Background", 3, "#8A8580", fireplaceSize, w), 62f, 31f, 0f, 0f, FireHalf);
-        Add(layout, null, BlockAt("Chimney", "Background", 2, "#7E7974", new Vector2(0.55f, 0.5f), w), 62f, 31f, 0f, fireplaceSize.y - 0.05f, FireHalf);
-        Add(layout, null, BlockAt("FireMouthBlock", "Background", 4, "#2A1E1A", new Vector2(0.8f, 0.6f), w), 62f, 31f, 0f, 0.05f, FireHalf);
-
-        GameObject mouth = new GameObject("FireMouth");
-        mouth.transform.SetParent(w, false);
-        Add(layout, null, mouth.transform, 62f, 31f, 0f, 0.35f, FireHalf);
-        layout.fireMouth = mouth.transform;
-
-        // 壁炉的碰撞：整块（点它添柴；底边压进地板一点点，猫走到炉前就停）
-        BoxCollider2D fireplace = MakeCollider("FireplaceCollider", Vector2.zero, fireplaceSize * CatH, blockersRoot.transform);
-        Add(layout, null, fireplace.transform, 62f, 31f, 0f, fireplaceSize.y * 0.5f, FireHalf);
-
-        // 炉口发光：柔和光斑，不是实心方块
-        GameObject glowGo = MakeSprite("FireGlow", _soft, Vector2.zero, new Vector2(1.2f, 1.2f) * CatH,
-            "FX", Color.white, w, 1, CreateGlowMaterial());
-        Add(layout, null, glowGo.transform, 62f, 31f, 0f, 0.35f, FireHalf);
-        SpriteRenderer glow = glowGo.GetComponent<SpriteRenderer>();
-
-        // 烟囱冒烟
-        ParticleSystem smoke = MakeParticles("ChimneySmoke", w, Vector3.zero, "FX", 2,
-            3.5f, 0.35f, 0.6f, 0.25f, 0.5f, 4.5f, new Color(0.72f, 0.72f, 0.78f, 0.35f), new Vector2(0.15f, 0.1f));
-        Add(layout, null, smoke.transform, 62f, 31f, 0f, fireplaceSize.y + 0.45f, FireHalf);
-
-        // ---- 墙带上的小件（玩家走不到）----
-        Add(layout, null, Prop("Hooks", "prop_hooks", 0f, 0.85f, "Props", 0, w), 93f, 38f, 0f, 0f, 0f);
-        // 温度计挂在壁炉右边的墙上，横向跟着壁炉走
-        Add(layout, null, Prop("Thermometer", "prop_thermometer", 0f, 0.6f, "Props", 0, w), 62f, 22f, FireHalf + 0.25f, 0f, FireHalf);
-        // 木牌挂在后墙左角（房子缩小后门上方放不下）
-        Add(layout, null, Prop("Board", "prop_board", 0.5f, 0f, "Props", 0, w), 14f, 24f, 0f, 0f, 0.25f);
-
-        // ---- 地上的家具：大小按猫定，和猫同一层，按脚底 Y 排序 ----
-        // 地毯压成 2:1 的椭圆，铺在地板上
-        GameObject rug = MakeSprite("Rug", LoadProp("prop_rug"), Vector2.zero, new Vector2(2.2f, 1.1f) * CatH,
-            "Floor", Color.white, w, 1, _lit);
-        Add(layout, null, rug.transform, 18f, 62f, 0f, 0f, 1.1f);
-
-        GameObject tableGo = MakeSprite("Table", table, Vector2.zero, WidthFit(table, 1.85f), "Characters", Color.white, w, 0, _lit);
-        SortByFeet(tableGo);
-        Add(layout, null, tableGo.transform, 38f, 76f, 0f, 0f, 0.925f);
-
-        // 凳子紧挨桌子右边，横向跟着桌子走
-        Add(layout, null, Prop("StoolCat", "prop_stoolcat", 0.85f, 0f, "Characters", 0, w), 38f, 80f, 1.425f, 0f, 0.925f);
-        Add(layout, null, Prop("Bed", "prop_bed", 1.7f, 0f, "Characters", 0, w), 84f, 80f, 0f, 0f, 0.85f);
-        // 柴堆在壁炉右边地上，横向跟着壁炉走
-        Add(layout, null, Prop("Woodpile", "prop_woodpile", 1.0f, 0f, "Characters", 0, w), 62f, 42f, FireHalf + 0.55f, 0f, FireHalf);
-        Add(layout, null, Prop("TeaTree", "prop_teatree", 0f, 1.2f, "Characters", 0, w), 26f, 38f, 0f, 0f, 0.4f);
-
-        // 挡路的只是家具脚下那块地（猫能走到桌子、床后面，被它们挡住）
+        // ---- 走路范围和挡路 ----
+        PolygonCollider2D floor = MakePolygon("Floor", _room.floor, w);
+        PolygonCollider2D fireplace = MakePolygon("Fireplace", _room.fireplace, blockersRoot.transform);
         List<Collider2D> blockers = new List<Collider2D>();
         blockers.Add(fireplace);
-        blockers.Add(Footprint(layout, "TableCollider", new Vector2(1.55f, 0.35f), 38f, 76f, 0f, 0.925f, blockersRoot.transform));
-        blockers.Add(Footprint(layout, "StoolsCollider", new Vector2(0.7f, 0.3f), 38f, 80f, 1.425f, 0.925f, blockersRoot.transform));
-        blockers.Add(Footprint(layout, "BedCollider", new Vector2(1.5f, 0.8f), 84f, 80f, 0f, 0.85f, blockersRoot.transform));
-        blockers.Add(Footprint(layout, "WoodpileCollider", new Vector2(0.9f, 0.4f), 62f, 42f, FireHalf + 0.55f, FireHalf, blockersRoot.transform));
-        blockers.Add(Footprint(layout, "TeaTreeCollider", new Vector2(0.45f, 0.25f), 26f, 38f, 0f, 0.4f, blockersRoot.transform));
+        for (int i = 0; i < _room.blockers.Length; i++)
+            blockers.Add(MakePolygon(_room.blockers[i].name + "Footprint", _room.blockers[i].points, blockersRoot.transform));
 
-        // 暗处排线叠加：盖住整间屋，地板中间留干净（位置由 RoomLayout 算）
+        // ---- 炉火：发光、烟、火光 ----
+        Vector2 mouth = W(_room.fireMouth);
+        GameObject glowGo = MakeSprite("FireGlow", _soft, mouth, new Vector2(1f, 1f) * _catH,
+            "FX", Color.white, w, 1, CreateGlowMaterial());
+        SpriteRenderer glow = glowGo.GetComponent<SpriteRenderer>();
+
+        MakeParticles("ChimneySmoke", w, W(_room.chimneyTop), "FX", 2,
+            3.5f, 0.35f, 0.6f, 0.25f, 0.5f, 4.5f, new Color(0.72f, 0.72f, 0.78f, 0.35f), new Vector2(0.15f, 0.1f));
+
+        // 暗处排线叠加：盖住房子范围，地板中间留一块干净的
         Material hatch = CreateHatchMaterial();
-        GameObject hatchGo = MakeSprite("HatchOverlay", _block, Vector2.zero, Vector2.one,
+        RectInt houseBox = Box(_room.house, 0);
+        Vector2 houseSize = new Vector2(houseBox.width, houseBox.height) / _ppu;
+        GameObject hatchGo = MakeSprite("HatchOverlay", _block, W(houseBox.x + houseBox.width * 0.5f, houseBox.yMax), houseSize,
             "Foreground", Color.white, w, 0, hatch);
-        layout.hatchOverlay = hatchGo.GetComponent<SpriteRenderer>();
-        layout.hatchMaterial = hatch;
-        // 找不到排线着色器时关掉这层，不然会是一块白板盖住整间屋
-        layout.hatchOverlay.enabled = hatch != null;
+        hatchGo.GetComponent<SpriteRenderer>().enabled = hatch != null;
+        if (hatch != null && _room.cleanRect != null && _room.cleanRect.Length >= 4)
+        {
+            Vector2 c = W(_room.cleanRect[0], _room.cleanRect[1]);
+            hatch.SetVector("_CleanRect", new Vector4(c.x, c.y, _room.cleanRect[2] / _ppu, _room.cleanRect[3] / _ppu));
+            EditorUtility.SetDirty(hatch); // 改的是材质资源，要标脏才会存盘
+        }
 
-        // ---- 玩家：侧面走路 5 帧，身高 = 1 个猫 ----
-        GameObject playerGo = MakeSprite("Player", walkFrames[0], Vector2.zero, HeightFit(walkFrames[0], 1f),
+        // ---- 玩家：侧面走路 5 帧，身高 = 门高 / 1.6 ----
+        GameObject playerGo = MakeSprite("Player", walkFrames[0], W(_room.playerStart), HeightFit(walkFrames[0], _catH),
             "Characters", Color.white, w, 0, _lit);
         SortByFeet(playerGo);
         SpriteRenderer playerRenderer = playerGo.GetComponent<SpriteRenderer>();
         // 碰撞框只框脚下一小块（本地坐标，要除掉精灵的缩放）
         float playerScale = playerGo.transform.localScale.y;
         BoxCollider2D playerCollider = playerGo.AddComponent<BoxCollider2D>();
-        playerCollider.size = new Vector2(0.4f * CatH, 0.2f * CatH) / playerScale;
-        playerCollider.offset = new Vector2(0f, 0.1f * CatH) / playerScale;
-        layout.player = playerGo.transform;
+        playerCollider.size = new Vector2(0.4f * _catH, 0.2f * _catH) / playerScale;
+        playerCollider.offset = new Vector2(0f, 0.1f * _catH) / playerScale;
 
         SpriteAnimator animator = playerGo.AddComponent<SpriteAnimator>();
         animator.target = playerRenderer;
         animator.frames = walkFrames;
         animator.fps = 10f;
 
-        // 灯光：屋外光 / 屋里环境光 / 墙光 三套，各照各的层（ART_BIBLE 9.1）
+        // ---- 灯光：屋外光只照 Default；屋里环境光照屋里各层；炉火和马灯照屋里（ART_BIBLE 9.1）----
         string[] indoorLayers = new string[] { "Floor", "Props", "Characters", "Foreground", "FX" };
+        Color dayColor = new Color(0.604f, 0.651f, 0.737f, 1f);
 
-        GameObject outdoorGo = new GameObject("OutdoorLight");
-        outdoorGo.transform.SetParent(world.transform, false);
-        Light2D outdoorLight = outdoorGo.AddComponent<Light2D>();
-        outdoorLight.lightType = Light2D.LightType.Global;
-        outdoorLight.intensity = 0.75f;
-        outdoorLight.color = new Color(0.604f, 0.651f, 0.737f, 1f);
-        outdoorLight.AddTargetSortingLayer("Default");
-
-        GameObject indoorGo = new GameObject("IndoorAmbient");
-        indoorGo.transform.SetParent(world.transform, false);
-        Light2D indoorLight = indoorGo.AddComponent<Light2D>();
-        indoorLight.lightType = Light2D.LightType.Global;
-        indoorLight.intensity = 0.5f;
-        indoorLight.color = new Color(0.604f, 0.651f, 0.737f, 1f);
-        for (int i = 0; i < indoorLayers.Length; i++)
-            indoorLight.AddTargetSortingLayer(indoorLayers[i]);
-
-        GameObject wallGo = new GameObject("WallLight");
-        wallGo.transform.SetParent(world.transform, false);
-        Light2D wallLight = wallGo.AddComponent<Light2D>();
-        wallLight.lightType = Light2D.LightType.Global;
-        wallLight.intensity = 0.3f;
-        wallLight.color = new Color(0.604f, 0.651f, 0.737f, 1f);
-        wallLight.AddTargetSortingLayer("Background");
+        Light2D outdoorLight = MakeGlobalLight("OutdoorLight", w, 0.75f, dayColor, new string[] { "Default" });
+        Light2D indoorLight = MakeGlobalLight("IndoorAmbient", w, 0.5f, dayColor, indoorLayers);
+        // 墙已经和地板在同一张“屋里”图上，这盏只照 Background 层（现在是空的，留给以后单独的墙件）
+        Light2D wallLight = MakeGlobalLight("WallLight", w, 0.3f, dayColor, new string[] { "Background" });
 
         string[] fireLayers = new string[] { "Floor", "Props", "Characters" };
-
-        GameObject fireGo = new GameObject("FireLight");
-        fireGo.transform.SetParent(world.transform, false);
-        Add(layout, null, fireGo.transform, 62f, 31f, 0f, 0.5f, FireHalf);
-        Light2D fireLight = fireGo.AddComponent<Light2D>();
-        fireLight.lightType = Light2D.LightType.Point;
-        fireLight.color = new Color(1f, 0.690f, 0.400f, 1f);
-        fireLight.intensity = 0f;
-        fireLight.falloffIntensity = 0.7f;
-        fireLight.pointLightInnerRadius = 0.4f;
-        fireLight.pointLightOuterRadius = 2f;
-        for (int i = 0; i < fireLayers.Length; i++)
-            fireLight.AddTargetSortingLayer(fireLayers[i]);
-
-        GameObject lanternGo = new GameObject("LanternLight");
-        lanternGo.transform.SetParent(world.transform, false);
-        // 马灯在桌子右端
-        Add(layout, null, lanternGo.transform, 38f, 76f, 0.7f, 0.72f, 0.925f);
-        Light2D lanternLight = lanternGo.AddComponent<Light2D>();
-        lanternLight.lightType = Light2D.LightType.Point;
-        lanternLight.color = new Color(1f, 0.690f, 0.400f, 1f);
-        lanternLight.intensity = 0.25f;
-        lanternLight.falloffIntensity = 0.7f;
-        lanternLight.pointLightInnerRadius = 0.3f;
-        lanternLight.pointLightOuterRadius = 1.2f;
-        for (int i = 0; i < fireLayers.Length; i++)
-            lanternLight.AddTargetSortingLayer(fireLayers[i]);
+        Light2D fireLight = MakePointLight("FireLight", w, mouth, 0f, 0.4f, 2f, fireLayers);
+        Light2D lanternLight = MakePointLight("LanternLight", w, W(_room.lantern), 0.25f, 0.3f, 1.2f, fireLayers);
 
         // 后期：暗角 + 调色
         GameObject volumeGo = new GameObject("PostProcess");
-        volumeGo.transform.SetParent(world.transform, false);
+        volumeGo.transform.SetParent(w, false);
         Volume volume = volumeGo.AddComponent<Volume>();
         volume.isGlobal = true;
         volume.profile = CreatePostProcessProfile();
 
-        // 控制器 + 声音
+        // ---- 控制器 + 声音 ----
         GameObject controllerGo = new GameObject("GreyboxController");
         GreyboxController controller = controllerGo.AddComponent<GreyboxController>();
         controller.cam = cam;
@@ -716,45 +705,87 @@ public static class GreyboxSceneBuilder
         controller.indoorLight = indoorLight;
         controller.wallLight = wallLight;
         controller.glowSprite = glow;
-        controller.glowMaterial = glowGo.GetComponent<SpriteRenderer>().sharedMaterial;
+        controller.glowMaterial = glow.sharedMaterial;
         controller.hatchMaterial = hatch;
-        controller.layout = layout;
         controller.glowBaseScale = glowGo.transform.localScale;
         controller.playerBaseScale = playerGo.transform.localScale;
+        controller.firePosition = mouth;
+        // 火光外半径上限 = 画面宽的一半；猫横穿整块地板 0.6 秒（TASKS T05a 要求 ≤ 0.8 秒）
+        controller.fireRadiusMax = viewW * 0.5f;
+        controller.moveSpeed = floor.bounds.size.x / 0.6f;
 
-        AudioSource fireSource = controllerGo.AddComponent<AudioSource>();
-        fireSource.clip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/fire_loop.wav");
-        fireSource.loop = true;
-        fireSource.playOnAwake = false;
-        fireSource.volume = 0f;
-        controller.fireSource = fireSource;
-
-        AudioSource windSource = controllerGo.AddComponent<AudioSource>();
-        windSource.clip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/wind_loop.wav");
-        windSource.loop = true;
-        windSource.playOnAwake = false;
-        windSource.volume = 0.5f;
-        controller.windSource = windSource;
-
-        AudioSource bgmSource = controllerGo.AddComponent<AudioSource>();
-        bgmSource.clip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/bgm_loop.wav");
-        bgmSource.loop = true;
-        bgmSource.playOnAwake = false;
-        bgmSource.volume = 0.35f;
-        controller.bgmSource = bgmSource;
+        controller.fireSource = MakeLoop(controllerGo, "Assets/Audio/fire_loop.wav", 0f);
+        controller.windSource = MakeLoop(controllerGo, "Assets/Audio/wind_loop.wav", 0.5f);
+        controller.bgmSource = MakeLoop(controllerGo, "Assets/Audio/bgm_loop.wav", 0.35f);
 
         GreyboxCapture capture = controllerGo.AddComponent<GreyboxCapture>();
         capture.controller = controller;
-
-        // 按上次拖好的比例（没有就用默认）摆一遍，存进场景
-        layout.controller = controller;
-        layout.LoadSaved();
-        layout.Apply();
+        if (_room.demo != null)
+        {
+            capture.demoPoints = new Vector2[_room.demo.Length / 2];
+            for (int i = 0; i < capture.demoPoints.Length; i++)
+                capture.demoPoints[i] = W(_room.demo[i * 2], _room.demo[i * 2 + 1]);
+        }
 
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene, ScenePath);
         AssetDatabase.SaveAssets();
 
-        Debug.Log("T05a: 白盒场景搭建完成，物件 " + world.GetComponentsInChildren<SpriteRenderer>().Length + " 个精灵");
+        Debug.Log("T05a: 房间场景搭建完成，立着的东西 " + occRoot.transform.childCount + " 件，挡路 " + blockers.Count + " 块");
+    }
+
+    /// <summary>房间的一层图：轴心已经在导入设置里定好，这里只管放进场景、上灯光材质。</summary>
+    private static GameObject MakeLayer(string name, Sprite sprite, string layer, int order, Transform parent)
+    {
+        GameObject go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = sprite;
+        if (_lit != null)
+            sr.material = _lit;
+        sr.sortingLayerName = layer;
+        sr.sortingOrder = order;
+        return go;
+    }
+
+    private static Light2D MakeGlobalLight(string name, Transform parent, float intensity, Color color, string[] layers)
+    {
+        GameObject go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        Light2D light = go.AddComponent<Light2D>();
+        light.lightType = Light2D.LightType.Global;
+        light.intensity = intensity;
+        light.color = color;
+        for (int i = 0; i < layers.Length; i++)
+            light.AddTargetSortingLayer(layers[i]);
+        return light;
+    }
+
+    private static Light2D MakePointLight(string name, Transform parent, Vector2 position, float intensity,
+        float innerRadius, float outerRadius, string[] layers)
+    {
+        GameObject go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        go.transform.position = position;
+        Light2D light = go.AddComponent<Light2D>();
+        light.lightType = Light2D.LightType.Point;
+        light.color = new Color(1f, 0.690f, 0.400f, 1f);
+        light.intensity = intensity;
+        light.falloffIntensity = 0.7f;
+        light.pointLightInnerRadius = innerRadius;
+        light.pointLightOuterRadius = outerRadius;
+        for (int i = 0; i < layers.Length; i++)
+            light.AddTargetSortingLayer(layers[i]);
+        return light;
+    }
+
+    private static AudioSource MakeLoop(GameObject host, string clipPath, float volume)
+    {
+        AudioSource source = host.AddComponent<AudioSource>();
+        source.clip = AssetDatabase.LoadAssetAtPath<AudioClip>(clipPath);
+        source.loop = true;
+        source.playOnAwake = false;
+        source.volume = volume;
+        return source;
     }
 }

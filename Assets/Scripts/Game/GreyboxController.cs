@@ -31,7 +31,8 @@ namespace GameJam.Game
         public Camera cam;
         public Transform player;
         public BoxCollider2D playerCollider;
-        public BoxCollider2D floor;
+        [Tooltip("可走的地板范围（多边形）。〔2026-12-12 Claude 改：房间换成整张图后地板是斜的四边形〕")]
+        public Collider2D floor;
         public Collider2D fireplace;
         public List<Collider2D> blockers = new List<Collider2D>();
         public SpriteAnimator animator;
@@ -66,8 +67,6 @@ namespace GameJam.Game
         public bool paperOverlay = true;
         [Range(0f, 0.05f)] public float paperAlpha = 0.04f;
         public bool showHud = true;
-        [Tooltip("房子比例面板（T05a 第 0 条）；鼠标在它上面时点击不让猫走")]
-        public RoomLayout layout;
 
         public GameSession Session { get; private set; }
         public int Fire { get; private set; }
@@ -434,19 +433,33 @@ namespace GameJam.Game
             }
         }
 
+        /// <summary>
+        /// 脚下那块框的 9 个点（四角、四边中点、中心）都要在地板里，且不碰任何家具。
+        /// 〔2026-12-12 Claude 改：地板和家具改成多边形，不能再用外接矩形判断〕
+        /// </summary>
         private bool Blocked(Vector2 candidate)
         {
             if (playerCollider == null)
                 return false;
 
-            Vector2 off = PlayerColliderOffset();
-            Bounds b = new Bounds(new Vector3(candidate.x + off.x, candidate.y + off.y, 0f), playerCollider.bounds.size);
+            Vector2 center = candidate + PlayerColliderOffset();
+            Vector2 half = playerCollider.bounds.extents;
 
-            for (int i = 0; i < blockers.Count; i++)
+            for (int ix = -1; ix <= 1; ix++)
             {
-                Collider2D c = blockers[i];
-                if (c != null && c.bounds.Intersects(b))
-                    return true;
+                for (int iy = -1; iy <= 1; iy++)
+                {
+                    Vector2 p = center + new Vector2(ix * half.x, iy * half.y);
+                    if (floor != null && !floor.OverlapPoint(p))
+                        return true;
+
+                    for (int i = 0; i < blockers.Count; i++)
+                    {
+                        Collider2D c = blockers[i];
+                        if (c != null && c.OverlapPoint(p))
+                            return true;
+                    }
+                }
             }
 
             return false;
@@ -464,7 +477,7 @@ namespace GameJam.Game
         private bool OverHud(Vector3 mouse)
         {
             Vector2 gui = new Vector2(mouse.x, Screen.height - mouse.y);
-            return _hudRect.Contains(gui) || (layout != null && layout.PanelContains(gui));
+            return _hudRect.Contains(gui);
         }
 
         private void OnGUI()

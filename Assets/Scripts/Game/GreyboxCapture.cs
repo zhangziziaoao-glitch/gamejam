@@ -14,6 +14,8 @@ namespace GameJam.Game
         public GreyboxController controller;
         public string outputDir = "Art_Source/T05a/captures";
         public float frameInterval = 0.1f;
+        [Tooltip("演示走路的三个点（世界坐标），搭场景时按房间图填。〔2026-12-12 Claude 改〕")]
+        public Vector2[] demoPoints = new Vector2[0];
 
         private bool _capturing;
         private int _frame;
@@ -79,11 +81,9 @@ namespace GameJam.Game
             _frame++;
         }
 
-        private Vector2 Spot(float px, float py)
+        private Vector2 Spot(int index, Vector2 fallback)
         {
-            if (controller.layout != null)
-                return controller.layout.L(px, py);
-            return new Vector2((px / 100f - 0.5f) * 16f, (0.5f - py / 100f) * 9f);
+            return demoPoints != null && index < demoPoints.Length ? demoPoints[index] : fallback;
         }
 
         private IEnumerator Demo()
@@ -92,15 +92,15 @@ namespace GameJam.Game
             controller.SetFire(0);
             yield return new WaitForSeconds(0.6f);
 
-            // 位置按房子布局表取（占房间宽 / 高的 %），房子大小变了也走得对
-            controller.SetTarget(Spot(10f, 55f));
+            // 走路的点按房间图填（门边、床前、桌子后面）
+            controller.SetTarget(Spot(0, new Vector2(-4f, -1f)));
             yield return new WaitForSeconds(1.6f);
 
-            controller.SetTarget(Spot(90f, 55f));
+            controller.SetTarget(Spot(1, new Vector2(4f, -3f)));
             yield return new WaitForSeconds(1.8f);
 
             // 桌子后面：桌子会挡住猫
-            controller.SetTarget(Spot(38f, 64f));
+            controller.SetTarget(Spot(2, new Vector2(-3.5f, -1.5f)));
             yield return new WaitForSeconds(1.4f);
 
             controller.AddWood();
