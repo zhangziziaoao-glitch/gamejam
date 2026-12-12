@@ -60,9 +60,17 @@ namespace GameJam.Game
         [Range(0, 50)] public int roomTemperature = 40;
         public bool paperOverlay = true;
         [Range(0f, 0.05f)] public float paperAlpha = 0.04f;
-        public bool showHud = true;
+        [Tooltip("调试面板（滑块、F1–F4 说明）。〔2026-12-12 Claude 改：一天的循环进了 Main，正式界面是 DayHud，调试面板默认藏起来，H 打开〕")]
+        public bool showHud = false;
 
         public GameSession Session { get; private set; }
+        /// <summary>
+        /// 〔2026-12-12 Claude 新建〕界面通过 Run 做的每一条命令做完后发一次（带日志和预览）：DayHud 用它写夜里日记、冒飘字。
+        /// 交易还是 WindowSill 自己 Execute（不花行动、不会天黑），不走这里。
+        /// </summary>
+        public event System.Action<ExecResult> Executed;
+        /// <summary>〔2026-12-12 Claude 新建〕「再来一次」换了一局新的 Session。</summary>
+        public event System.Action SessionReplaced;
         public int Fire { get; private set; }
         public string CoreMessage { get; private set; } = string.Empty;
         public Preview LastPreview { get; private set; }
@@ -100,7 +108,7 @@ namespace GameJam.Game
             UiKit.Ring(new Rect(sp.x - w * 0.5f, Screen.height - sp.y - h * 0.5f, w, h), new Color(1f, 0.85f, 0.6f), 0.8f * (1f - t));
         }
 
-        private readonly Rect _hudRect = new Rect(16f, 16f, 470f, 238f); // 〔2026-12-12 Claude 改：操作说明多两行〕
+        private readonly Rect _hudRect = new Rect(180f, 214f, 470f, 238f); // 〔2026-12-12 Claude 改：操作说明多两行；同日挪到温度计右边，左上角让给 DayHud 的木牌〕
 
         // 全局光当前值（用于 1.5 秒渐变）
         private Color _globalColor;
@@ -127,6 +135,7 @@ namespace GameJam.Game
         private void Awake()
         {
             Session = GameSession.NewGame(4u);
+            Session.StateChanged += OnCoreState; // 〔2026-12-12 Claude 新建〕
             _font = Font.CreateDynamicFontFromOSFont("Microsoft YaHei", 18);
             _cjk = _font != null;
             _paper = BuildPaperTexture();
@@ -154,7 +163,8 @@ namespace GameJam.Game
                 return;
 
             // 〔2026-12-12 Claude 改：先问交互点（点窗口 / 壁炉 = 走过去切第一视角）；第一视角里和切换中不处理房间里的点击〕
-            bool busy = hotspots != null && hotspots.Busy;
+            // 〔2026-12-12 Claude 改〕睡前卡片、夜里日记盖着的时候也不处理（UiKit.Modal）
+            bool busy = (hotspots != null && hotspots.Busy) || UiKit.Modal;
             // 〔2026-12-12 Claude 改〕鼠标在任何界面（调试面板、按钮、告示板、物品栏）上都不算点房间，免得点按钮时猫也跑过去
             if (Input.GetMouseButtonDown(0) && !busy && !PointerOverUi(Input.mousePosition))
             {
@@ -276,23 +286,48 @@ namespace GameJam.Game
             return new Color(Mathf.Clamp01(c.r), Mathf.Clamp01(c.g), Mathf.Clamp01(c.b), 1f);
         }
 
+        /// <summary>
+        /// 〔2026-12-12 Claude 新建〕界面做白天行动、睡觉都走这里：做完发 Executed。不行就不执行，原样返回检查结果（ReasonKey 拿去说给玩家听）。
+        /// </summary>
+        public ExecResult Run(IGameCommand command)
+        {
+            ExecResult r = Session.Execute(command);
+            LastPreview = r.Check.Preview;
+            CoreMessage = r.Check.Ok ? "ok" : r.Check.ReasonKey;
+            if (r.Check.Ok && Executed != null)
+                Executed(r);
+            return r;
+        }
+
+        /// <summary>〔2026-12-12 Claude 新建〕结局后「再来一次」：新开一局（随机种子），灯光、冰花跟着回到开局。</summary>
+        public void NewGame()
+        {
+            if (Session != null)
+                Session.StateChanged -= OnCoreState;
+            Session = GameSession.NewGame((uint)System.Environment.TickCount);
+            Session.StateChanged += OnCoreState;
+            OnCoreState(Session.State);
+            if (SessionReplaced != null)
+                SessionReplaced();
+        }
+
+        /// <summary>
+        /// 〔2026-12-12 Claude 新建〕Core 的状态一变，房间跟着变：炉火灯光跟火走，冰花跟室温走（低于 40° 开始结霜），
+        /// 天色跟剩下的火柴走（还有 4 根以上白天，2–3 根傍晚，最后 1 根和用完是夜里）。调试滑块、F1–F3 还能临时改，下一次状态变化时回到 Core 的值。
+        /// </summary>
+        private void OnCoreState(GameState state)
+        {
+            SetFire(state.Fire);
+            SetRoomTemperature(state.RoomTemperature);
+            SetTime(state.ActionsRemaining >= 4 ? TimeOfDay.Day : state.ActionsRemaining >= 2 ? TimeOfDay.Dusk : TimeOfDay.Night);
+        }
+
         // 〔2026-12-12 Claude 改：T02 合并了，换成 Core 正式的添柴命令；灯光跟着 Core 的火走（woodFireGain 已删，火由 Core 算），调试滑块仍可单独拖〕
         /// <summary>添一根木头（Core 的正式命令）。成功返回 null，不行返回原因键（界面拿去说给玩家听）。〔2026-12-12 Claude 改：原来不返回，壁炉按钮不行时没反应〕</summary>
         public string AddWood()
         {
-            DayCommand command = new DayCommand(DayAction.Fuel, ItemId.Wood);
-            CheckResult check = Session.Check(command);
-            LastPreview = check.Preview;
-            if (!check.Ok)
-            {
-                CoreMessage = check.ReasonKey;
-                return check.ReasonKey;
-            }
-
-            Session.Execute(command);
-            CoreMessage = "ok";
-            SetFire(Session.State.Fire);
-            return null;
+            ExecResult r = Run(new DayCommand(DayAction.Fuel, ItemId.Wood)); // 〔2026-12-12 Claude 改〕走 Run，天黑时日记照样出来
+            return r.Check.Ok ? null : r.Check.ReasonKey;
         }
 
         /// <summary>
@@ -322,7 +357,7 @@ namespace GameJam.Game
                     SetFire(Session.State.Fire);
                     return;
                 }
-                Session.Execute(command);
+                Run(command); // 〔2026-12-12 Claude 改〕
                 done++;
             }
             CoreMessage = "F4 教程走完（" + done + " 步），可以开窗";

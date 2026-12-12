@@ -52,8 +52,9 @@ namespace GameJam.Game
     /// 〔2026-12-12 Claude 改：用户「要那些亮红光，而不是一个小框」〕不再画「E 窗口」小框。能交互的东西自己会亮：
     /// 鼠标移上去、或猫走到跟前 → 外面一圈暖红光淡淡亮起；点一下 → 光一闪变满、一呼一吸，「叮」一声；再点一下 → 进去。
     /// 切换 0.4 秒：先 0.2 秒朝物件推近、变暗，换画面，再 0.2 秒亮起来；退回时反过来，猫还站在物件前。
-    /// 第一视角里的面板（交易、添柴、烹饪）归 T05：订阅 ViewOpened / ViewClosed 显示、收起。
-    /// 按钮、提示用 UiKit（ui_kit 画风）画〔2026-12-12 Claude 改〕；「添木头」是临时的，T05 面板来了就删。
+    /// 第一视角里的东西：窗口是 WindowSill（交易），壁炉是 FireplaceView（拖柴、烤东西），都挂在各自的画面上，画面关着就停着。
+    /// 茶树、床没有第一视角（view 为空）：用了只发 Interact，由 RoomActions 在屋里处理（摇树、睡前卡片）。〔2026-12-12 Claude 改：临时「添木头」按钮删了〕
+    /// 按钮、提示用 UiKit（ui_kit 画风）画〔2026-12-12 Claude 改〕。
     /// </summary>
     public sealed class RoomHotspots : MonoBehaviour
     {
@@ -110,10 +111,6 @@ namespace GameJam.Game
         private float[] _glow = new float[0];
         private float _flash;
         private RoomHotspot _flashOn;
-        private string _toast;
-        private float _toastTime;
-        private Vector2 _toastPos;
-        private float _flare;
 
         private void Start()
         {
@@ -149,10 +146,15 @@ namespace GameJam.Game
                 return;
             }
 
+            if (UiKit.Modal)
+                return; // 〔2026-12-12 Claude 新建〕睡前卡片、夜里日记盖着：E、1、2、Esc 都不处理
+
             if (Open != RoomHotspot.None)
             {
                 ApplyTint(Find(Open));
-                if (Input.GetKeyDown(KeyCode.Escape) || Input.GetMouseButtonDown(1) || Input.GetKeyDown(KeyCode.E))
+                // 〔2026-12-12 Claude 改〕右键点在物品栏上是「生吃」，不算退回屋里
+                bool rightBack = Input.GetMouseButtonDown(1) && !UiKit.OverUiScreen(Input.mousePosition);
+                if (Input.GetKeyDown(KeyCode.Escape) || rightBack || Input.GetKeyDown(KeyCode.E))
                     Go(RoomHotspot.None);
                 else if (Input.GetKeyDown(KeyCode.Alpha1) && Open != RoomHotspot.Fireplace)
                     Jump(RoomHotspot.Fireplace);
@@ -236,6 +238,34 @@ namespace GameJam.Game
         {
             if (Open != RoomHotspot.None && _phase == Phase.Idle)
                 Go(RoomHotspot.None);
+        }
+
+        /// <summary>
+        /// 〔2026-12-12 Claude 新建〕不放切换动画、马上回到屋里（夜里日记的黑屏盖着时用：第二天在屋里醒来）。
+        /// </summary>
+        public void ForceClose()
+        {
+            RoomHotspot was = Open;
+            RoomHotspotDef def = Find(was);
+            if (def != null && def.view != null)
+            {
+                ScaleView(def, 1f);
+                def.view.SetActive(false);
+            }
+            Open = RoomHotspot.None;
+            _phase = Phase.Idle;
+            _fade = 0f;
+            _pending = RoomHotspot.None;
+            Selected = RoomHotspot.None;
+            RestoreCamera();
+            if (was != RoomHotspot.None && ViewClosed != null)
+                ViewClosed(was);
+        }
+
+        /// <summary>〔2026-12-12 Claude 新建〕某个交互点的数据（RoomActions 要床前站的位置、茶树头顶在哪）。</summary>
+        public RoomHotspotDef Def(RoomHotspot id)
+        {
+            return Find(id);
         }
 
         private void Use(RoomHotspotDef def)
@@ -423,7 +453,14 @@ namespace GameJam.Game
             if (def.outsideLayer != null)
                 def.outsideLayer.color = controller.OutdoorTint;
             if (def.insideLayer != null)
-                def.insideLayer.color = controller.LightAt(def.lightPoint);
+            {
+                Color c = controller.LightAt(def.lightPoint);
+                // 〔2026-12-12 Claude 改：用户要「第一人称锅炉清晰一点」——壁炉这张图本来就是炉火照亮的画，整张再乘一遍屋里光会发闷发糊。
+                //   只染三成；火小时炉膛变暗由 FireplaceView 单独压〕
+                if (def.id == RoomHotspot.Fireplace)
+                    c = Color.Lerp(Color.white, c, 0.3f);
+                def.insideLayer.color = c;
+            }
         }
 
         private RoomHotspotDef Find(RoomHotspot id)
@@ -471,11 +508,8 @@ namespace GameJam.Game
             float s = Screen.height / 1080f;
 
             // 〔2026-12-12 Claude 改：用户不要「小框」，走近 / 鼠标停上去由物件自己亮红光表示，见 StepHighlight〕
-            if (_phase == Phase.Idle && Open != RoomHotspot.None)
+            if (_phase == Phase.Idle && Open != RoomHotspot.None && !UiKit.Modal)
                 DrawViewButtons(s);
-
-            if (Open == RoomHotspot.Fireplace)
-                DrawFireFeedback(s);
 
             if (_fade > 0.001f)
             {
@@ -487,7 +521,7 @@ namespace GameJam.Game
         }
 
         /// <summary>
-        /// 第一视角右上角：回到屋里、去另一个第一视角（GDD 3.3）；壁炉里临时的「添木头」。
+        /// 第一视角右上角：回到屋里、去另一个第一视角（GDD 3.3）。〔2026-12-12 Claude 改：壁炉里临时的「添木头」删了，换成 FireplaceView 拖柴〕
         /// 〔2026-12-12 Claude 改：用户说按钮「太简单了」「风格接近那个 UI」，换成 ui_kit 的木框按钮，按键写在左边圆角标里〕
         /// </summary>
         private void DrawViewButtons(float s)
@@ -510,58 +544,6 @@ namespace GameJam.Game
             {
                 if (UiKit.Button(other, "去窗口", "2", font))
                     Jump(RoomHotspot.Window);
-            }
-
-            if (Open == RoomHotspot.Fireplace)
-            {
-                Rect wood = new Rect((Screen.width - bw * 1.6f) * 0.5f, Screen.height - bh - 40f * s, bw * 1.6f, bh);
-                if (UiKit.Button(wood, "添木头（临时）  火 " + controller.Fire + "/" + controller.maxFire, null, font))
-                {
-                    // 〔2026-12-12 Claude 改〕原来不行时什么都不发生；现在添进去「咚」一声、炉火亮一下，不行就在按钮上方说为什么
-                    string reason = controller.AddWood();
-                    if (reason == null)
-                    {
-                        UiKit.Play(UiKit.Sound.Wood, 0.9f);
-                        _flare = 1f;
-                    }
-                    else
-                    {
-                        UiKit.Play(UiKit.Sound.Refuse, 0.9f);
-                        _toast = FuelReason(reason);
-                        _toastTime = Time.time;
-                        _toastPos = new Vector2(wood.center.x, wood.y);
-                    }
-                }
-            }
-        }
-
-        /// <summary>壁炉里的反馈：添柴后炉口一团暖光闪一下；不行的原因浮在按钮上方。〔2026-12-12 Claude 新建〕</summary>
-        private void DrawFireFeedback(float s)
-        {
-            _flare = Mathf.MoveTowards(_flare, 0f, Time.deltaTime / 0.6f);
-            if (_flare > 0.001f)
-                UiKit.Glow(new Rect(Screen.width * 0.30f, Screen.height * 0.38f, Screen.width * 0.40f, Screen.height * 0.36f), new Color(1f, 0.55f, 0.25f), 0.35f * _flare);
-
-            if (string.IsNullOrEmpty(_toast) || Time.time - _toastTime > 1.6f)
-                return;
-            float t = (Time.time - _toastTime) / 1.6f;
-            GUIStyle st = UiKit.Text(Mathf.RoundToInt(26f * s), new Color(1f, 0.66f, 0.56f), TextAnchor.MiddleCenter, true);
-            Color prev = GUI.color;
-            GUI.color = new Color(1f, 1f, 1f, 1f - t * t);
-            UiKit.Outlined(new Rect(_toastPos.x - 300f * s, _toastPos.y - 48f * s - t * 30f * s, 600f * s, 36f * s), _toast, st, new Color(0.15f, 0.09f, 0.05f, 0.9f));
-            GUI.color = prev;
-        }
-
-        private static string FuelReason(string key)
-        {
-            switch (key)
-            {
-                case "fire.full": return "火已经满了";
-                case "inventory.missing": return "木头用完了";
-                case "day.finished": return "今天的行动用完了，去睡吧";
-                case "body.tooCold": return "太冷了，先吃点东西或去睡吧";
-                case "game.finished": return "冬天已经结束了";
-                default: return key;
             }
         }
 

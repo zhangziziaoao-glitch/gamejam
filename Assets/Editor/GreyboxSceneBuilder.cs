@@ -913,6 +913,23 @@ public static class GreyboxSceneBuilder
         BuildUiKit(controllerGo);
         BuildHotspots(hotspots, w, room, controller, cam, viewW, viewH);
 
+        // ---- 一天的循环（docs/design/PLAY_FEEL.md）〔2026-12-12 Claude 新建〕----
+        // DayHud：第几天 + 火柴、体温 / 火 / 冰晶、温度计和特殊客人头像、外婆的便签、屋里的物品栏、夜里日记。
+        // RoomActions：茶树（屋里摇）、床（睡前卡片）。调试面板默认藏起来，H 打开。
+        controller.showHud = false;
+        DayHud hud = controllerGo.AddComponent<DayHud>();
+        hud.controller = controller;
+        hud.hotspots = hotspots;
+        hud.guestSprites = GuestSprites();
+        hud.itemSprites = ItemSprites();
+        RoomActions actions = controllerGo.AddComponent<RoomActions>();
+        actions.controller = controller;
+        actions.hotspots = hotspots;
+        actions.cam = cam;
+        actions.tree = occRoot.transform.Find("TeaTree");
+        if (actions.tree == null)
+            Debug.LogWarning("T05a: StandingObjects 里没有 TeaTree（room_main.json 的 occluders），摇树时树不会晃");
+
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene, ScenePath);
         AssetDatabase.SaveAssets();
@@ -1072,6 +1089,13 @@ public static class GreyboxSceneBuilder
             root = new GameObject("FireplaceView");
             root.transform.SetParent(parent, false);
             def.insideLayer = MakeView("Fireplace", mid, 0, root.transform, viewW, viewH);
+            // 〔2026-12-12 Claude 新建〕拖柴、烤东西（替掉临时的「添木头」按钮）
+            FireplaceView fv = root.AddComponent<FireplaceView>();
+            fv.controller = controller;
+            fv.hotspots = hotspots;
+            fv.cam = cam;
+            fv.image = def.insideLayer;
+            fv.itemSprites = ItemSprites();
         }
 
         if (root == null)
@@ -1121,12 +1145,8 @@ public static class GreyboxSceneBuilder
         sill.goodsSize = 60f * k;
         sill.goodsSpacing = 82f * k;
 
-        sill.guestSprites = new Sprite[15];
-        for (int i = 0; i < 15; i++)
-            sill.guestSprites[i] = AssetDatabase.LoadAssetAtPath<Sprite>(GuestFile((GameJam.Core.GuestId)i));
-        sill.itemSprites = new Sprite[8];
-        for (int i = 0; i < 8; i++)
-            sill.itemSprites[i] = AssetDatabase.LoadAssetAtPath<Sprite>(ItemFile((GameJam.Core.ItemId)i)); // 木炭、蘑菇、茶叶还没有图，留空用文字牌
+        sill.guestSprites = GuestSprites();
+        sill.itemSprites = ItemSprites();
 
         sill.guests = new SpriteRenderer[4];
         for (int i = 0; i < sill.guests.Length; i++)
@@ -1143,6 +1163,24 @@ public static class GreyboxSceneBuilder
     }
 
     /// <summary>第一视角里一个精灵：UI 排序层、不吃灯光（颜色由脚本按房间的光染）。〔2026-12-12 Claude 新建〕</summary>
+    /// <summary>〔2026-12-12 Claude 新建〕客人立绘，按 GuestId 的顺序（窗台、温度计头像共用）。</summary>
+    private static Sprite[] GuestSprites()
+    {
+        Sprite[] a = new Sprite[15];
+        for (int i = 0; i < a.Length; i++)
+            a[i] = AssetDatabase.LoadAssetAtPath<Sprite>(GuestFile((GameJam.Core.GuestId)i));
+        return a;
+    }
+
+    /// <summary>〔2026-12-12 Claude 新建〕物品图标，按 ItemId 的顺序（木炭、蘑菇、茶叶还没有图，留空用文字牌）。</summary>
+    private static Sprite[] ItemSprites()
+    {
+        Sprite[] a = new Sprite[8];
+        for (int i = 0; i < a.Length; i++)
+            a[i] = AssetDatabase.LoadAssetAtPath<Sprite>(ItemFile((GameJam.Core.ItemId)i));
+        return a;
+    }
+
     private static SpriteRenderer ViewSprite(string name, Sprite sprite, int order, Transform parent)
     {
         GameObject go = new GameObject(name);

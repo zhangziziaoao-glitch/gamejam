@@ -14,7 +14,7 @@
 | T02 | P0 | Core 白天行动 + 结果预览（含摇树保底）〔2026-12-12 Claude 改〕 | Codex | 已合并〔2026-12-12 Claude 改〕 | T01 |
 | T03 | P0 | Core 夜间结算、换天、结局判定 | Codex | 已合并〔2026-12-12 Claude 改〕 | T02 |
 | T04 | P0 | Core 窗口：来客、开窗预览、交易、取暖费 | Codex | 已合并〔2026-12-12 Claude 改〕 | T01 |
-| T05 | P0 | 界面：HUD + 第一视角里的面板（窗口的聊天 / 送礼 / 请帮忙，壁炉的添柴 / 烹饪）+ 树 / 床面板，接 Core（房间、走动、灯光、进出第一视角、窗台交易在 T05a）〔2026-12-12 Claude 改〕 | 沃克巴蒂 → DSH → 沃克巴蒂 → **Claude 写代码 / 沃克巴蒂实机**〔2026-12-12 Claude 改：用户让 Claude 接着管〕 | UI_Dev 里的交易面板实机五动作通过，已并入 `main`；交易规则已裁定、GDD 9.4 和 `UI_CORE.md` 已同步（`docs/reviews/T05.md` 第 5 节）；**UI_Dev 冻结**，HUD、背包、壁炉 / 树 / 床面板下一步由 Claude 搬进 `Main.unity`〔2026-12-12 Claude 改〕 | T02–T04 |
+| T05 | P0 | 界面：HUD + 第一视角里的面板（窗口的聊天 / 送礼 / 请帮忙，壁炉的添柴 / 烹饪）+ 树 / 床面板，接 Core（房间、走动、灯光、进出第一视角、窗台交易在 T05a）〔2026-12-12 Claude 改〕 | 沃克巴蒂 → DSH → 沃克巴蒂 → **Claude 写代码 / 沃克巴蒂实机**〔2026-12-12 Claude 改：用户让 Claude 接着管〕 | UI_Dev 里的交易面板实机五动作通过，已并入 `main`；交易规则已裁定、GDD 9.4 和 `UI_CORE.md` 已同步（`docs/reviews/T05.md` 第 5 节）；**UI_Dev 冻结**；HUD、背包、壁炉 / 树 / 床已由 Claude 按 `PLAY_FEEL.md` 做进 `Main.unity`（`DayHud`、`FireplaceView`、`RoomActions`），等沃克巴蒂重搭场景实机测〔2026-12-12 Claude 改〕 | T02–T04 |
 | T06 | P0 | 存档、标题、开场信、日记、结局（含春归开门） | Codex | T06a 存档：Codex 从最新 `main` 拉 `codex/T06-save`（`docs/tasks/T06-save.md`，要连 `BudgetSpent`、`MetGuests` 一起存）；T06b 流程画面等 T05 搬进 Main〔2026-12-12 Claude 改〕 | T06a：—；T06b：T05〔2026-12-12 Claude 改〕 |
 | T07 | P1 | 特殊动物温度门槛、窗口升级额外客人 | 门槛：Claude；窗口升级：Codex〔2026-12-12 Claude 改〕 | **门槛已做**（GDD 9.2：开窗按室温加特殊客人、最多 2 位，跌破需求 −2 离开；开窗预览填 `NextGuest` / `DegreesNeeded` / `RequiresConfirmation`；测试在 `tools/CoreTests/WindowTests.cs`）。窗口 Lv2/Lv3 额外客人跟 T08 一起做〔2026-12-12 Claude 改〕 | T04 |
 | T08 | P1 | 四设施升级 | Codex | 待开始 | T02 |

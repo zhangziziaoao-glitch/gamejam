@@ -112,6 +112,8 @@ namespace GameJam.Game
 
         private string _toast;
         private Color _toastColor;
+        /// <summary>〔2026-12-12 Claude 新建〕点了「开窗迎客」但还来得及请到更挑剔的特殊客人：先问一句（GDD 9.2）。</summary>
+        private bool _confirmOpen;
         private Vector2 _toastPos;
         private float _toastTime;
 
@@ -147,6 +149,7 @@ namespace GameJam.Game
         {
             _dragging = false;
             _pressed = false;
+            _confirmOpen = false; // 〔2026-12-12 Claude 新建〕
         }
 
         private void Update()
@@ -197,6 +200,30 @@ namespace GameJam.Game
             if (same)
                 return;
 
+            // 〔2026-12-12 Claude 新建〕开窗后屋里冷下来，特殊客人走了（Core 从 TodayVisitors 里删掉）：只让走的那位消失，其他人原地补位，
+            // 不要整队重新从窗柱后面走一遍
+            if (now.Count < _visitors.Count && IsSubsequence(now, _visitors))
+            {
+                GuestId? front = FrontGuest;
+                for (int i = _visitors.Count - 1; i >= 0; i--)
+                {
+                    if (now.Contains(_visitors[i]))
+                        continue;
+                    GuestDef gone = Session != null ? Def(Session, _visitors[i]) : null;
+                    Toast((gone != null ? ShortName(gone) : "客人") + "冷得受不了，走了", new Color(0.72f, 0.85f, 1f),
+                        new Vector2(Screen.width * 0.5f, Screen.height * 0.32f));
+                    _visitors.RemoveAt(i);
+                    if (i < _walkers.Count)
+                        _walkers.RemoveAt(i);
+                }
+                int f = front.HasValue ? _visitors.IndexOf(front.Value) : -1;
+                if (f < 0)
+                    _goodsFade = 0f;
+                _front = Mathf.Max(0, f);
+                Retarget();
+                return;
+            }
+
             _visitors.Clear();
             _visitors.AddRange(now);
             _front = 0;
@@ -216,6 +243,17 @@ namespace GameJam.Game
                 w.delay = i == _front ? 0.15f : 0.8f + 0.7f * Order(i);
             }
             _goodsFade = 0f;
+        }
+
+        private static bool IsSubsequence(IList<GuestId> part, List<GuestId> whole)
+        {
+            int j = 0;
+            for (int i = 0; i < whole.Count && j < part.Count; i++)
+            {
+                if (whole[i] == part[j])
+                    j++;
+            }
+            return j == part.Count;
         }
 
         /// <summary>第 i 位在排队的人里排第几（窗口前那位不算）。</summary>
@@ -763,7 +801,11 @@ namespace GameJam.Game
             GUI.Label(paper, text, UiKit.Text(Mathf.RoundToInt(22f * sc), UiKit.Ink, TextAnchor.MiddleCenter));
         }
 
-        /// <summary>没开窗：台面上一块告示板，写今天会来谁，加「开窗迎客」。</summary>
+        /// <summary>
+        /// 没开窗：台面上一块告示板，写今天会来谁，加「开窗迎客」。
+        /// 〔2026-12-12 Claude 改：特殊客人进来了（GDD 9.2）〕多写一行「再升 4°，猫头鹰也会来」；还来得及烧到时点开窗先问一句「再等等 / 就现在」。
+        /// 第一天还锁着时也写今天会来谁，下面是外婆的便签。
+        /// </summary>
         private void DrawClosed(GameSession s, float sc)
         {
             CheckResult check = s.Check(new OpenWindowCommand());
@@ -774,37 +816,72 @@ namespace GameJam.Game
                 {
                     GuestDef def = Def(s, id);
                     if (def != null)
-                        names.Add(def.Name);
+                        names.Add(ShortName(def));
                 }
             }
+            GuestDef next = check.Preview != null && check.Preview.NextGuest.HasValue ? Def(s, check.Preview.NextGuest.Value) : null;
+            int degrees = check.Preview != null && check.Preview.DegreesNeeded.HasValue ? check.Preview.DegreesNeeded.Value : 0;
 
-            Rect box = NoteRect(480f * sc, 200f * sc, sc);
+            Rect box = NoteRect(560f * sc, 250f * sc, sc);
             Rect paper = UiKit.Board(box, 0.7f * sc);
             GUIStyle text = UiKit.Text(Mathf.RoundToInt(20f * sc), UiKit.Ink, TextAnchor.MiddleCenter);
             text.wordWrap = true;
+            GUIStyle small = UiKit.Text(Mathf.RoundToInt(18f * sc), UiKit.InkSoft, TextAnchor.MiddleCenter);
+            small.wordWrap = true;
+
+            if (_confirmOpen && check.Ok && check.Preview.RequiresConfirmation && next != null)
+            {
+                // 「室温 46°，再升 4° 猫头鹰也会来。现在就开窗吗？」
+                GUI.Label(new Rect(paper.x, paper.y, paper.width, paper.height * 0.55f),
+                    "室温 " + s.State.RoomTemperature + "°，再升 " + degrees + "° " + ShortName(next) + "也会来。\n现在就开窗吗？", text);
+                float bw = 190f * sc, bh = 54f * sc, y = paper.y + paper.height * 0.58f;
+                if (UiKit.Button(new Rect(paper.center.x - bw - 8f * sc, y, bw, bh), "再等等", null, Mathf.RoundToInt(21f * sc)))
+                    _confirmOpen = false;
+                Rect now = new Rect(paper.center.x + 8f * sc, y, bw, bh);
+                if (UiKit.Button(now, "就现在", null, Mathf.RoundToInt(21f * sc)))
+                    OpenNow(s, now);
+                return;
+            }
+            _confirmOpen = false;
+
+            string who = names.Count > 0 ? "现在开窗会来：" + string.Join("、", names.ToArray()) : "今天会来的客人还没定";
+            GUI.Label(new Rect(paper.x, paper.y, paper.width, paper.height * 0.30f), who, text);
+            if (next != null)
+                GUI.Label(new Rect(paper.x, paper.y + paper.height * 0.27f, paper.width, paper.height * 0.22f),
+                    "再升 " + degrees + "°，" + ShortName(next) + "也会来", small);
 
             if (check.Ok)
             {
-                string who = names.Count > 0 ? "今天会来：" + string.Join("、", names.ToArray()) : "今天会来的客人还没定";
-                GUI.Label(new Rect(paper.x, paper.y, paper.width, paper.height * 0.5f), who, text);
-                Rect btn = new Rect(paper.center.x - 105f * sc, paper.y + paper.height * 0.52f, 210f * sc, 54f * sc);
+                Rect btn = new Rect(paper.center.x - 105f * sc, paper.y + paper.height * 0.54f, 210f * sc, 54f * sc);
                 if (UiKit.Button(btn, "开窗迎客", null, Mathf.RoundToInt(22f * sc)))
                 {
-                    ExecResult r = s.Execute(new OpenWindowCommand());
-                    if (!r.Check.Ok)
+                    if (check.Preview.RequiresConfirmation)
                     {
-                        Toast(ReasonText(r.Check.ReasonKey, false, null), new Color(1f, 0.62f, 0.52f), btn.center);
-                        UiKit.Play(UiKit.Sound.Refuse, 0.9f);
+                        _confirmOpen = true;
+                        UiKit.Play(UiKit.Sound.Select, 0.7f);
                     }
                     else
-                        UiKit.Play(UiKit.Sound.Whoosh, 0.6f, 1.15f); // 推开窗
+                        OpenNow(s, btn);
                 }
             }
             else
             {
                 text.normal.textColor = UiKit.InkRed;
-                GUI.Label(paper, ReasonText(check.ReasonKey, false, null), text);
+                GUI.Label(new Rect(paper.x, paper.y + paper.height * 0.50f, paper.width, paper.height * 0.45f), ReasonText(check.ReasonKey, false, null), text);
             }
+        }
+
+        private void OpenNow(GameSession s, Rect btn)
+        {
+            _confirmOpen = false;
+            ExecResult r = s.Execute(new OpenWindowCommand());
+            if (!r.Check.Ok)
+            {
+                Toast(ReasonText(r.Check.ReasonKey, false, null), new Color(1f, 0.62f, 0.52f), btn.center);
+                UiKit.Play(UiKit.Sound.Refuse, 0.9f);
+            }
+            else
+                UiKit.Play(UiKit.Sound.Whoosh, 0.6f, 1.15f); // 推开窗
         }
 
         private void DrawOpen(GameSession s, float sc, Vector2 mouse)

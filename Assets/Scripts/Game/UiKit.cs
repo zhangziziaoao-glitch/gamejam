@@ -81,12 +81,23 @@ namespace GameJam.Game
         public static readonly Color InkSoft = new Color(0.42f, 0.29f, 0.19f, 1f);
         public static readonly Color InkRed = new Color(0.62f, 0.20f, 0.12f, 1f);
         public static readonly Color Warm = new Color(1f, 0.80f, 0.40f, 1f);
+        /// <summary>〔2026-12-12 Claude 新建〕三种颜色之外的两种提示色（PLAY_FEEL 第 5 节）：变暖是炉火橙，变冷是霜蓝。</summary>
+        public static readonly Color FireOrange = new Color(1f, 0.62f, 0.26f, 1f);
+        public static readonly Color FrostBlue = new Color(0.62f, 0.82f, 1f, 1f);
+        public static readonly Color Shadow = new Color(0.15f, 0.09f, 0.05f, 0.9f);
+
+        /// <summary>
+        /// 〔2026-12-12 Claude 新建〕有一张盖满全屏的卡片（睡前确认、夜里日记）：房间里的点击、按键、走路都不处理。
+        /// 鼠标点击已经被 Block 挡住，这个给 Update 里读键盘的地方用（E、1、2、Esc）。
+        /// </summary>
+        public static bool Modal { get; set; }
 
         private static Font _font;
         private static Texture2D _paper;
         private static Texture2D _slot;
         private static Texture2D _soft;
         private static Texture2D _ring;
+        private static Texture2D _dot;
 
         private void OnEnable()
         {
@@ -361,6 +372,175 @@ namespace GameJam.Game
                 GUI.DrawTexture(SlotRect(barRect, i), _slot);
         }
 
+        // ---------- 〔2026-12-12 Claude 新建〕整条 8 格物品栏：屋里、壁炉里用（8 样东西一格一样，按 ItemId 的顺序） ----------
+
+        public const int Bar8Slots = 8;
+
+        /// <summary>整张 ui_bar.png（8 格）画在画面底部正中，格子大小和 5 格时一样。</summary>
+        public static Rect Bar8Rect()
+        {
+            float s = Scale;
+            float w = 760f * s;
+            float h = w * 133f / 757f;
+            return new Rect((Screen.width - w) * 0.5f, Screen.height - h - 6f * s, w, h);
+        }
+
+        /// <summary>8 格里第 i 格的格子里面。</summary>
+        public static Rect Slot8Rect(Rect barRect, int i)
+        {
+            int k = Mathf.Clamp(i, 0, Bar8Slots - 1);
+            float x = (BarBody.x + SlotX[k] * BarBody.width) * barRect.width;
+            float y = (BarBody.y + SlotY * BarBody.height) * barRect.height;
+            return new Rect(barRect.x + x, barRect.y + y, SlotW * BarBody.width * barRect.width, SlotH * BarBody.height * barRect.height);
+        }
+
+        public static void Bar8(Rect barRect)
+        {
+            Block(barRect);
+            UiKit kit = Current;
+            if (kit != null && kit.bar != null)
+            {
+                GUI.DrawTexture(barRect, kit.bar, ScaleMode.StretchToFill);
+                return;
+            }
+            if (_slot == null)
+                _slot = Solid(new Color(0.10f, 0.08f, 0.06f, 0.72f));
+            for (int i = 0; i < Bar8Slots; i++)
+                GUI.DrawTexture(Slot8Rect(barRect, i), _slot);
+        }
+
+        /// <summary>把一张 Sprite 等比画进 r（居中）。tint 的 alpha 控制淡入淡出。</summary>
+        public static void DrawSprite(Rect r, Sprite sprite, Color tint)
+        {
+            if (sprite == null || sprite.texture == null)
+                return;
+            Rect tr = sprite.textureRect;
+            float tw = sprite.texture.width, th = sprite.texture.height;
+            float k = Mathf.Min(r.width / tr.width, r.height / tr.height);
+            Rect d = new Rect(r.center.x - tr.width * k * 0.5f, r.center.y - tr.height * k * 0.5f, tr.width * k, tr.height * k);
+            Color prev = GUI.color;
+            GUI.color = new Color(prev.r * tint.r, prev.g * tint.g, prev.b * tint.b, prev.a * tint.a);
+            GUI.DrawTextureWithTexCoords(d, sprite.texture, new Rect(tr.x / tw, tr.y / th, tr.width / tw, tr.height / th));
+            GUI.color = prev;
+        }
+
+        /// <summary>只画 Sprite 的一部分（part 是 0–1 的比例，原点左下），等比放进 r。客人头像取立绘的上半截用。</summary>
+        public static void DrawSpritePart(Rect r, Sprite sprite, Rect part, Color tint)
+        {
+            if (sprite == null || sprite.texture == null)
+                return;
+            Rect tr = sprite.textureRect;
+            float tw = sprite.texture.width, th = sprite.texture.height;
+            Rect src = new Rect(tr.x + part.x * tr.width, tr.y + part.y * tr.height, part.width * tr.width, part.height * tr.height);
+            float k = Mathf.Min(r.width / src.width, r.height / src.height);
+            Rect d = new Rect(r.center.x - src.width * k * 0.5f, r.center.y - src.height * k * 0.5f, src.width * k, src.height * k);
+            Color prev = GUI.color;
+            GUI.color = new Color(prev.r * tint.r, prev.g * tint.g, prev.b * tint.b, prev.a * tint.a);
+            GUI.DrawTextureWithTexCoords(d, sprite.texture, new Rect(src.x / tw, src.y / th, src.width / tw, src.height / th));
+            GUI.color = prev;
+        }
+
+        /// <summary>格子里的一样东西：有图画图，没图画一块小木牌写名字；右下角圆角标写数量。count = 0 时整格变淡。</summary>
+        public static void Item(Rect slot, Sprite sprite, string name, int count, float alpha = 1f)
+        {
+            float s = Scale;
+            float a = alpha * (count > 0 ? 1f : 0.35f);
+            Rect inner = new Rect(slot.x + slot.width * 0.1f, slot.y + slot.height * 0.08f, slot.width * 0.8f, slot.height * 0.8f);
+            if (sprite != null)
+                DrawSprite(inner, sprite, new Color(1f, 1f, 1f, a));
+            else
+            {
+                Color prev = GUI.color;
+                GUI.color = new Color(1f, 1f, 1f, a);
+                Rect p = Board(new Rect(slot.x + slot.width * 0.04f, slot.center.y - slot.height * 0.28f, slot.width * 0.92f, slot.height * 0.56f), 0.28f * s);
+                GUI.Label(p, name, Text(Mathf.RoundToInt(16f * s), Ink, TextAnchor.MiddleCenter, true));
+                GUI.color = prev;
+            }
+            float bs = 34f * s;
+            Color pc = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, alpha);
+            Badge(new Rect(slot.xMax - bs * 0.62f, slot.yMax - bs * 0.62f, bs, bs), count.ToString(), count > 0 ? Ink : InkSoft, Mathf.RoundToInt(16f * s));
+            GUI.color = pc;
+        }
+
+        /// <summary>实心的柔边圆点（火柴头、火星、温度计的水银泡）。</summary>
+        public static void Dot(Rect r, Color color)
+        {
+            if (_dot == null)
+                _dot = SoftDot(32);
+            Color prev = GUI.color;
+            GUI.color = new Color(color.r, color.g, color.b, color.a * prev.a);
+            GUI.DrawTexture(r, _dot);
+            GUI.color = prev;
+        }
+
+        /// <summary>纯色矩形（GUI.color 的 alpha 也算进去）。</summary>
+        public static void Fill(Rect r, Color color)
+        {
+            Color prev = GUI.color;
+            GUI.color = new Color(color.r, color.g, color.b, color.a * prev.a);
+            GUI.DrawTexture(r, Texture2D.whiteTexture);
+            GUI.color = prev;
+        }
+
+        // ---------- 〔2026-12-12 Claude 新建〕飘字：「+3°」「+1 木头」从某处冒出来往上飘、淡掉（PLAY_FEEL 3：变暖橙、变冷蓝） ----------
+
+        private sealed class Pop
+        {
+            public string text;
+            public Vector2 pos;
+            public Color color;
+            public float born;
+            public float size;
+        }
+
+        private static readonly List<Pop> _pops = new List<Pop>();
+
+        /// <summary>在 GUI 坐标 pos 冒一个飘字。同一处连着冒的会往上错开，不叠在一起。</summary>
+        public static void Float(string text, Vector2 pos, Color color, float size = 30f)
+        {
+            int near = 0;
+            for (int i = 0; i < _pops.Count; i++)
+            {
+                if (Time.time - _pops[i].born < 0.35f && Vector2.Distance(_pops[i].pos, pos) < 40f * Scale)
+                    near++;
+            }
+            Pop p = new Pop();
+            p.text = text;
+            p.pos = pos + new Vector2(0f, -near * 32f * Scale);
+            p.color = color;
+            p.born = Time.time;
+            p.size = size;
+            _pops.Add(p);
+        }
+
+        /// <summary>画所有飘字（DayHud 每帧调一次，画在最上面）。</summary>
+        public static void DrawFloats()
+        {
+            if (Event.current.type != EventType.Repaint)
+                return;
+            float s = Scale;
+            const float life = 1.3f;
+            for (int i = _pops.Count - 1; i >= 0; i--)
+            {
+                Pop p = _pops[i];
+                float t = (Time.time - p.born) / life;
+                if (t >= 1f)
+                {
+                    _pops.RemoveAt(i);
+                    continue;
+                }
+                // 先猛地弹出来（放大一点），再慢慢往上飘、淡掉
+                float pop = t < 0.12f ? Mathf.Lerp(0.6f, 1.15f, t / 0.12f) : Mathf.Lerp(1.15f, 1f, Mathf.Clamp01((t - 0.12f) / 0.2f));
+                float rise = (1f - (1f - t) * (1f - t)) * 46f * s;
+                Color prev = GUI.color;
+                GUI.color = new Color(1f, 1f, 1f, t < 0.7f ? 1f : 1f - (t - 0.7f) / 0.3f);
+                GUIStyle st = Text(Mathf.RoundToInt(p.size * pop * s), p.color, TextAnchor.MiddleCenter, true);
+                Outlined(new Rect(p.pos.x - 200f * s, p.pos.y - rise - 24f * s, 400f * s, 48f * s), p.text, st, Shadow);
+                GUI.color = prev;
+            }
+        }
+
         /// <summary>一圈柔和的光环（点地板时脚下那一圈）。alpha 0~1。〔2026-12-12 Claude 新建〕</summary>
         public static void Ring(Rect r, Color color, float alpha)
         {
@@ -405,6 +585,25 @@ namespace GameJam.Game
                     float d = Mathf.Sqrt(dx * dx + dy * dy);
                     float a = Mathf.Clamp01(1f - Mathf.Abs(d - 0.78f) / 0.18f);
                     tex.SetPixel(x, y, new Color(1f, 1f, 1f, a * a));
+                }
+            }
+            tex.Apply();
+            return tex;
+        }
+
+        /// <summary>白色实心圆，边上 15% 渐隐。〔2026-12-12 Claude 新建〕</summary>
+        private static Texture2D SoftDot(int n)
+        {
+            Texture2D tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            for (int y = 0; y < n; y++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = (x + 0.5f) / n * 2f - 1f;
+                    float dy = (y + 0.5f) / n * 2f - 1f;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01((1f - d) / 0.15f)));
                 }
             }
             tex.Apply();
