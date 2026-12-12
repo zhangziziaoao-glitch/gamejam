@@ -65,7 +65,15 @@ namespace GameJam.Game
         [Tooltip("调试面板（滑块、F1–F4 说明）。〔2026-12-12 Claude 改：一天的循环进了 Main，正式界面是 DayHud，调试面板默认藏起来，H 打开〕")]
         public bool showHud = false;
 
-        public GameSession Session { get; private set; }
+        private GameSession _session;
+        /// <summary>
+        /// 〔2026-12-12 新号改〕读的时候顺手自愈：丢了就重新开一局（见 EnsureSession），外面谁拿都不会拿到 null。
+        /// </summary>
+        public GameSession Session
+        {
+            get { return EnsureSession(); }
+            private set { _session = value; }
+        }
         /// <summary>
         /// 〔2026-12-12 Claude 新建〕界面通过 Run 做的每一条命令做完后发一次（带日志和预览）：DayHud 用它写夜里日记、冒飘字。
         /// 交易还是 WindowSill 自己 Execute（不花行动、不会天黑），不走这里。
@@ -319,9 +327,10 @@ namespace GameJam.Game
         public ExecResult Run(IGameCommand command)
         {
             // 〔2026-12-12 Codex 改〕手动睡下与最后一根火柴共用结算出口。
-            int day = Session.State.Day;
-            ExecResult r = Session.Execute(command);
-            if (r.Check.Ok && (Session.State.Day != day || Session.State.Ending != Ending.None))
+            GameSession game = EnsureSession(); // 〔2026-12-12 新号修〕
+            int day = game.State.Day;
+            ExecResult r = game.Execute(command);
+            if (r.Check.Ok && (game.State.Day != day || game.State.Ending != Ending.None))
                 SaveProgress();
             LastPreview = r.Check.Preview;
             CoreMessage = r.Check.Ok ? "ok" : r.Check.ReasonKey;
@@ -341,7 +350,7 @@ namespace GameJam.Game
             var center = new Vector2(Screen.width * 0.5f, Screen.height * 0.3f);
             try
             {
-                SaveService.Save(Session);
+                SaveService.Save(EnsureSession()); // 〔2026-12-12 新号修〕
                 UiKit.Float("已存档", center, UiKit.Warm);
             }
             catch (System.Exception e) when (e is System.IO.IOException || e is System.UnauthorizedAccessException)
@@ -353,13 +362,32 @@ namespace GameJam.Game
 
         public void ReplaceSession(GameSession next)
         {
-            if (Session != null)
-                Session.StateChanged -= OnCoreState;
-            Session = next;
-            Session.StateChanged += OnCoreState;
-            OnCoreState(Session.State);
+            // 〔2026-12-12 新号改〕里面一律用 _session，不走 Session 属性：属性会触发自愈，自愈又调这里，会无限递归。
+            if (next == null)
+                next = GameSession.NewGame(4u);
+            if (_session != null)
+                _session.StateChanged -= OnCoreState;
+            _session = next;
+            _session.StateChanged += OnCoreState;
+            OnCoreState(_session.State);
             if (SessionReplaced != null)
                 SessionReplaced();
+        }
+
+        /// <summary>
+        /// 〔2026-12-12 新号修〕Session 丢了就重新开一局，别让界面一直崩。
+        /// Session 原来是自动属性，Unity 不序列化它；Play 中途域重载（脚本重编译、AssetDatabase.Refresh）之后它会变 null，
+        /// 而 Awake 不会再跑一次 —— 原来每帧 OnGUI 在 `Session.State` 上抛 NullReferenceException，HUD 整个消失、控制台刷屏。
+        /// GameSession 带事件又没标 [Serializable]，没法靠序列化恢复，所以这里自愈并打一条警告方便定位。
+        /// </summary>
+        private GameSession EnsureSession()
+        {
+            if (_session == null)
+            {
+                Debug.LogWarning("[GreyboxController] Session 为 null（多半是 Play 中途域重载），已重新开一局。");
+                ReplaceSession(GameSession.NewGame(4u));
+            }
+            return _session;
         }
 
         /// <summary>
@@ -397,22 +425,23 @@ namespace GameJam.Game
                 new DayCommand(DayAction.Cook, ItemId.Fruit),
             };
             int done = 0;
+            GameSession game = EnsureSession(); // 〔2026-12-12 新号修〕
             foreach (DayCommand command in steps)
             {
-                if (Session.Check(new OpenWindowCommand()).Ok)
+                if (game.Check(new OpenWindowCommand()).Ok)
                     break;
-                CheckResult check = Session.Check(command);
+                CheckResult check = game.Check(command);
                 if (!check.Ok)
                 {
                     CoreMessage = "F4 第 " + (done + 1) + " 步：" + check.ReasonKey;
-                    SetFire(Session.State.Fire);
+                    SetFire(game.State.Fire);
                     return;
                 }
                 Run(command); // 〔2026-12-12 Claude 改〕
                 done++;
             }
             CoreMessage = "F4 教程走完（" + done + " 步），可以开窗";
-            SetFire(Session.State.Fire);
+            SetFire(game.State.Fire);
         }
 
         public void SetFire(int value)
@@ -1070,7 +1099,7 @@ namespace GameJam.Game
             float y = _hudRect.y + 10f;
             float w = _hudRect.width - 24f;
 
-            GameState s = Session.State;
+            GameState s = EnsureSession().State; // 〔2026-12-12 新号修：原来这里 Session 为 null 就整屏崩〕
             string line1 = _cjk
                 ? string.Format("火 {0}   室温 {1}   体温 {2}   行动 {3}   第 {4} 天",
                     s.Fire, s.RoomTemperature, s.BodyTemperature, s.ActionsRemaining, s.Day)
