@@ -1081,13 +1081,14 @@ public static class GreyboxSceneBuilder
         sill.openingTop = Y(OpeningTopPx - FrameShiftPx);
         sill.openingBottom = Y(SillTopPx - 4f - FrameShiftPx);
         // 窗口前：底边藏在窗台后面；排队的：底边藏在雪堆（make_window_layers.py 的 DRIFT_Y = 236）后面，越远越小、越靠上
-        sill.frontSlot = new Vector3(X(405f), Y(345f), 215f * k);
+        // 〔2026-12-12 Claude 改：用户说「人物太矮了」，窗口前那位从 215 放大到 330 像素高、往上抬，胸口以上露出窗台；排队的也放大〕
+        sill.frontSlot = new Vector3(X(405f), Y(380f), 330f * k);
         sill.waitSlots = new Vector3[]
         {
-            new Vector3(X(548f), Y(264f), 100f * k),
-            new Vector3(X(268f), Y(264f), 100f * k),
-            new Vector3(X(500f), Y(250f), 76f * k),
-            new Vector3(X(318f), Y(250f), 76f * k),
+            new Vector3(X(556f), Y(264f), 124f * k),
+            new Vector3(X(262f), Y(264f), 124f * k),
+            new Vector3(X(508f), Y(254f), 94f * k),
+            new Vector3(X(312f), Y(254f), 94f * k),
         };
         sill.enterX = X(650f);              // 右边窗柱后面
         sill.goodsY = Y(412f);              // 台面第二块板上（make_window_layers.py 的 SILL_TOP = 369）

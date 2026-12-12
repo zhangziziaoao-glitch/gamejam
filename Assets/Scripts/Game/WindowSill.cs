@@ -57,18 +57,18 @@ namespace GameJam.Game
         public float openingTop = 3.8f;
         public float openingBottom = -1.8f;
         [Tooltip("窗口前那位：x、底边 y、立绘高")]
-        public Vector3 frontSlot = new Vector3(-0.6f, -2.27f, 4.78f);
+        public Vector3 frontSlot = new Vector3(-0.60f, -3.04f, 7.33f); // 〔2026-12-12 Claude 改：放大，用户说人物太矮〕
         [Tooltip("排队的客人站在雪地里的位置：x、底边 y、立绘高（越远越小）")]
         public Vector3[] waitSlots =
         {
-            new Vector3(2.58f, -0.47f, 2.22f),
-            new Vector3(-3.64f, -0.47f, 2.22f),
-            new Vector3(1.51f, -0.16f, 1.69f),
-            new Vector3(-2.53f, -0.16f, 1.69f),
+            new Vector3(2.76f, -0.47f, 2.76f),
+            new Vector3(-3.78f, -0.47f, 2.76f),
+            new Vector3(1.69f, -0.24f, 2.09f),
+            new Vector3(-2.67f, -0.24f, 2.09f),
         };
         [Tooltip("客人从这个 x 走进来（右边窗柱后面）")]
         public float enterX = 4.84f;
-        public float walkSpeed = 3.6f;
+        public float walkSpeed = 4.5f; // 〔2026-12-12 Claude 改：客人放大后从窗柱后面走进来的路变长，走快一点〕
         [Tooltip("台面上货的底边 y、中心 x、大小、间距")]
         public float goodsY = -3.76f;
         public float goodsX = -0.42f;
