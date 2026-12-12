@@ -53,9 +53,9 @@
 | 气质 | 温暖、安静、手工感、带一点孤独 | ✔ |
 
 **我们自己已有的参考图怎么用**（`docs/art/references/`）：
-- `scenes.pdf`：**布局**对（门、窗、树、壁炉、床、桌子的位置），但画风偏日系水彩、紫色太饱和、光太亮，俯视角也不对。保留布局，画风和视角按《林间暖巢》。
-- `props.pdf`：**物件选择**对（马灯、暖炉石、柴捆、风铃、茶盒、树苗、汤锅），但画风是写实铜版画、细节过多，缩到 128 像素会糊。保留造型，改成粗线平涂。
-- `props2.pdf`〔2026-12-12 Claude 新建：用户 2026-12-12 发的「道具1」〕：大半和 `props.pdf` 重复（少了手套、石头、汤锅）；新的是松果、苹果和烤苹果、生鱼和烤鱼、蔓越莓、一页 8 种肉。苹果、蔓越莓、肉是光滑水彩、没有墨线，和其他几张不是一个画风。同样只取造型，画风按《林间暖巢》原图。有几张带 AI 工具水印，原图不能直接进游戏。
+- `scenes.pdf`：**布局**对（门、窗、树、壁炉、床、桌子的位置），但画风偏日系水彩、紫色太饱和、光太亮，俯视角也不对。保留布局，画风和视角按《林间暖巢》。其中第 4 页窗口、第 1 页壁炉近景直接用作两个第一视角的背景（`Assets/Art/Views/`，864×486，有更大的原图就换上）〔2026-12-12 Claude 改：用户定这批图直接用〕。
+- `props.pdf`：**物件选择**对（马灯、暖炉石、柴捆、风铃、茶盒、树苗、汤锅），但画风是写实铜版画、细节过多，缩到 128 像素会糊。**用户 2026-12-12 定直接用**，已抠好放进 `Assets/Art/Items/`（见第 7 节）〔2026-12-12 Claude 改：用户定这批图直接用〕。
+- `props2.pdf`〔2026-12-12 Claude 新建：用户 2026-12-12 发的「道具1」〕：大半和 `props.pdf` 重复（少了手套、石头、汤锅）；新的是松果、苹果和烤苹果、生鱼和烤鱼、蔓越莓、一页 8 种肉。苹果、蔓越莓、肉是光滑水彩、没有墨线，和其他几张不是一个画风。同样直接用，已抠好放进 `Assets/Art/Items/`；水印都在纸面上，抠图时去掉了〔2026-12-12 Claude 改：用户定这批图直接用〕。
 - `style-isometric-room.webp`：墨线 + 暖光的感觉接近，可参考线条和用色；它是 45° 等距角视角；我们的主视角现在也是转角剖面，角度以 `Assets/Art/Room/room_main.jpg` 为准（5.1）。〔2026-12-12 Claude 改〕
 - `style-ui-kit.webp`：羊皮纸、木框、积雪边的 UI 质感可以参考；里面的镐子、相机等图标与本作无关。
 - `docs/art/characters/`：十五位客人的设定图，**造型以它为准**（见第 6 节）。
@@ -264,7 +264,7 @@
 
 ### 6.5 窗口里的客人立绘
 - 只在机位 B 出现：腰部以上、3/4 侧面朝向画面中央，取设定图的正面或侧面造型。
-- 单张画布 **1024×1024**，背景透明；角色占画布高度约 **85%**，底部被窗台切掉也没关系。
+- 单张画布 **512×512**，背景透明；角色占画布高度约 **85%**，底边对齐，底部被窗台切掉也没关系。现在的 15 张（`Assets/Art/Characters/guest_*.png`）是从设定图右边半身像第一排最左那张（正面、普通表情）抠的，原图半身像只有约 300 像素高，所以画布用 512 不用 1024〔2026-12-12 Claude 改：用户定这批图直接用〕。
 - 同屏最多 4 位时，体型差异要保留：圆球类客人看起来明显比修长类小。
 - 动画：只做「呼吸」，在 Unity 里用缩放 / 上下浮动实现，不需要逐帧；呼气白雾用粒子。
 - 表情（P2）：设定图里的表情头像可以直接作为「普通 / 开心 / 冷」三种表情的参考。
@@ -276,27 +276,27 @@
 - 外轮廓加粗到 **8–10 px**（相对 512 画布），保证缩小后还清楚；内部细节最多 3–4 处。
 - 底部一个很淡的椭圆投影。
 - 清单：木头、木炭、水果、坚果、蘑菇、茶叶、鱼肉、肉类、冰晶雪花（货币）；特殊道具：夜灯油（马灯）、暖炉石、干柴捆、冻果干、风铃、果苗、柴苗、毛线围巾、高级茶（茶盒）。
-- **现有参考图对照**〔2026-12-12 Claude 改：按用户新发的 `props2.pdf` 整理，原来的“手套”提醒并进表里〕。参考图只管造型，都要按原图画风重画；没参考图的照 GDD 文字出。在 96 像素下试过：单件、轮廓清楚的（马灯、松果、蔓越莓）缩小后还认得出；两件画在一张里的要拆开；8 种肉那页每块太小，要单独重出。
+- **图标对照**〔2026-12-12 Claude 改：用户定这批图直接用〕：`props.pdf`、`props2.pdf` 里的图直接用，用 `tools/art/cut_assets.py` 抠成 512×512 透明底，放在 `Assets/Art/Items/`；两件画在一起的已拆开（左生右熟）。缺的照 GDD 文字出，画法向这批图靠。
 
-| 图标 | 参考图 | 状况 |
+| 图标 | 来源 | 文件 |
 |---|---|---|
-| 木头 | 横放的柴棍捆（`props2.pdf` 第 5 页下半） | 有造型；和干柴捆要看得出区别 |
-| 木炭 | 无 | 缺 |
-| 水果 / 烤果子 | `props2.pdf` 第 7 页（苹果和烤苹果画在一张里） | 拆成两张 |
-| 坚果 | 无 | 缺。`props2.pdf` 第 6 页有松果，能不能当坚果由策划定 |
-| 蘑菇 | 无 | 缺 |
-| 茶叶 | 无 | 缺（只有高级茶的茶盒） |
-| 鱼肉 / 烤鱼 | `props2.pdf` 第 8 页（第 9 页是同一张） | 拆成两张 |
-| 肉类 / 烤肉 | `props2.pdf` 第 10 页（8 种肉挤在一页） | 太小，单独出一块生肉、一块烤肉 |
-| 冰晶雪花 | 无 | 缺 |
-| 夜灯油 | 马灯（`props2.pdf` 第 2 页） | 有造型 |
-| 暖炉石 | `props.pdf` 石头 | 有造型。`props2.pdf` 第 3 页的圆铁盖 GDD 里没有，不用 |
-| 干柴捆 | 竖着的细枝捆（`props2.pdf` 第 4 页） | 有造型 |
-| 冻果干 | 布袋（`props2.pdf` 第 1 页） | 有造型 |
-| 风铃 | 松果风铃（`props2.pdf` 第 2 页） | 有造型 |
-| 果苗 / 柴苗 | 两株树苗（`props2.pdf` 第 6 页） | 只有一种，两种苗要看得出区别：果苗带小果子 |
-| 毛线围巾 | 无 | 缺。`props.pdf` 画的是手套，以 GDD 为准，或者由策划决定改名 |
-| 高级茶 | 茶盒（`props2.pdf` 第 5 页上半） | 有造型 |
+| 木头 | 横放的柴棍捆 | `item_wood.png` |
+| 木炭 | 无 | **缺** |
+| 水果 / 烤果子 | 苹果和烤苹果（`props2.pdf` 第 7 页） | `item_fruit.png` / `cooked_fruit.png` |
+| 坚果 | 松果（`props2.pdf` 第 6 页） | `item_nut.png`（先拿松果当坚果，策划不同意再换） |
+| 蘑菇 | 无 | **缺** |
+| 茶叶 | 无 | **缺**（只有高级茶的茶盒） |
+| 鱼肉 / 烤鱼 | 生鱼和烤鱼（`props2.pdf` 第 8 页） | `item_fish.png` / `cooked_fish.png` |
+| 肉类 / 烤肉 | 那页 8 种肉里的生、熟牛排（`props2.pdf` 第 10 页） | `item_meat.png` / `cooked_meat.png`（原图每块小，放大后偏软） |
+| 冰晶雪花 | 无 | **缺** |
+| 夜灯油 | 马灯 | `special_lampoil.png` |
+| 暖炉石 | 石头（`props.pdf`） | `special_warmstone.png`。圆铁盖 GDD 里没有，没抠 |
+| 干柴捆 | 竖着的细枝捆 | `special_kindling.png` |
+| 冻果干 | 布袋 | `special_driedfruit.png` |
+| 风铃 | 松果风铃 | `special_windchime.png` |
+| 果苗 / 柴苗 | 两株树苗 | `special_fruitsapling.png` / `special_woodsapling.png`（现在是同一张图，之后要画出区别：果苗带小果子） |
+| 毛线围巾 | 手套（`props.pdf`） | `special_mittens.png`。图是手套，GDD 写围巾：改名成手套，还是另出围巾，由策划定 |
+| 高级茶 | 茶盒 | `special_premiumtea.png` |
 | （不是图标）温度计 | `props2.pdf` 第 1 页 | 给 HUD 体温条参考（第 8 节） |
 
 ---
@@ -392,11 +392,12 @@
 Assets/Art/
   Room/       room_main.jpg（整张房间图）, room_main.json（布局数据）,
               room_main_inside.png, occ_<名字>.png（这两种由 tools/art/cut_room.py 生成）〔2026-12-12 Claude 改〕
-  Views/      view_window_bg.png, view_window_frame.png, view_fireplace_{out|mid|high}.png
+  Views/      view_window_bg.png, view_window_frame.png（窗洞挖空，客人放在两层中间）, view_fireplace_{out|mid|high}.png（现在只有 mid）〔2026-12-12 Claude 改〕
   Characters/ player_cat_{down|up|side}_{idle|walk}_{00..}.png
               guest_{rabbit|tit|squirrel|hedgehog|deer|marten|goat|redfox|raccoon|owl|bear|crow|skunk|wolf|whitefox}.png
   Items/      item_{wood|charcoal|fruit|nut|mushroom|tea|fish|meat|crystal}.png
-              special_{lampoil|warmstone|kindling|driedfruit|windchime|fruitsapling|woodsapling|scarf|premiumtea}.png
+              cooked_{fruit|fish|meat}.png（烤好的，壁炉面板用）〔2026-12-12 Claude 改〕
+              special_{lampoil|warmstone|kindling|driedfruit|windchime|fruitsapling|woodsapling|scarf|premiumtea}.png（现在围巾那格是 special_mittens.png，见第 7 节）
   UI/         ui_panel_parchment.png, ui_button_wood_{normal|hover|disabled}.png, ui_slot.png, ui_banner.png, ...
   FX/         fx_fire_{low|mid|high}_{00..07}.png
 ```

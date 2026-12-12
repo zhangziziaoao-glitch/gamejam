@@ -13,6 +13,8 @@
 
 界面先做在 `Assets/Scenes/UI_Dev.unity`（或 prefab），用调试按钮代替猫走过去，不碰 `Main.unity`。
 
+**能直接用的图**〔2026-12-12 Claude 改〕：客人立绘 `Assets/Art/Characters/guest_<名字>.png`（名字和 `GuestId` 一样，全小写，如 `redfox`、`whitefox`）；物品图标 `Assets/Art/Items/item_<物品>.png`（和 `ItemId` 对应，烤好的是 `cooked_<物品>.png`），特殊道具 `special_*.png`；窗口背景 `Assets/Art/Views/view_window_bg.png` + 窗框 `view_window_frame.png`（客人放两层中间），壁炉背景 `view_fireplace_mid.png`。缺的（木炭、蘑菇、茶叶、冰晶）先用色块。清单见 `ART_BIBLE.md` 第 7、11 节。
+
 ## 2. Core 的入口（命名空间 `GameJam.Core`）
 
 | 要做的事 | 命令 |
