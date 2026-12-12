@@ -3,6 +3,9 @@ using System.Collections.Generic;
 
 namespace GameJam.Core
 {
+    // 〔2026-12-12 Codex 改〕
+    public enum Ending { None, Spring, LongWinter }
+
     [Serializable]
     public sealed class GameState
     {
@@ -27,17 +30,48 @@ namespace GameJam.Core
             TodayVisitors = new List<GuestId>();
         }
 
+        // 〔2026-12-12 Codex 改〕Drop protection and RNG are part of the same save snapshot.
+        public bool LastTreeShakeEmpty { get; internal set; }
+        // 〔2026-12-12 Codex 改〕Keep the dawn roster independent of tree rolls.
+        public uint GuestRandomState { get; internal set; }
+        public List<GuestId> TodayOrdinaryGuests { get; private set; } = new List<GuestId>();
+        public int MealsCookedToday { get; internal set; }
+        public int TutorialStep { get; internal set; }
+        public Ending Ending { get; internal set; }
+        public int ColdWaveBonus { get; internal set; }
+        public bool HelpUsed { get; internal set; }
+        public bool EventResolved { get; internal set; }
+        public bool LampOilUsed { get; internal set; }
+        public ItemId? Sapling { get; internal set; }
+        public int SaplingUses { get; internal set; }
+
+        public GameState Snapshot()
+        {
+            var copy = (GameState)MemberwiseClone();
+            copy.Inventory = new Inventory(Inventory.Counts);
+            copy.FacilityLevels = new Dictionary<FacilityId, int>(FacilityLevels);
+            copy.Affinity = new Dictionary<GuestId, int>(Affinity);
+            copy.TodayOrdinaryGuests = new List<GuestId>(TodayOrdinaryGuests);
+            copy.TodayVisitors = new List<GuestId>(TodayVisitors);
+            copy.Purchases = new Dictionary<(GuestId, ItemId), int>(Purchases);
+            return copy;
+        }
+
+        // 〔2026-12-12 Codex 改〕Per visitor and per item, cleared at dawn.
+        public Dictionary<(GuestId, ItemId), int> Purchases { get; private set; } =
+            new Dictionary<(GuestId, ItemId), int>();
+
         public int Day { get; internal set; }
         public int ActionsRemaining { get; internal set; }
         public int BodyTemperature { get; internal set; }
         public int RoomTemperature { get; internal set; }
         public int Fire { get; internal set; }
         public int Crystals { get; internal set; }
-        public Inventory Inventory { get; }
-        public Dictionary<FacilityId, int> FacilityLevels { get; }
-        public Dictionary<GuestId, int> Affinity { get; }
+        public Inventory Inventory { get; private set; }
+        public Dictionary<FacilityId, int> FacilityLevels { get; private set; }
+        public Dictionary<GuestId, int> Affinity { get; private set; }
         public uint RandomState { get; internal set; }
-        public List<GuestId> TodayVisitors { get; }
+        public List<GuestId> TodayVisitors { get; private set; }
         public bool WindowOpened { get; internal set; }
     }
 }

@@ -38,26 +38,23 @@ photorealistic, 3D render, CGI, glossy plastic, airbrushed shading on objects, s
 
 ## 1. 场景
 
-### A. 主视角房间：分块生成
-整间屋一次生成会变成满屋杂物（第一批样张的问题），所以分块：先出**空房间** `room_bg`，家具单独出透明 PNG，在 Unity 里摆。
+### A. 主视角房间：一整张图 `room_main`〔2026-12-12 Claude 改：整节重写，原来的“分块生成”作废〕
+用户定了一整张图画全屋（`ART_BIBLE.md` 4.1、5.1）。房间用的是 `Assets/Art/Room/room_main.jpg`（豆包出的转角剖面小木屋）。会挡住猫的家具**不单独生成**，从同一张图里抠（`tools/art/cut_room.py`）。
 
-**A1 空房间 `room_bg.png`**
-```
-[STYLE]
-Top-down cutaway view of a small, almost empty one-room log cabin at night, seen from a high three-quarter angle of about 30 to 35 degrees, camera facing the back wall straight on (not a corner view), very weak perspective. The wooden floor fills about 60 to 65 percent of the picture: one large, clean, pale greyish-tan area of wide floorboards, with only the board seams and a few knots drawn. The walls are cut off very low: the back wall takes about the top quarter of the picture and the side walls are narrow bands along the left and right edges, their cut tops shown as log ends with a layer of snow on them. No ceiling, no roof beams. The front wall is removed, leaving a low wall of log ends and rough planks along the bottom edge, about 8 percent of the picture height, with snow on top. The wall bands may curve slightly and vary in height, enclosing the room in a natural, slightly irregular ring rather than a rigid box. Grey-violet snow and dark night visible beyond the walls in the four corners.
-The walls are thick, old and crooked, uneven in height, with cracks, patched planks and wooden props, built from rough logs and planks full of inked grain; the room outline is irregular and not symmetrical. A very dark ink shadow band runs along the base of every wall.
-Only these built-in parts: a snow-jammed plank door in the left wall band; a small square window in the back wall band left of centre, with snow on the sill; a fieldstone fireplace in the back wall band right of centre, projecting forward onto the floor, with an arched opening, a small fire and the chimney rising out past the cut top of the wall. The floorboards have only seams, a few scratches and a few scattered twigs.
-Even, neutral, soft light, slightly brighter in the middle and slightly darker near the walls. No characters, no furniture.
-16:9, 3840x2160, clean edges, no text.
-```
+> 用户 2026-12-12 按 `PROMPTS.md` 1.A 试过一次同构图重绘，结果不如原图（构图被改、东西少了一半、地板空成一大片、颜色发白、线条变成细铅笔线）。**房间继续用 `room_main.jpg`，暂不重绘。** 下面的提示词留着，以后要再试时用；挑图时先查这几条：构图和东西一件不少、地板不空、颜色不发白、墨线够粗。〔2026-12-12 Claude 改〕
 
-**A2 家具（每件一张，透明 PNG）**：`room_fg_table`（小木桌，上面一本摊开的账本、两个陶杯、一盏马灯）、`room_fg_stools`（两只木凳，其中一只上睡着一只白猫）、`room_fg_bed`（简单木床，厚被子、旧枕头）、`room_prop_woodpile`（圆木柴堆）、`room_prop_teatree`（红陶盆小茶树）、`room_prop_rug`（门前旧地毯，椭圆）、`room_prop_hooks`（墙上汤勺和小铲子）、`room_prop_board`（挂小名牌的木牌）、`room_prop_thermometer`。
+**A1 重绘**（豆包、即梦这类能上传参考图的工具）〔2026-12-12 Claude 改〕：上传两张图——第 1 张 `room_main.jpg`（管构图），第 2 张一张《林间暖巢》原图（管画风，本机 `Art_Source/references_local/`）；提示词：
 ```
-[STYLE]
-{物件描述}, seen from the same high three-quarter angle of about 30 to 35 degrees as the room, facing straight on, so the top surface is clearly visible from above (not a front or side view). Clear silhouette with dense inked detail (wood grain, cracks, nails, stitches) and dense hatching in the shadows; a very dark contact shadow directly underneath. Group it with a few small clutter items (a basket, a crate, a sack, a jar) where it makes sense.
-isolated on a fully transparent background, PNG with alpha, no ground, no frame, no text.
+按第 1 张图重绘，保持构图、机位和每件家具的位置、大小完全不变；第 2 张图只学它的画风（线条、上色、排线），不要照搬第 2 张图里的任何家具、角色和摆设。
+冬天雪地里的一间小木屋，转角斜俯视剖面，看得见后墙和右墙，没有屋顶和屋梁，矮原木墙的切口上压着雪，四周是雪地。
+画风：手绘绘本插画；粗细不匀、略带手抖的深褐色墨线，每件家具的外轮廓线比里面的线更粗；平涂上色，颜色偏灰、低饱和；暗部和墙根用密集的钢笔排线；造型更圆润敦厚；带一点纸张纹理。
+把窗边的小松树换成红陶盆里的一棵阔叶小茶树；门边墙上挂一块空白小木牌。
+壁炉里只有一小团火，马灯不点亮，不画任何光斑和光晕，整体是均匀的中性光。
+不要人物和动物，不要文字和水印。16:9，至少 2560×1440。
 ```
-> 传参考图：把通过的 `room_bg` 一起传入，保证角度和颜色一致。
+**挑图标准**：门的大小和原图一样（猫高 = 门高 ÷ 1.6）；地板中间空着；没有光斑；线条有粗细变化、家具外轮廓更粗；过 `ART_BIBLE.md` 第 12 节清单。挑中后按 `ART_BIBLE.md` 5.1「换图怎么做」重量坐标。
+
+> 只学画风，不照抄参考游戏的家具造型、角色和构图；挑图时逐件查，出现它那边的东西就不用（`docs/tasks/T15-art.md` 第 1 条）。〔2026-12-12 Claude 改〕
 
 ### B. 窗口第一视角 `view_window_bg.png` + `view_window_frame.png`
 ```
@@ -95,7 +92,7 @@ Layout: on the left, three full-body views (front, side, back) standing in light
 ```
 
 ### 玩家猫：主视角精灵 `player_cat_*`
-**参考图**：已通过的 `player_cat_sheet.jpg`（造型）+ 风格锚点。
+**参考图**：玩家猫设定图（管造型；Codex 第一阶段那张只参考造型）+ 一张《林间暖巢》原图（管画风）。〔2026-12-12 Claude 改〕
 ```
 [STYLE] [CHAR_STYLE]
 The same tabby cat from the reference sheet, identical outfit and colours, full body, {DIRECTION}, {POSE}, seen from a three-quarter top-down angle of about 30 to 35 degrees, matching the cutaway room, small readable silhouette.
@@ -111,7 +108,7 @@ Character sprite, isolated on a fully transparent background, PNG with alpha, 25
 - 不需要表情：脸保持两点眼睛和小鼻子，所有帧一致。
 
 ### 十五位客人
-**参考图（必须传，如果模型支持）**：该角色的设定图 `docs/art/characters/guest_<名字>_sheet.jpg`（造型）+ 两张风格锚点：已通过的 `player_cat_sheet.jpg` 和 `guest_redfox.png`（画风）。造型、服装、配色、比例以设定图为准，下面的文字只是补充。
+**参考图（必须传，如果模型支持）**：该角色的设定图 `docs/art/characters/guest_<名字>_sheet.jpg`（造型）+ 一张《林间暖巢》原图（画风）。〔2026-12-12 Claude 改〕造型、服装、配色、比例以设定图为准，下面的文字只是补充。
 
 ```
 [STYLE] [CHAR_STYLE]
