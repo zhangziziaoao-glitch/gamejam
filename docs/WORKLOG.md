@@ -19,6 +19,32 @@
 
 ## 日志
 
+### 2026-12-12 16:00 · 沃克巴蒂（接手 Codex 的 UIWork：两项旧存档迁移测试已修，69 项全通过）
+
+- **本次做了**：按交接包 `WB-78e86b4/WB.md` 的「接手第一项」，修 `SaveData.TryRestore` 的两处旧存档迁移。**只改了 `Assets/Scripts/Core/SaveData.cs` 一个文件**。
+  - `OldStockUsesSmallestFittingBag`：旧档 `Cells == null` 时原来固定给 `new int[Pack.Initial]`（8 格），34 个木头要占 4 格、8 格装不下，`TryRestore` 直接返回 false、旧档读不进来。改为**从 8 格起逐级试 8 / 11 / 14**（`Pack.Initial` 到 `Pack.Limit`，步长 3），每次用干净数组重试；14 格还装不下返回 `pack.full`，**不动原档**。
+  - `OldChestMigratesOnceAndRejectsInvalidStacks`：旧格数（13/17/21/25）原来**一律扩到 `Pack.Limit`（14）**，没买过扩容的旧档也被撑成满级。改为**先校验旧格和箱子的种类（1–19）与每堆数量（1–10）**，再按装得下的最小格数重建，箱子只并一次（生食并进库存，熟食已在格子里）。
+- **分支 / 最后提交**：`codex/winter-loop` @ `405ed7c`（**未推送**，交接包说明网络受限；按要求不覆盖 main）。
+- **任务状态**：交接包第一项完成。`dotnet test wintercheck/Test.csproj` → **69 项全通过**（原来 67 通过 2 失败）。
+- **自检两遍**：
+  - 第一遍：跑原有 69 项，全绿。
+  - 第二遍：另写 6 项独立验证确认**不是把测试改空**，全绿后已删除该临时文件（`tools/CoreTests/WbSelfCheck.cs` 不在工作区）。验的是：34 木头落 11 格（不是硬扩 14）、小库存仍留 8 格、150 木头被拒且原档 `Cells` 仍为 null / 库存仍为 150、旧 13 格 + 箱子回到 8 格且原档库存不变、非法堆 `911`（11 个，超每堆 10）被拒、存取往返格子完全一致。
+- **Unity 侧**：`UIWork@a6c16355c1b6ef0f` 在线（交接包写的那个实例）。`refresh_unity` 触发重编译后**控制台 0 报错 0 警告**（只有 3 条 MCP 自身的 WebSocket 重连提示），`SaveData.cs` 在 Unity 下编译通过。
+- **停在哪里**：交接包第一项做完，**没往下做**。背包 UI、主菜单/结局接入都没动——那是 Codex 和 T06b 的范围。
+- **下一步（接手的人）**，按 `WB.md` 的「待确认和后续」：
+  1. **实机验背包**（B / Tab）：交易即时刷新、满包回滚、换位、垃圾桶、冰晶独立格、茶和熟食入包再吃。交接包附的 5 张截图「不代表全部验收」。
+  2. 接 Claude 最新的 `screen_title_layout.json` / `screen_end_layout.json`，核对分层底图、浮字与阴影，替换整图结局；实测睡觉、好坏结局、无尽继承。**用户只用提供的素材，不要生成图。**
+  3. 核对窗台侧边、来客轮换与特殊剧情、升级提示、壁炉阴影、字体、暂停音量、回主菜单。
+  4. **要确认的**：`WB.md` 提到现实现是 5 快捷 + 3/6/9 背包，早期用户指定的是 5 + 8，**需对最新 `docs/design/UI_CHANGES.md` 确认，别当正式验收**。
+- **坑和注意事项**：
+  - **`Packages` 两文件 / 材质 / 渲染配置 / `Editor/WinterReview.cs` / `Captures/` / `UI work/` / `WindowPreview.html` 全是本机文件，按交接包要求没提交。** `git add` 只加了 `SaveData.cs` 一个文件。
+  - `tools/CoreTests/WinterTests.cs` 显示 `M` 是因为交接包里的 `tests.patch` 已经打在工作区了，**不是我改的**，也没提交它。
+  - 交接包里的 `winter.bundle` / `tests.patch` 在**同机直接用 UIWork 就行，不用重复打补丁**（`WB.md` 复现一节写的）。
+  - Unity MCP 中途断过一次（我之前误点 Stop Server），**Codex 重启编辑器后桥接已恢复**；`instance_count: 1`。
+  - 实机截图时按 B 没看到挎包弹出、HUD 也没画出来，但**控制台无 NRE**（不是之前那个 `Session` 为 null 的问题）。我判断是焦点没拿到，没深挖——背包 UI 属 Codex 范围，留给接手的人实机确认。
+  - 我上一轮的 HUD `NullReferenceException` 修复（`c4f34b0`，Session 域重载丢失后自愈）**在 main 上，但 UIWork 分支 `codex/winter-loop` 的基线是 `f413a8f`，没有它**。合并 main 时注意 `GreyboxController.cs`。
+- **额度**：未因额度中断。
+
 ### 2026-12-12 · Codex（主画面 UI 优先）
 - 从 GitHub main 单独取回 DayHud、UiKit 和 6 张温度计、转盘、雪层贴图，三方合并保留格子库存、教学及冰晶逻辑。UIWork 本地 codex/winter-loop，不代表全量合并 main。
 - 房间 B 或左下挎包切换五格栏，Tab 或展开后的整理按钮进入背包。设置在右上。挂历、火柴盒和钉纸条专用图待提供，未自行生成。
