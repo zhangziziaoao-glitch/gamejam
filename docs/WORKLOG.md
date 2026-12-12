@@ -19,6 +19,11 @@
 
 ## 日志
 
+### 2026-12-12 · Codex（主画面 UI 优先）
+- 从 GitHub main 单独取回 DayHud、UiKit 和 6 张温度计、转盘、雪层贴图，三方合并保留格子库存、教学及冰晶逻辑。UIWork 本地 codex/winter-loop，不代表全量合并 main。
+- 房间 B 或左下挎包切换五格栏，Tab 或展开后的整理按钮进入背包。设置在右上。挂历、火柴盒和钉纸条专用图待提供，未自行生成。
+- 第一遍：Unity 响应文件编译 Core 和 Game 通过，.NET 8 测试 65/65。第二遍：Unity Play 收起、展开及行动四次后截图，室温 40→52，指针随进度移动，Play Console 0 error。重新编译时曾有 Deleting invalid font reference。截图在 Captures/HudQuickV4.png 和 HudAfterFourV4.png。尚未验证完整操作链。
+
 ### 2026-12-12 · Codex（冬季循环，分支 codex/winter-loop，仍在验收）
 - UIWork 在 603f54c 基础上接入新版格子、冰晶、物资和三层主菜单、正式结局图。按用户要求只取现有图。背包边缘清理仅修改运行时副本，保留原始贴图。移除储物箱和剧情入口。熟食按生食售价的 140% 计算，最少多一颗。背包每次 12 冰晶。
 - 第一遍：.NET 8 共 65 项通过。第二遍：Unity 6000.0.64f1 Play 复看背包、开窗、睡前确认，Console 无错误。本地 Captures/CleanBagC31.png、WindowC31.png、BedC31.png。未实测全部拖放、旧档迁移、结局全流程。未替代 Unity Test Runner。

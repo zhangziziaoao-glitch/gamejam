@@ -252,7 +252,7 @@ namespace GameJam.Game
                 if(State.Ending!=Ending.None){c.hotspots.ForceClose();UiKit.Modal=false;Go(Page.End);return;}
                 if(UiKit.Modal || AtBed)return;
                 if((esc && c.hotspots.Open==RoomHotspot.None) || Input.GetKeyDown(KeyCode.P)){ Go(Page.Pause);return; }
-                if(Input.GetKeyDown(KeyCode.B) || Input.GetKeyDown(KeyCode.Tab)){ Go(Page.Bag);return; }
+                if((c.hotspots.Open!=RoomHotspot.None && Input.GetKeyDown(KeyCode.B)) || Input.GetKeyDown(KeyCode.Tab)){ Go(Page.Bag);return; }
                 if(c.hotspots.Open==RoomHotspot.None && Input.GetMouseButtonDown(1))
                 {
                     var pt=c.cam.ScreenToWorldPoint(Input.mousePosition);
@@ -267,24 +267,18 @@ namespace GameJam.Game
             else if(page==Page.Bag && (Input.GetKeyDown(KeyCode.B)||Input.GetKeyDown(KeyCode.Tab))) Go(Page.Room);
             else if(esc && page!=Page.End && page!=Page.Title) Go(page==Page.Settings?back:Page.Room);
         }
-        public static void Quick(DayHud h)
-        {
-            if(!current || Blocked)return;
-            current.hud=h;
-            var bar=R(428,629,424,86);
-            UiKit.Board(bar,.5f*S);
-            UiKit.Block(bar);
-            for(int i=0;i<5;i++) current.Cell(i,R(443+i*79,642,73,62),false);
-        }
+        public static void QuickCell(int i,Rect r){if(current && !Blocked)current.Cell(i,r,false);}
+        public static void ShowInventory(){if(current && !Blocked)current.Go(Page.Bag);}
         public static void DrawCell(int i,Rect rect) { if(current)current.Cell(i,rect,false,false); }
         int Value(int i) => i<0?0:State.Cells[i];
         void Cell(int i,Rect rect,bool bag,bool interactive=true)
         {
             int cell=Value(i),kind=cell/100;
             bool hover=rect.Contains(Event.current.mousePosition);
-            UiKit.Fill(rect,selected==i ? new Color(.86f,.57f,.25f) : hover?Gold:new Color(.63f,.46f,.28f,.38f));
+            if(bag)UiKit.Fill(rect,selected==i ? new Color(.86f,.57f,.25f) : hover?Gold:new Color(.63f,.46f,.28f,.38f));
             var inner=new Rect(rect.x+2*S,rect.y+2*S,rect.width-4*S,rect.height-4*S);
-            UiKit.Fill(inner,bag && i>=5?new Color(.99f,.92f,.90f,.91f):new Color(.96f,.89f,.74f,.88f));
+            if(!bag && hover)UiKit.Fill(inner,new Color(1,.67f,.18f,.3f));
+            if(bag)UiKit.Fill(inner,i>=5?new Color(.99f,.92f,.90f,.91f):new Color(.96f,.89f,.74f,.88f));
             if(bag && i<5 && slot){
                 GUI.DrawTexture(inner,slot);
                 if(selected==i || hover)UiKit.Fill(inner,new Color(1,.62f,.12f,.25f));
@@ -299,7 +293,7 @@ namespace GameJam.Game
                 if(icons[kind])UiKit.DrawSprite(pic,icons[kind],Color.white);
                 else if(sp)UiKit.DrawSprite(pic,sp,Color.white);
                 else Label(pic,kind==2?"◆":kind==6?"叶":kind==12?"茶":"✦",24,UiKit.Ink,true);
-                Label(new Rect(rect.x,rect.yMax-22*S,rect.width,21*S),(bag && sp || bag && icons[kind]?"":Name(kind))+" ×"+cell%100,14,UiKit.Ink,true);
+                Label(new Rect(rect.x,rect.yMax-22*S,rect.width,21*S),(sp || icons[kind]?"":Name(kind))+" ×"+cell%100,14,UiKit.Ink,true);
             }
             if(!interactive || !hover)return;
             var e=Event.current;
@@ -351,7 +345,7 @@ namespace GameJam.Game
                 discard=!discard;
             }
             if(Button(749,439,248,State.Cells.Length==Pack.Limit?"背包已满级":"扩充 3 格 · 12 冰晶",State.Cells.Length<Pack.Limit))Confirm(PackAction.Expand);
-            if(Button(749,507,248,"收起背包   B"))Go(Page.Room);
+            if(Button(749,507,248,"收起背包   Tab"))Go(Page.Room);
             var bar=R(232,553,400,93);
             UiKit.Bar(bar);
             for(int i=0;i<5;i++)Cell(i,UiKit.SlotRect(bar,i),true);
@@ -440,7 +434,7 @@ namespace GameJam.Game
                 Label(R(423,215,434,40),"总音量    "+Mathf.RoundToInt(volume*100)+"%",22,UiKit.Ink);
                 volume=GUI.HorizontalSlider(R(465,283,350,33),volume,0,1);
                 AudioListener.volume=volume;
-                Label(R(410,334,460,85),"B 背包   ·   P 暂停   ·   右键设施升级\n1 壁炉   ·   2 窗台   ·   Esc 返回",19,UiKit.Ink);
+                Label(R(410,334,460,85),"Tab 背包  ·  B 随身栏  ·  P 暂停   ·   右键设施升级\n1 壁炉   ·   2 窗台   ·   Esc 返回",19,UiKit.Ink);
                 if(Button(484,482,312,"保存并返回")){PlayerPrefs.SetFloat("winter.volume",volume);PlayerPrefs.Save();Go(back);}
                 return;
             }
@@ -496,8 +490,8 @@ namespace GameJam.Game
                 if(c.hotspots.Open==RoomHotspot.Window)Trade();
                 float left=c.hotspots.Open==RoomHotspot.None?988:806;
                 UiKit.Block(R(left,1,284,59));
-                if(ArtButton(R(left+144,4,60,54),bagButton,"背包 B"))Go(Page.Bag);
-                if(ArtButton(R(left+216,4,54,54),gear,"暂停 P",true))Go(Page.Pause);
+                if(c.hotspots.Open!=RoomHotspot.None && ArtButton(R(left+144,4,60,54),bagButton,"背包 B"))Go(Page.Bag);
+                if(ArtButton(c.hotspots.Open==RoomHotspot.None?new Rect(Screen.width-78*S,5*S,54*S,54*S):R(left+216,4,54,54),gear,"暂停 P",true))Go(Page.Pause);
             }
             else if(Blocked)
             {
