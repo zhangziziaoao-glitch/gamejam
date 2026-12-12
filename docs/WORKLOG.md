@@ -19,6 +19,15 @@
 
 ## 日志
 
+### 2026-12-12 · DSH（用户定：T05 全部由沃克巴蒂负责，DSH 封口交接）
+- **本次做了**：用户指示「全部由 wb 负责」。DSH 到此收手，把当前现场完整交接给沃克巴蒂。代码、测试、文档都已提交，就等 wb 接手实机验证和收尾。
+- **分支 / 最后提交**：`codex/T05-ui` @ `c017acd`（未推送）；工作区只剩无关的 `?? WindowPreview.html`。
+- **wb 接手第一件事**：读 `docs/handoff/T05.md` 顶部「交接回复（DSH）」和「接手验收」那五行，然后在 Unity 里按 Play 走五动作（买不同物品 / 重复买同种 / 卖最后一件 / 冰晶不足 / 关面板重开），看价签、冰晶、五格物品栏、背包四处是否一致，Console 有没有 GameController 多实例警告。
+- **验证命令（本机没 net10 SDK 的替代法）**：Core 测试用一份指向同源文件的 net8 副本 csproj（55 项全过）；Unity 侧编译用 `C:\Program Files\Tuanjie\Hub\Editor\2022.3.62t19\Editor\Data\Managed\UnityEngine\*.dll` 当引用编 `Assets/Scripts/**`（0 error 0 warning）。
+- **收尾清单（全归 wb）**：①实机五动作验证 + 截图存档；②决定是否推 `codex/T05-ui`；③和 `claude/T05a-room` 的八格拖放交易怎么接（本分支无 `RoomHotspots.cs`，别把两个场景混着判断）；④GDD 9.4 五处冲突由 Claude 裁定，草案在 handoff 第 7 节；⑤`TradeRules.cs` 的 `.meta` 要 Unity 导入后提交。
+- **坑**：Core 四个文件与 `codex/T06-save` 会撞，合并顺序问 Claude；`GameState` 多了 `BudgetSpent` / `MetGuests`，T06a 存档要一起存。
+- **额度**：未中断。
+
 ### 2026-12-12 · DSH（接 Codex 未提交的试玩版，把交易面板合回去 + 底栏刷新不依赖事件）
 - **一起做的范围**：Codex 提交了 `209f6fe`（账单纸、房间预览、五格底栏、素材入库），交接说明里留了两项「要纠正」。两项都在这条分支上做了，**没有回退成旧版 UI**。
 - **第二项（恢复交易展示）**：钱包 `x/y`、首访 −25% 标记、`卖 ×1/×3 −10%/×5 −20%` 数量行、每行单价（含毛利/首访/3 心）、限购改成读 `Config.BuyLimitPerItem`（不再写死 2）；`contentH 178+47n`、交易行 `y=147`。
