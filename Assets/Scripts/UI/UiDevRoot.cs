@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using GameJam.Core;
 using GameJam.Game;
@@ -43,6 +43,13 @@ namespace GameJam.UI
             if (game == null)
                 game = FindFirstObjectByType<GameController>();
 
+            // 〔2026-12-12 DSH 改〕交易和底栏必须是同一个 GameController：场景里多挂一个，
+            // 就会出现「冰晶和库存变了、底栏不动」的假象（用户 2026-12-12 实机反馈）。
+            var controllers = FindObjectsByType<GameController>(FindObjectsSortMode.None);
+            if (controllers.Length > 1)
+                Debug.LogWarning("UiDevRoot：场景里有 " + controllers.Length +
+                    " 个 GameController，交易和底栏可能不在同一个 Session 上。");
+
             _kit = Resources.Load<Texture2D>("T05UiKit");
             _dialoguePaper = Resources.Load<Texture2D>("T05DialoguePaper");
             _roomPreview = Resources.Load<Texture2D>("T05RoomPreview");
@@ -84,7 +91,17 @@ namespace GameJam.UI
 
         private void OnStateChanged(GameState state)
         {
-            // 〔2026-12-12 Codex 改〕把新入袋的物品同步到底栏，数量始终从 Core 读取。
+            // 〔2026-12-12 DSH 改〕事件里也同步一次，但底栏不依赖它——见 SyncRecentItems。
+            SyncRecentItems(state);
+        }
+
+        /// <summary>
+        /// 把新入袋的物品同步到底栏，数量始终从 Core 读取。
+        /// 〔2026-12-12 DSH 改〕每帧也调一次：买入后底栏没更新的问题
+        /// （用户 2026-12-12 实机报告）不再依赖 StateChanged 一定送达。
+        /// </summary>
+        private void SyncRecentItems(GameState state)
+        {
             if (_previousInventory != null)
             {
                 foreach (ItemId item in AllItems)
@@ -147,6 +164,7 @@ namespace GameJam.UI
             _guestIndex=0;
             _confirmOpen=false;
             _tradeScroll=Vector2.zero;
+            _tradeQuantity=1;
             _open = hotspot;
             _windowIntroduction = hotspot == Hotspot.Window && game != null && game.Session != null
                 && !game.Session.State.WindowOpened;
@@ -267,6 +285,7 @@ namespace GameJam.UI
         private void DrawHud()
         {
             GameState state = game.Session.State;
+            SyncRecentItems(state);
             float scale = Mathf.Clamp(Screen.height / 720f, .55f, 1.25f);
             var frame = new Rect(24f * scale, 20f * scale, 275f * scale, 158f * scale);
             Board(frame);
@@ -490,6 +509,8 @@ namespace GameJam.UI
         private readonly List<ItemId> _recentItems = new List<ItemId>();
         private bool _bagOpen;
         private int[] _previousInventory;
+        // 〔2026-12-12 DSH 新建〕一笔成交几件：1 / 3 / 5，3 和 5 吃整批折扣（只有卖东西时生效）。
+        private int _tradeQuantity = 1;
         private readonly Dictionary<ItemId, Texture2D> _itemIcons = new Dictionary<ItemId, Texture2D>();
         private static readonly ItemId[] FuelSlots = { ItemId.Wood, ItemId.Charcoal };
         private Texture2D _visitorBoard;
@@ -760,7 +781,7 @@ namespace GameJam.UI
                 _guestIndex = Mathf.Clamp(_guestIndex,0,count-1);
                 guest = FindGuest(s.TodayVisitors[_guestIndex]);
             }
-            float contentH = guest==null ? 210 : 148+47*(guest.Sells.Count+guest.Buys.Count);
+            float contentH = guest==null ? 210 : 198+47*(guest.Sells.Count+guest.Buys.Count);
             _tradeScroll = GUI.BeginScrollView(new Rect(x, top, w + 19, height), _tradeScroll,
                 new Rect(0, 0, w, contentH), false, false, GUIStyle.none, GUI.skin.verticalScrollbar);
             if (!s.WindowOpened)
@@ -796,7 +817,11 @@ namespace GameJam.UI
                 string warmth = gap > 0 ? "离取暖需求差 " + gap + "° · 不付取暖费"
                     : "室温 " + s.RoomTemperature + "° · 取暖费 " + fee + " 冰晶";
                 Write(new Rect(0,63,w,26), warmth, 14, gap > 0 ? Rust : Pine);
-                float y=97;
+                // 〔2026-12-12 DSH 改〕客人的钱包和首访标记：钱包扣完就买不动了，交易自然结束。
+                Write(new Rect(0,90,w,21),"钱包 "+game.Session.GuestBudgetRemaining(guest.Id)+"/"+game.Session.GuestBudget(guest.Id)
+                    +" 冰晶"+(game.Session.IsFirstVisit(guest.Id)?"    首访进价 −"+game.Session.Config.FirstVisitDiscount+"%":""),13,Ink);
+                DrawQuantityRow(w,112);
+                float y=147;
                 DrawOffers(guest.Id,guest.Sells,true,w,ref y);
                 DrawOffers(guest.Id,guest.Buys,false,w,ref y);
             }
@@ -804,6 +829,25 @@ namespace GameJam.UI
             if (!string.IsNullOrEmpty(_windowReceipt) && Time.unscaledTime < _receiptUntil)
                 Write(new Rect(x, r.height - 61, w, 26), _windowReceipt, 14, Pine, false, true);
             GUI.EndGroup();
+        }
+
+        /// <summary>
+        /// 一笔几件：1 / 3 / 5，按钮上直接写整批折扣。
+        /// 〔2026-12-12 DSH 新建〕只有卖东西给客人时生效；买货仍是每样每访 2 件。
+        /// </summary>
+        private void DrawQuantityRow(float w,float y)
+        {
+            int[] quantities={1,3,5};
+            float gap=4f;
+            float bw=(w-gap*2)/3f;
+            for(int i=0;i<quantities.Length;i++)
+            {
+                int q=quantities[i];
+                int discount=game.Session.BatchDiscountPercent(q);
+                string label="卖 ×"+q+(discount>0?"  −"+discount+"%":"");
+                if(PaperButton(new Rect((bw+gap)*i,y,bw,30),label,true,_tradeQuantity==q?Rust:Pine))
+                    _tradeQuantity=q;
+            }
         }
 
         private void DrawOffers(GuestId id,IReadOnlyList<TradePrice> offers,bool buy,float w,ref float y)
@@ -817,16 +861,23 @@ namespace GameJam.UI
 
             foreach (var offer in offers)
             {
-                var cmd=new TradeCommand(id,offer.Item,buy);
+                // 〔2026-12-12 DSH 改〕买入恒为 1 件（每样每访 2 件上限），卖出按选中的数量凑整批。
+                int quantity=buy?1:_tradeQuantity;
+                var cmd=new TradeCommand(id,offer.Item,buy,quantity);
                 var check=game.Check(cmd);
                 string name=UiText.Item(offer.Item);
                 int owned = game.Session.State.Inventory[offer.Item];
                 int bought;
                 game.Session.State.Purchases.TryGetValue((id,offer.Item),out bought);
                 string delta=check.Preview.CrystalChange.ToString("+0;-0;0");
-                string stock = buy ? "  余 " + Mathf.Max(0, 2 - bought) + " 件" : "  持有 " + owned + " 件";
-                Write(new Rect(0,y,w-79,21),name+stock,15,Ink,false,true);
-                Write(new Rect(0,y+19,w-75,23),check.Ok?"冰晶 "+delta+"  ·  不耗行动":UiText.Reason(check.ReasonKey),13,check.Ok?Pine:Rust);
+                string stock = buy
+                    ? "  余 " + Mathf.Max(0, game.Session.Config.BuyLimitPerItem - bought) + " 件"
+                    : "  持有 " + owned + " 件";
+                int unit = game.Session.UnitCrystals(id,offer.Item,buy);
+                Write(new Rect(0,y,w-79,21),name+stock+"  ·  "+unit+" 冰晶",15,Ink,false,true);
+                Write(new Rect(0,y+19,w-75,23),check.Ok?
+                    "冰晶 "+delta+(quantity>1?"  ·  "+quantity+" 件整批":"  ·  不耗行动"):
+                    UiText.Reason(check.ReasonKey),13,check.Ok?Pine:Rust);
                 string verb=buy?"买入":"卖出";
                 if (PaperButton(new Rect(w-68,y+3,67,34),verb,check.Ok,buy?Rust:Pine))
                 {
