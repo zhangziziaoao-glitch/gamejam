@@ -9,6 +9,10 @@
   ui_bar.png     8 格物品栏。第 1 格的十字镐换成空格，右下角豆包水印擦掉。格子位置见 BAR_SLOTS。
   ui_scroll.png  卷轴小图标（「小单子」收起时的按钮）。
   ui_badge.png   圆形角标，里面的数字擦掉了（写按键提示用，例如「Esc」「1」）。
+  〔2026-12-12 Claude 改〕下面三个是道具图标（用户：「设置」那块木牌太突兀，换成图里的齿轮；背包太单调）：
+  ui_gear.png    齿轮：设置按钮。
+  ui_bag.png     带雪的挎包：挂在物品栏左头，表示这一排是包里的东西。
+  ui_book.png    书和放大镜：日记 / 图鉴按钮备用。
 
 切的位置是对着原图量的；换图后重新量一遍。
 """
@@ -38,6 +42,9 @@ SCROLL_BOX = (838, 84, 992, 268)
 BADGE_BOX = (387, 82, 449, 144)
 BADGE_TEXT_R = 18                            # 角标中心半径多少以内是数字
 BADGE_R = 30                                 # 角标外圈半径（外面是信封，抠掉）
+GEAR_BOX = (500, 80, 682, 262)               # 〔2026-12-12 Claude 新建〕齿轮
+BAG_BOX = (62, 326, 282, 512)                # 〔2026-12-12 Claude 新建〕带雪的挎包
+BOOK_BOX = (92, 1006, 292, 1208)             # 〔2026-12-12 Claude 新建〕书和放大镜
 
 # 输出图上的九宫格边框（左、上、右、下，输出像素）和格子位置（0~1，相对 ui_bar.png）
 BOARD_BORDER = (26, 40, 74, 62)              # 右、下含投影；右下角卷起的纸角整个在角块里，不会被拉伸
@@ -92,8 +99,10 @@ def cut(rgb, box):
     return np.ascontiguousarray(rgb[y0:y1, x0:x1])
 
 
-def to_rgba(rgb, scale=SCALE):
+def to_rgba(rgb, scale=SCALE, extra_bg=None):
     bg = paper_mask(rgb)
+    if extra_bg is not None:  # 〔2026-12-12 Claude 改〕不连着图边、但也是纸的地方（齿轮中间的孔）
+        bg = bg | extra_bg
     alpha = np.where(bg, 0, 255).astype(np.uint8)
     alpha = cv2.erode(alpha, np.ones((2, 2), np.uint8))       # 去掉一圈纸色毛边
     alpha = keep_main(alpha)
@@ -188,6 +197,23 @@ def badge(kit):
     return add_shadow(im)
 
 
+def gear(kit):
+    """〔2026-12-12 Claude 新建〕齿轮：中间的圆孔里是纸，也要挖空（paper_mask 只认连着图边的纸）。"""
+    rgb = cut(kit, GEAR_BOX)
+    h, w, _ = rgb.shape
+    f = rgb.astype(np.float32)
+    yy, xx = np.mgrid[0:h, 0:w]
+    cx, cy = w / 2.0, h / 2.0
+    paperish = (f.min(axis=2) > 185) & (np.abs(f[..., 0] - f[..., 2]) < 70)
+    hole = paperish & ((xx - cx) ** 2 + (yy - cy) ** 2 < (0.16 * w) ** 2)
+    n, lab = cv2.connectedComponents(hole.astype(np.uint8))
+    if n > 1:
+        sizes = [(lab == i).sum() for i in range(1, n)]
+        hole = lab == (1 + int(np.argmax(sizes)))
+        hole = cv2.dilate(hole.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    return to_rgba(rgb, extra_bg=hole)
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
@@ -201,6 +227,9 @@ def main():
         "ui_bar.png": bar(kit),
         "ui_scroll.png": to_rgba(cut(kit, SCROLL_BOX)),
         "ui_badge.png": badge(kit),
+        "ui_gear.png": gear(kit),   # 〔2026-12-12 Claude 新建〕
+        "ui_bag.png": to_rgba(cut(kit, BAG_BOX)),
+        "ui_book.png": to_rgba(cut(kit, BOOK_BOX)),
     }
     for name, im in outs.items():
         im.save(os.path.join(out_dir, name))

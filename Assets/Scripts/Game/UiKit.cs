@@ -21,6 +21,18 @@ namespace GameJam.Game
         [Tooltip("ui_scroll.png：卷轴小图标")]
         public Texture2D scroll;
 
+        [Header("界面融进场景（ART_BIBLE 8.1）〔2026-12-12 Claude 新建〕")]
+        [Tooltip("ui_thermometer.png：用户给的木框温度计（水银、客人头像由 DayHud 画）")]
+        public Texture2D thermometer;
+        [Tooltip("ui_snow_heavy.png：物品栏顶上的厚雪（冷）")]
+        public Texture2D snowHeavy;
+        [Tooltip("ui_snow_light.png：物品栏顶上的薄雪（暖和些）")]
+        public Texture2D snowLight;
+        [Tooltip("ui_bag.png：带雪的挎包，挂在物品栏左头")]
+        public Texture2D bag;
+        [Tooltip("ui_gear.png：齿轮（设置按钮用）")]
+        public Texture2D gear;
+
         [Header("音效（tools/audio/gen_sfx.py 合成）〔2026-12-12 Claude 新建〕")]
         [Tooltip("点按钮：木头轻轻一敲")]
         public AudioClip tap;
@@ -79,6 +91,17 @@ namespace GameJam.Game
         {
             ActionPoint = gui;
             ActionPointTime = Time.time;
+        }
+
+        /// <summary>
+        /// 〔2026-12-12 Claude 新建〕开窗那阵冷风（WindowSill 推开窗时发一次）。屋里挂着、放着的东西一起反应（ART_BIBLE 8.1）：
+        /// 温度计在钉子上晃几下、玻璃起一层霜；物品栏上的雪厚一层，回屋后慢慢化、往下滴水；便签纸角翻一翻。
+        /// </summary>
+        public static float GustAt { get; private set; } = -10f;
+
+        public static void MarkGust()
+        {
+            GustAt = Time.time;
         }
 
         private AudioSource _source;
@@ -486,6 +509,43 @@ namespace GameJam.Game
                 _slot = Solid(new Color(0.10f, 0.08f, 0.06f, 0.72f));
             for (int i = 0; i < Bar8Slots; i++)
                 GUI.DrawTexture(Slot8Rect(barRect, i), _slot);
+        }
+
+        /// <summary>ui_bar.png 木框顶边在图高的哪儿（雪压在这条线上）；ui_snow_*.png 的尺寸和雪底那一行（tools/art/make_snow.py 的 W、H、BASE）。〔2026-12-12 Claude 新建〕</summary>
+        private const float BarTopEdge = 13f / 133f;
+        private const float SnowTexW = 1514f, SnowTexH = 96f, SnowBase = 70f;
+
+        /// <summary>物品栏木框顶边（GUI 坐标的 y）。〔2026-12-12 Claude 新建〕</summary>
+        public static float BarTop(Rect barRect)
+        {
+            return barRect.y + BarTopEdge * barRect.height;
+        }
+
+        /// <summary>
+        /// 〔2026-12-12 Claude 新建〕物品栏顶上的积雪。amount 0–1：0 没有（ui_bar.png 两头自带的一点还在），0.45 左右是薄雪，1 是厚雪带冰溜。
+        /// 两张图之间淡入淡出，雪化的时候不会一下跳没。
+        /// </summary>
+        public static void BarSnow(Rect barRect, float amount)
+        {
+            UiKit kit = Current;
+            if (kit == null || amount <= 0.001f)
+                return;
+            float h = barRect.width * SnowTexH / SnowTexW;
+            Rect r = new Rect(barRect.x, BarTop(barRect) - SnowBase / SnowTexH * h, barRect.width, h);
+            float light = Mathf.Clamp01(amount / 0.45f);
+            float heavy = Mathf.Clamp01((amount - 0.4f) / 0.6f);
+            Color prev = GUI.color;
+            if (kit.snowLight != null && light > 0f)
+            {
+                GUI.color = new Color(prev.r, prev.g, prev.b, prev.a * light);
+                GUI.DrawTexture(r, kit.snowLight, ScaleMode.StretchToFill);
+            }
+            if (kit.snowHeavy != null && heavy > 0f)
+            {
+                GUI.color = new Color(prev.r, prev.g, prev.b, prev.a * heavy);
+                GUI.DrawTexture(r, kit.snowHeavy, ScaleMode.StretchToFill);
+            }
+            GUI.color = prev;
         }
 
         /// <summary>把一张 Sprite 等比画进 r（居中）。tint 的 alpha 控制淡入淡出。</summary>

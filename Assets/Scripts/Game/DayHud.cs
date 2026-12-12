@@ -17,6 +17,9 @@ namespace GameJam.Game
     /// 规则全在 Core，这里只读状态和预览；白天行动、睡觉走 GreyboxController.Run。
     /// 〔2026-12-12 Claude 改：第二批手感〕冰晶变多时一颗颗从成交的地方飞进冰晶牌，叮、叮、叮越来越高（付钱反过来飞出去）；
     /// 体温低于 35° 屏幕四边起霜，越冷越厚；生吃不行时那一格左右晃两下。
+    /// 〔2026-12-12 Claude 改：界面融进场景，ART_BIBLE 8.1〕温度计换成用户给的木框温度计（钉在墙上，水银像弹簧一样慢慢爬，冷了玻璃起霜，
+    /// 开窗那阵风让它在钉子上晃）；物品栏顶上压着雪，跟室温走，化的时候往下滴水，左头挂着挎包，进了东西挎包颠一下；
+    /// 便签上做完的事一笔划掉（看得见笔画过去），开过窗回到屋里纸角还在翻。
     /// </summary>
     public sealed class DayHud : MonoBehaviour
     {
@@ -37,6 +40,19 @@ namespace GameJam.Game
         private readonly int[] _lastInv = new int[8];
 
         private float _shownRoom, _shownBody, _shownCrystals;
+
+        // 〔2026-12-12 Claude 新建〕界面融进场景（ART_BIBLE 8.1）
+        private float _mercury, _mercuryVel;          // 温度计水银：弹簧跟着室温，慢慢爬上去、冲过一点再落回
+        private float _snow = -1f;                    // 物品栏上的积雪 0–1
+        private float _gustSeen = -10f;               // 已经反应过的那阵风（UiKit.GustAt）
+        private float _draftAt = -10f;                // 开过窗回到屋里：便签纸角翻
+        private bool _wasRoom = true;
+        private float _dripWait;
+        private readonly List<Vector2> _drips = new List<Vector2>(); // x = 物品栏宽度上的位置 0–1，y = 出现的时刻
+        private float _bagBounce;
+        private int _noteDay = -1;
+        private readonly bool[] _noteDone = new bool[8];
+        private readonly float[] _strikeAt = new float[8];
         private readonly float[] _matchFlare = new float[8];
         private readonly float[] _bounce = new float[8];
         private GuestDef _goal;
@@ -118,6 +134,10 @@ namespace GameJam.Game
             _session.StateChanged += OnState;
             Remember(_session.State);
             _shownRoom = _session.State.RoomTemperature;
+            _mercury = _shownRoom; // 〔2026-12-12 Claude 新建〕
+            _mercuryVel = 0f;
+            _snow = -1f;
+            _noteDay = -1;
             _shownBody = _session.State.BodyTemperature;
             _shownCrystals = _session.State.Crystals;
             _goal = _session.NextSpecialAbove(_session.State.RoomTemperature);
@@ -172,6 +192,7 @@ namespace GameJam.Game
                     if (d > 0)
                     {
                         _bounce[i] = 1f;
+                        _bagBounce = 1f; // 〔2026-12-12 Claude 新建〕挎包颠一下
                         if (barShown && _barRect.width > 0f)
                         {
                             Rect slot = UiKit.Slot8Rect(_barRect, i);
@@ -422,6 +443,7 @@ namespace GameJam.Game
                 _matchFlare[i] = Mathf.MoveTowards(_matchFlare[i], 0f, dt / 0.9f);
             for (int i = 0; i < _bounce.Length; i++)
                 _bounce[i] = Mathf.MoveTowards(_bounce[i], 0f, dt / 0.45f);
+            StepScene(st, dt);
             StepDiary(dt);
 
             // 屋里右键物品栏：生吃（不花火柴）
@@ -461,6 +483,46 @@ namespace GameJam.Game
             return false;
         }
 
+        /// <summary>
+        /// 〔2026-12-12 Claude 新建〕屋里的东西跟着屋里的事走（ART_BIBLE 8.1）：
+        /// 水银是一根弹簧（约 2 秒到位，冲过一点点再落回）；物品栏上的雪 12° 以下最厚、45° 以上化光，开窗那阵风再压一层；
+        /// 雪在化的时候，物品栏前沿隔一会儿滴一滴水。
+        /// </summary>
+        private void StepScene(GameState st, float dt)
+        {
+            float h = Mathf.Min(dt, 0.05f);
+            _mercuryVel += ((st.RoomTemperature - _mercury) * 12f - _mercuryVel * 3.8f) * h;
+            _mercury += _mercuryVel * h;
+
+            float target = Mathf.InverseLerp(45f, 12f, st.RoomTemperature);
+            if (_snow < 0f)
+                _snow = target;
+            if (UiKit.GustAt > _gustSeen)
+            {
+                _gustSeen = UiKit.GustAt;
+                if (Time.time - UiKit.GustAt < 1f)
+                    _snow = Mathf.Min(1f, _snow + 0.35f);
+            }
+            bool melting = _snow > target + 0.01f;
+            _snow = Mathf.MoveTowards(_snow, target, dt * (melting ? 0.04f : 0.15f)); // 化得慢（半分钟左右），积得快
+
+            bool room = hotspots == null || hotspots.Open == RoomHotspot.None;
+            if (room && !_wasRoom && Time.time - UiKit.GustAt < 20f)
+                _draftAt = Time.time; // 刚从开着窗的窗口回来：屋里还有风
+            _wasRoom = room;
+
+            for (int i = _drips.Count - 1; i >= 0; i--)
+                if (Time.time - _drips[i].y > 1.1f)
+                    _drips.RemoveAt(i);
+            _dripWait -= dt;
+            if (melting && _snow > 0.03f && _dripWait <= 0f)
+            {
+                _drips.Add(new Vector2(Random.Range(0.04f, 0.96f), Time.time));
+                _dripWait = Random.Range(0.35f, 0.9f);
+            }
+            _bagBounce = Mathf.MoveTowards(_bagBounce, 0f, dt / 0.5f);
+        }
+
         private void OnGUI()
         {
             GUI.depth = -20; // 最上面：日记要盖住一切
@@ -484,8 +546,11 @@ namespace GameJam.Game
                 {
                     DrawNote(game, st, s);
                     _barRect = UiKit.Bar8Rect();
+                    DrawBag(_barRect, s); // 〔2026-12-12 Claude 新建〕挎包挂在左头、压在物品栏后面一点
                     UiKit.Bar8(_barRect);
+                    UiKit.BarSnow(_barRect, _snow); // 〔2026-12-12 Claude 新建〕雪跟室温走
                     DrawItems(_barRect, st, itemSprites, -1, _bounce, _refuseSlot, UiKit.Shake(_refuseAt) * s);
+                    DrawDrips(_barRect, s);
                     DrawBarTip(game, st, s, false);
                 }
             }
@@ -583,7 +648,177 @@ namespace GameJam.Game
 
         // ---------- 温度计 + 特殊客人 ----------
 
+        // 〔2026-12-12 Claude 新建〕ui_thermometer.png 里的位置（都是图的像素，原点左上），和 ui_thermometer.json 一致（tools/art/cut_thermometer.py 量的）
+        private const float ThermoW = 430f, ThermoH = 1040f;
+        private const float ThermoTubeX = 177f, ThermoTubeW = 20f, ThermoTubeTop = 242f;
+        private const float ThermoY0 = 814.9f, ThermoPxPerDeg = 7.46f;   // d 度那一行 = y0 − pxPerDeg × d
+        private const float ThermoBulbY = 815.5f, ThermoHeadX = 257f;
+        private const float ThermoNailX = 182f, ThermoNailY = 99f;        // 顶上那颗钉子（晃的时候绕着它转）
+        private const float ThermoNumberY = 884f;                         // 红泡下面那块空白，写现在几度
+        private static readonly Color MercuryRed = new Color(0.86f, 0.12f, 0.09f, 1f);   // 和图里画好的红泡一个颜色
+        private static readonly Color MercuryLight = new Color(1f, 0.55f, 0.45f, 0.8f);
+        private static Vector3[] _frostSpots;
+
+        /// <summary>
+        /// 〔2026-12-12 Claude 改〕温度计换成用户给的木框温度计（ART_BIBLE 8.1 第 1 条），钉在左边墙上：
+        /// 水银由这里画，跟室温像弹簧一样爬；室温低于 30° 玻璃上起霜，越冷越多；开窗那阵风让它在钉子上晃几下、霜也厚一下；
+        /// 特殊客人是钉在刻度右边的小圆纸片（挤在一起的钉到木框上），够暖了就亮；红线系在外婆建议的睡前室温上。
+        /// 图没挂上（没跑搭场景）时还用原来的告示板画法。
+        /// </summary>
         private void DrawThermometer(GameSession game, GameState st, float s)
+        {
+            UiKit kit = UiKit.Current;
+            if (kit == null || kit.thermometer == null)
+            {
+                DrawThermometerBoard(game, st, s);
+                return;
+            }
+            float k = 620f * s / ThermoH;
+            Rect img = new Rect(14f * s, 196f * s, ThermoW * k, ThermoH * k);
+            Vector2 nail = new Vector2(img.x + ThermoNailX * k, img.y + ThermoNailY * k);
+            float since = Time.time - UiKit.GustAt;
+            float swing = since >= 0f && since < 3f ? 5f * Mathf.Exp(-since * 1.5f) * Mathf.Sin(since * 8f) : 0f;
+            Matrix4x4 prevMatrix = GUI.matrix;
+            if (Mathf.Abs(swing) > 0.01f)
+                GUIUtility.RotateAroundPivot(swing, nail);
+
+            UiKit.Block(img);
+            GUI.DrawTexture(img, kit.thermometer, ScaleMode.StretchToFill);
+            System.Func<float, float> Y = v => img.y + (ThermoY0 - ThermoPxPerDeg * Mathf.Max(0f, v)) * k;
+            float tx = img.x + ThermoTubeX * k, tw = ThermoTubeW * k;
+            float bulbY = img.y + ThermoBulbY * k;
+
+            // 水银：从红泡往上，到现在的室温（超过 77° 就顶满）
+            float my = Mathf.Clamp(Y(_mercury), img.y + (ThermoTubeTop + 4f) * k, bulbY - 2f * k);
+            Rect col = new Rect(tx + 5f * k, my, tw - 11f * k, bulbY - my);
+            UiKit.Fill(col, MercuryRed);
+            UiKit.Fill(new Rect(col.x + col.width * 0.2f, my + col.width * 0.4f, col.width * 0.22f, Mathf.Max(0f, col.height - col.width)), MercuryLight);
+            UiKit.Dot(new Rect(col.x - 0.5f * k, my - col.width * 0.5f, col.width + 1f * k, col.width), MercuryRed);
+            _mercuryTop = new Vector2(tx + tw, my);
+
+            // 霜：室温低于 30° 开始起，越冷越多；开窗那阵风再加一层，4 秒退回
+            float frost = Mathf.InverseLerp(30f, 8f, _shownRoom) + (since >= 0f && since < 4f ? 0.5f * (1f - since / 4f) : 0f);
+            if (frost > 0.01f)
+                DrawThermoFrost(img, k, Mathf.Clamp01(frost));
+
+            GUI.Label(new Rect(img.x + 100f * k, img.y + (ThermoNumberY - 26f) * k, 172f * k, 52f * k), Mathf.RoundToInt(_shownRoom) + "°",
+                UiKit.Text(Mathf.RoundToInt(24f * s), UiKit.Ink, TextAnchor.MiddleCenter, true));
+
+            // 外婆建议的睡前室温：一根红线系在玻璃管上，结头垂两根线头
+            int want = RoomActions.SuggestedSleep(game.Config, st.Day);
+            float wy = Y(want);
+            Color thread = new Color(0.70f, 0.14f, 0.10f, 0.95f);
+            UiKit.Fill(new Rect(tx - 4f * k, wy - 2f * k, tw + 8f * k, 4f * k), thread);
+            UiKit.Dot(new Rect(tx - 9f * k, wy - 4f * k, 8f * k, 8f * k), thread);
+            UiKit.Fill(new Rect(tx - 8f * k, wy, 2.5f * k, 16f * k), thread);
+            UiKit.Fill(new Rect(tx - 4.5f * k, wy, 2.5f * k, 11f * k), thread);
+
+            Vector2 m = Event.current.mousePosition;
+            string tip = null;
+            if (new Rect(tx - 14f * k, wy - 10f * k, tw + 26f * k, 30f * k).Contains(m))
+                tip = "外婆说：第 " + st.Day + " 天睡前，屋里最好有 " + want + "°。";
+            else if (new Rect(tx - 6f * k, img.y + ThermoTubeTop * k, tw + 12f * k, bulbY - img.y - ThermoTubeTop * k).Contains(m))
+                tip = "屋里现在 " + st.RoomTemperature + "°。添柴、添木炭火就旺，屋里一点点暖起来。";
+
+            // 特殊客人：小圆纸片钉在刻度右边；和上一个挤在一起就钉到木框上，一根细线连回刻度
+            List<GuestDef> specials = new List<GuestDef>();
+            foreach (GuestDef g in game.Config.Guests)
+                if (g.IsSpecial)
+                    specials.Add(g);
+            specials.Sort((a, b) => a.RequiredTemperature.CompareTo(b.RequiredTemperature));
+            List<GuestDef> joining = game.SpecialsAtOrBelow(st.RoomTemperature);
+            float size = 64f * k;
+            float lastA = float.MaxValue, lastB = float.MaxValue;
+            for (int i = 0; i < specials.Count; i++)
+            {
+                GuestDef g = specials[i];
+                bool reached = st.RoomTemperature >= g.RequiredTemperature;
+                bool here = st.WindowOpened && st.TodayVisitors.Contains(g.Id);
+                float gy = Y(g.RequiredTemperature);
+                float cx = img.x + ThermoHeadX * k;
+                if (lastA - gy < size * 0.95f && lastB - gy >= size * 0.95f)
+                {
+                    cx = img.x + 345f * k;
+                    lastB = gy;
+                }
+                else
+                    lastA = gy;
+                float cy = gy + (reached ? Mathf.Sin(Time.time * 3f + i) * 1.5f * k : 0f);
+                Rect head = new Rect(cx - size * 0.5f, cy - size * 0.5f, size, size);
+                UiKit.Fill(new Rect(tx + tw, gy - 0.6f * k, Mathf.Max(0f, head.x - tx - tw + 4f * k), 1.4f * k), new Color(0.30f, 0.20f, 0.13f, 0.55f));
+                if (reached || here)
+                    UiKit.Glow(head, UiKit.Warm, 0.55f + 0.15f * Mathf.Sin(Time.time * 3f + i));
+                UiKit.Badge(head, string.Empty, UiKit.Ink, 10);
+                Sprite sp = (int)g.Id < guestSprites.Length ? guestSprites[(int)g.Id] : null;
+                Color tint = reached || here ? Color.white : new Color(0.38f, 0.36f, 0.40f, 0.8f);
+                if (sp != null)
+                    UiKit.DrawSpritePart(new Rect(head.x + head.width * 0.11f, head.y + head.height * 0.08f, head.width * 0.78f, head.height * 0.78f), sp, new Rect(0.12f, 0.52f, 0.76f, 0.48f), tint);
+                else
+                    GUI.Label(head, GameText.Short(g).Substring(0, 1), UiKit.Text(Mathf.RoundToInt(16f * s), UiKit.Ink, TextAnchor.MiddleCenter, true));
+                UiKit.Dot(new Rect(head.center.x - 4f * k, head.y - 1f * k, 8f * k, 8f * k), new Color(0.35f, 0.33f, 0.32f, 1f)); // 钉子
+                if (head.Contains(m))
+                    tip = GuestTip(g, st, here, reached, joining);
+            }
+            GUI.matrix = prevMatrix;
+            if (tip != null)
+                Tip(tip, s);
+        }
+
+        /// <summary>〔2026-12-12 Claude 新建〕温度计上客人头像的说明（两种温度计画法共用）。</summary>
+        private static string GuestTip(GuestDef g, GameState st, bool here, bool reached, List<GuestDef> joining)
+        {
+            string name = GameText.Short(g) + " · 要 " + g.RequiredTemperature + "°";
+            if (here)
+                return name + "：在窗外了。屋里别冷到 " + (g.RequiredTemperature - GameSession.SpecialLeaveMargin) + "° 以下，不然会走。";
+            if (st.WindowOpened)
+                return name + "：今天的窗已经开过了，明天再请。";
+            if (reached && joining.Contains(g))
+                return name + "：现在开窗就会来。";
+            if (reached)
+                return name + "：够暖了，但窗口一次最多来 2 位特殊客人，更挑剔的先来。";
+            return name + "：还差 " + (g.RequiredTemperature - st.RoomTemperature) + "°。";
+        }
+
+        /// <summary>〔2026-12-12 Claude 新建〕玻璃管和面板边上的霜：一层白雾 + 一粒粒冰花，越冷冰花越多（固定的位置，不会闪）。</summary>
+        private static void DrawThermoFrost(Rect img, float k, float frost)
+        {
+            if (_frostSpots == null)
+            {
+                System.Random rnd = new System.Random(7);
+                _frostSpots = new Vector3[46];
+                for (int i = 0; i < _frostSpots.Length; i++)
+                {
+                    float x, y;
+                    if (i % 3 != 2) // 三分之二贴着玻璃管
+                    {
+                        x = ThermoTubeX - 8f + (float)rnd.NextDouble() * (ThermoTubeW + 16f);
+                        y = ThermoTubeTop + (float)rnd.NextDouble() * (ThermoBulbY - 40f - ThermoTubeTop);
+                    }
+                    else // 其余在面板四个角
+                    {
+                        bool top = rnd.NextDouble() < 0.5;
+                        bool left = rnd.NextDouble() < 0.5;
+                        x = (left ? 112f : 236f) + (float)rnd.NextDouble() * 40f;
+                        y = top ? 215f + (float)rnd.NextDouble() * 50f : 850f + (float)rnd.NextDouble() * 50f;
+                    }
+                    _frostSpots[i] = new Vector3(x, y, 5f + (float)rnd.NextDouble() * 9f);
+                }
+            }
+            float tx = img.x + ThermoTubeX * k, top0 = img.y + ThermoTubeTop * k;
+            UiKit.Fill(new Rect(tx, top0, ThermoTubeW * k, (ThermoBulbY - 30f - ThermoTubeTop) * k), new Color(0.92f, 0.96f, 1f, 0.38f * frost));
+            for (int i = 0; i < _frostSpots.Length; i++)
+            {
+                float show = Mathf.Clamp01(frost * 1.4f - (float)i / _frostSpots.Length);
+                if (show <= 0f)
+                    continue;
+                Vector3 f = _frostSpots[i];
+                float r = f.z * k;
+                UiKit.Dot(new Rect(img.x + f.x * k - r * 0.5f, img.y + f.y * k - r * 0.5f, r, r), new Color(0.94f, 0.97f, 1f, 0.75f * show));
+            }
+        }
+
+        /// <summary>没有温度计图时的老画法：木框告示板上画刻度和玻璃管。</summary>
+        private void DrawThermometerBoard(GameSession game, GameState st, float s)
         {
             Rect box = new Rect(14f * s, 206f * s, 170f * s, 600f * s); // 〔2026-12-12 Codex 改〕留出头像边距
             Rect paper = UiKit.Board(box, 0.45f * s);
@@ -651,19 +886,7 @@ namespace GameJam.Game
                 else
                     GUI.Label(head, GameText.Short(g).Substring(0, 1), UiKit.Text(Mathf.RoundToInt(16f * s), UiKit.Ink, TextAnchor.MiddleCenter, true));
                 if (head.Contains(m))
-                {
-                    string name = GameText.Short(g) + " · 要 " + g.RequiredTemperature + "°";
-                    if (here)
-                        tip = name + "：在窗外了。屋里别冷到 " + (g.RequiredTemperature - GameSession.SpecialLeaveMargin) + "° 以下，不然会走。";
-                    else if (st.WindowOpened)
-                        tip = name + "：今天的窗已经开过了，明天再请。";
-                    else if (reached && joining.Contains(g))
-                        tip = name + "：现在开窗就会来。";
-                    else if (reached)
-                        tip = name + "：够暖了，但窗口一次最多来 2 位特殊客人，更挑剔的先来。";
-                    else
-                        tip = name + "：还差 " + (g.RequiredTemperature - st.RoomTemperature) + "°。";
-                }
+                    tip = GuestTip(g, st, here, reached, joining); // 〔2026-12-12 Claude 改〕两种画法共用
             }
             if (tip != null)
                 Tip(tip, s);
@@ -694,11 +917,33 @@ namespace GameJam.Game
             }
             tasks.Add(Task("睡前屋里保持 " + want + "° 以上，再上床", st.RoomTemperature >= want ? 2 : 0));
 
+            // 〔2026-12-12 Claude 新建〕刚做完的那一项：笔从左到右划过去（沙沙一声）。新的一天、刚读档时已经做完的直接画成划掉的
+            bool fresh = _noteDay != st.Day;
+            _noteDay = st.Day;
+            for (int i = 0; i < tasks.Count && i < _noteDone.Length; i++)
+            {
+                bool done = tasks[i].Value == 1;
+                if (fresh)
+                    _strikeAt[i] = -10f;
+                else if (done && !_noteDone[i])
+                {
+                    _strikeAt[i] = Time.time;
+                    UiKit.Play(UiKit.Sound.Wipe, 0.35f, 1.7f);
+                }
+                _noteDone[i] = done;
+            }
+
             float s2 = s;
             float lineH = 34f * s2;
             float w = 390f * s2;
             float h = 100f * s2 + lineH * tasks.Count; // 〔2026-12-12 Codex 改〕末行避开边框
             Rect box = new Rect(Screen.width - w - 14f * s2, 10f * s2, w, h);
+            // 〔2026-12-12 Claude 新建〕开过窗回到屋里：屋里还有风，便签绕着顶上的钉子翻几下
+            float since = Time.time - _draftAt;
+            float flutter = since >= 0f && since < 3f ? 2.5f * Mathf.Exp(-since * 1.2f) * Mathf.Sin(since * 10f) : 0f;
+            Matrix4x4 prevMatrix = GUI.matrix;
+            if (Mathf.Abs(flutter) > 0.01f)
+                GUIUtility.RotateAroundPivot(flutter, new Vector2(box.center.x, box.y + 6f * s2));
             Rect paper = UiKit.Board(box, 0.55f * s2);
             GUI.Label(new Rect(paper.x + 6f * s2, paper.y, paper.width, 30f * s2), "外婆的便签",
                 UiKit.Text(Mathf.RoundToInt(18f * s2), UiKit.InkSoft, TextAnchor.MiddleLeft, true));
@@ -720,11 +965,17 @@ namespace GameJam.Game
                 GUI.Label(tr, tasks[i].Key, st2);
                 if (state == 1)
                 {
+                    // 〔2026-12-12 Claude 改〕一笔划过去：0.45 秒从左画到右，两道线错开一点像手画的
                     float tw = Mathf.Min(st2.CalcSize(new GUIContent(tasks[i].Key)).x, tr.width);
-                    UiKit.Fill(new Rect(tr.x - 2f * s2, tr.center.y - 1f * s2, tw + 4f * s2, 2f * s2), new Color(0.42f, 0.29f, 0.19f, 0.85f));
+                    float p = i < _strikeAt.Length ? Mathf.Clamp01((Time.time - _strikeAt[i]) / 0.45f) : 1f;
+                    p = 1f - (1f - p) * (1f - p);
+                    float len = (tw + 4f * s2) * p;
+                    UiKit.Fill(new Rect(tr.x - 2f * s2, tr.center.y - 1f * s2, len, 2f * s2), new Color(0.42f, 0.29f, 0.19f, 0.85f));
+                    UiKit.Fill(new Rect(tr.x + 4f * s2, tr.center.y + 1.5f * s2, Mathf.Max(0f, len - 10f * s2), 1.2f * s2), new Color(0.42f, 0.29f, 0.19f, 0.45f));
                 }
                 y += lineH;
             }
+            GUI.matrix = prevMatrix;
         }
 
         private static KeyValuePair<string, int> Task(string text, int state)
@@ -733,6 +984,44 @@ namespace GameJam.Game
         }
 
         // ---------- 物品栏（屋里和壁炉里共用的画法） ----------
+
+        /// <summary>〔2026-12-12 Claude 新建〕挎包挂在物品栏左头（下面这一排就是包里的东西）。进了东西颠一下。</summary>
+        private void DrawBag(Rect bar, float s)
+        {
+            UiKit kit = UiKit.Current;
+            if (kit == null || kit.bag == null)
+                return;
+            float w = 146f * s;
+            float h = w * kit.bag.height / kit.bag.width;
+            float b = Mathf.Sin(_bagBounce * Mathf.PI);
+            float kx = 1f + 0.06f * b, ky = 1f - 0.08f * b + 0.12f * b * b;
+            Rect r = new Rect(bar.x - w * 0.78f, bar.yMax - h - 2f * s, w, h);
+            Rect d = new Rect(r.center.x - r.width * kx * 0.5f, r.yMax - r.height * ky, r.width * kx, r.height * ky);
+            UiKit.Block(r);
+            GUI.DrawTexture(d, kit.bag, ScaleMode.StretchToFill);
+            if (r.Contains(Event.current.mousePosition))
+                Tip("挎包：右边这一排就是包里的东西。右键能生吃的就生吃；要烤、要烧的拿去壁炉。", s);
+        }
+
+        /// <summary>〔2026-12-12 Claude 新建〕雪在化：一滴水在物品栏前沿凝出来，再顺着木框滑下去。</summary>
+        private void DrawDrips(Rect bar, float s)
+        {
+            float top = UiKit.BarTop(bar) + 3f * s;
+            foreach (Vector2 d in _drips)
+            {
+                float t = (Time.time - d.y) / 1.1f;
+                if (t < 0f || t > 1f)
+                    continue;
+                float x = bar.x + d.x * bar.width * 0.98f;
+                float grow = Mathf.Clamp01(t / 0.35f);
+                float fall = Mathf.Clamp01((t - 0.35f) / 0.65f);
+                float y = top + fall * fall * bar.height * 0.8f;
+                float a = 0.85f * (1f - Mathf.Clamp01((fall - 0.6f) / 0.4f));
+                float w = 5f * s * grow, h = (6f + 4f * fall) * s * grow;
+                UiKit.Dot(new Rect(x - w * 0.5f, y, w, h), new Color(0.78f, 0.88f, 1f, a));
+                UiKit.Dot(new Rect(x - w * 0.2f, y + h * 0.2f, w * 0.35f, h * 0.35f), new Color(1f, 1f, 1f, a));
+            }
+        }
 
         /// <summary>
         /// 8 格物品栏里画东西。lifted = 正被拖着的那一格（画成空的），bounce = 刚多了东西的格子弹一下，

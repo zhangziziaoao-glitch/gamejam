@@ -965,6 +965,7 @@ namespace GameJam.Game
         {
             UiKit.Play(UiKit.Sound.Gust, 0.9f);
             UiKit.Play(UiKit.Sound.Whoosh, 0.4f, 0.8f);
+            UiKit.MarkGust(); // 〔2026-12-12 Claude 改〕屋里的温度计、物品栏上的雪、便签跟着这阵风起反应
             _gustAt = Time.time;
             _gustFlakes.Clear();
             for (int i = 0; i < 60; i++)
