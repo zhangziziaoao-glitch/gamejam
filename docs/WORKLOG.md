@@ -19,6 +19,27 @@
 
 ## 日志
 
+### 2026-12-12 15:20 · 沃克巴蒂（T06b 素材核对完成：主界面三层 + 齿轮 + 两张结局图全部可用；代码部分没动）
+
+- **本次做了**：按用户「只换图、不碰 Codex 在改的代码」的分工，只做 T06b 的**素材核对**，没有改任何 `.cs`。
+  - 按 `screen_title_layout.json` 在 1920×1080 画布上拼出主界面，确认四件东西都对：背景 `screen_title_bg.png`、标题字 `screen_title_logo.png`（x 883 / y 64）、PLAY `screen_title_play.png`（x 836 / y 883）、右上角齿轮 `ui_gear.png`（显示 72×72，离上边、右边各 28）。**背景里的旧标题字已经擦掉**，不需要再处理。
+  - 齿轮缩到 72×72 后线条仍然清楚（预览里放大 2 倍看过），不需要换图。
+  - 两张结局图 `screen_end_good.png` / `screen_end_bad.jpg` 都是 1920×1080，铺法同主界面背景（按高度缩放、居中、不拉伸）。
+  - 对比了 Codex 临时放在 UIWork `Assets/Resources/Winter/` 的同一套图：`title_bg` / `title_logo` / `title_play` / `ui_gear` 与 main 上的正式素材**哈希完全相同、像素差 0**，不会两份不一致。只有 `Title.jpg` 是拆层前的旧整张图（Codex 那边是 1280×720 缩略版），**用 `screen_title_bg.png` + `logo` + `play` 三层，这张弃掉**。
+  - 预览图存在 `docs/handoff/shots-2026-12-12/t06b_*.jpg`（5 张：主界面拼图、三层并排、齿轮、两个结局）。
+- **分支 / 最后提交**：`main` @ `139fb30`（已推送）。本次只加了预览图和这条日志。
+- **任务状态**：T06b 素材部分完成；**代码部分没做**（见下面「为什么没做」）。
+- **为什么没做**：T06b 任务书第 0 步要求先把 Codex 未提交的 `WinterUI` 原样提交到 `wb/T06b-screens`；但 Codex 15:13 还在批量写 `Assets/Resources/Winter/` 的图（1 分钟内 20 个 PNG），**替他提交会把写了一半的代码存进去**，所以这一步没做。另外 Codex 的 WORKLOG 里写明**主菜单和猫影他已经自己在做**，和 T06b 的第 1 步（主界面）直接重叠。
+- **下一步**：
+  1. 等 Codex 停手后，让他自己提交 `WinterUI`（任务书第 0 步本来的要求），或者由我代提交到 `wb/T06b-screens`。
+  2. 合并时 `DayHud.cs` 可能有冲突：温度计、便签、转盘、挎包**以 main 为准**（Claude 标了〔2026-12-12 Claude 改〕的地方）；结局只改日记「再来一次」那一段。
+  3. 如果 Codex 的 `WinterUI` 里已经有结局画面，**不要再做一套**：把他用的图换成 `screen_end_good.png` / `screen_end_bad.jpg`，接到 `Ending` 上。
+- **坑和注意事项**：
+  - **`Assets/Art/Screens/` 下 6 张图的 `.meta` 全都不存在**（`gj-integrate` 这个工作区从没被 Unity 打开导入过），Codex 的 UIWork 里连 `Assets/Art/Screens/` 目录都没有。图在 git 里，但没 `.meta` 进不了 Unity。任务书规定 `.meta` 只能由 Unity 编辑器生成、不手写，而**现在 Unity MCP 没有实例（`instance_count: 0`）**，所以这一步也卡着。Codex 的 WORKLOG 同样写了「unityMCP 无实例、CreateProcessWithLogonW failed: 32」。
+  - 之前我为了重连 MCP，在 `Window → MCP for Unity` 面板里**误点了 Stop Server**，之后 `Start Server` 点了没反应，8080 端口没有监听进程。**要恢复得重启 Unity 编辑器**（之前那次是域重载后桥接没续上）。
+  - 我上一轮的 HUD `NullReferenceException` 修复（`c4f34b0`，Session 域重载丢失后自愈）**在 main 上，但 UIWork 工作区的 `GreyboxController.cs` 里没有**（`grep _session` 结果为 0）——Codex 还没合进去，实测也还没做。
+  - `gj-integrate` 已快进到 `139fb30`，没有冲突。
+
 ### 2026-12-12 · Claude（主界面和好坏结局交给沃克巴蒂：下指令）
 - **本次做了**：用户定「主界面和好坏结局交给 WB」。写了指令 `docs/tasks/T06b-screens.md`，TASKS 的 T06、UI_CHANGES 第 9、10、13 条改派给沃克巴蒂。
 - **下一步（沃克巴蒂）**，按 `docs/tasks/T06b-screens.md` 从第 0 步做：
