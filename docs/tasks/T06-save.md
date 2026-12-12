@@ -10,8 +10,8 @@
 
 1. **Core：`SaveData`**（`Assets/Scripts/Core/`，`GameJam.Core` 程序集，不引用 Unity）
    - 一个只有 **public 字段** 的 `[Serializable]` 类，Unity 的 `JsonUtility` 能直接存：不用属性、字典、可空类型、元组。
-   - 现在 `GameState` 里的东西**全部**要存：天数、行动、体温、室温、火、冰晶、背包、设施等级、好感、`Purchases`、今天的来客和已抽好的两位普通客人、开没开窗、`RandomState`、`GuestRandomState`、`LastTreeShakeEmpty`（摇树保底）、`MealsCookedToday`、`TutorialStep`、结局、寒潮加成、帮忙 / 事件 / 灯油是否用过、树苗和次数。
-     - 字典改成条目数组，例如 `{ guest, value }`；`Purchases` 的元组键改成 `{ guest, item, count }`。
+   - 现在 `GameState` 里的东西**全部**要存：天数、行动、体温、室温、火、冰晶、背包、设施等级、好感、`Purchases`、`BudgetSpent`（客人今天花掉的冰晶）、`MetGuests`（来过的客人，首访便宜看它）〔2026-12-12 Claude 改：交易规则新加的两个，漏存的话读档后钱包复原、首访便宜重来〕、今天的来客和已抽好的两位普通客人、开没开窗、`RandomState`、`GuestRandomState`、`LastTreeShakeEmpty`（摇树保底）、`MealsCookedToday`、`TutorialStep`、结局、寒潮加成、帮忙 / 事件 / 灯油是否用过、树苗和次数。
+     - 字典改成条目数组，例如 `{ guest, value }`；`Purchases` 的元组键改成 `{ guest, item, count }`；`MetGuests` 存成客人数组。〔2026-12-12 Claude 改〕
      - 可空的 `Sapling` 改成 `hasSapling` + `sapling` 两个字段。
    - 加 `version = 1`。读到更高的版本就拒绝，原因键 `save.version`，不要崩。
    - `SaveData.From(GameState)`；读档走现有的 `GameSession.Restore`，需要的话加一个接 `SaveData` 的重载。

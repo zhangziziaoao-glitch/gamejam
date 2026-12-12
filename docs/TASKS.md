@@ -10,12 +10,12 @@
 |---|---|---|---|---|---|
 | T00 | P0 | Unity 工程初始化 | 沃克巴蒂 | 已合并 | — |
 | T01 | P0 | Core 骨架：状态、配置、随机数、dotnet 测试工程 | Codex → 沃克巴蒂 | 已合并 | — |
-| T05a | **P0 最先做** | **可玩场景**：房间改成一整张图分层（用户 2026-12-12 定），**第一步先在 Unity 里跑通“屋外 / 屋里 / 立着的东西”三层和遮挡**；再把“夜里、炉火旺、猫在炉边”这一个画面做到和参考视频接近〔2026-12-12 Claude 改〕 | Claude 写代码 / 沃克巴蒂 在 Unity 里跑和截图 | 第一步两次实机通过（三层、遮挡、灯光分层、烟、雪、猫都对）；走速和卡住已修；后期一直没生效的问题已修，灯光对着参考视频重调（`claude/T05a-room` @ `b30bc0a`），等第三次实机截 4 张对照图〔2026-12-12 Claude 改〕；走近窗口 / 壁炉按 E 进第一视角、点远处自动绕路已写（`claude/T05a-room` @ `b13f04f`），等实机〔2026-12-12 Claude 改〕；窗台交易、房间里「点一下高亮（完整描边）、再点一下进去」已写（`claude/T05a-room` @ `4ef4e20`），等实机〔2026-12-12 Claude 改〕；窗口画面分层 + 视差、客人走过来、界面换 ui_kit 画风已写（`claude/T05a-room`，见 WORKLOG 最上面一条），等实机〔2026-12-12 Claude 改〕 | — |
+| T05a | **P0 最先做** | **可玩场景**：房间改成一整张图分层（用户 2026-12-12 定），**第一步先在 Unity 里跑通“屋外 / 屋里 / 立着的东西”三层和遮挡**；再把“夜里、炉火旺、猫在炉边”这一个画面做到和参考视频接近〔2026-12-12 Claude 改〕 | Claude 写代码 / 沃克巴蒂 在 Unity 里跑和截图 | 窗口画面分层 + 视差、客人走过来、窗台交易、ui_kit 画风都写了，**都还没在 Unity 里搭过**（`Main.unity` 还是 12-12 早上的）；12-12 下午加了手感（亮红光、点击声音、防点穿）、窗台接新交易规则、物品栏 5 格，全部在 `main`，等沃克巴蒂按 WORKLOG 最上面一条实机〔2026-12-12 Claude 改〕 | — |
 | T02 | P0 | Core 白天行动 + 结果预览（含摇树保底）〔2026-12-12 Claude 改〕 | Codex | 已合并〔2026-12-12 Claude 改〕 | T01 |
 | T03 | P0 | Core 夜间结算、换天、结局判定 | Codex | 已合并〔2026-12-12 Claude 改〕 | T02 |
 | T04 | P0 | Core 窗口：来客、开窗预览、交易、取暖费 | Codex | 已合并〔2026-12-12 Claude 改〕 | T01 |
-| T05 | P0 | 界面：HUD + 第一视角里的面板（窗口的聊天 / 送礼 / 请帮忙，壁炉的添柴 / 烹饪）+ 树 / 床面板，接 Core（房间、走动、灯光、进出第一视角、窗台交易在 T05a）〔2026-12-12 Claude 改〕 | 沃克巴蒂 → DSH → **沃克巴蒂**（DSH 2026-12-12 封口交接，后续全部由 wb 负责）〔2026-12-12 沃克巴蒂整合〕 | 进行中（`codex/T05-ui` @ `0937324` 已并入 `integrate/all`；中途意见见 `docs/reviews/T05.md`；用户定界面用 `ui_kit_v1.jpg` 的画风）；用户 2026-12-12 追加「单纯交易」：售价毛利、客人钱包、整批折扣已进 Core 和交易面板；**已裁定进最终版**，GDD 9.4 与 `UI_CORE.md` 待同步；实机五动作验收待做〔2026-12-12 沃克巴蒂整合〕 | T02–T04 |
-| T06 | P0 | 存档、标题、开场信、日记、结局（含春归开门） | Codex | T06a 存档进行中（`docs/tasks/T06-save.md`）；T06b 流程画面等 T05 合并〔2026-12-12 Claude 改〕 | T06a：—；T06b：T05〔2026-12-12 Claude 改〕 |
+| T05 | P0 | 界面：HUD + 第一视角里的面板（窗口的聊天 / 送礼 / 请帮忙，壁炉的添柴 / 烹饪）+ 树 / 床面板，接 Core（房间、走动、灯光、进出第一视角、窗台交易在 T05a）〔2026-12-12 Claude 改〕 | 沃克巴蒂 → DSH → 沃克巴蒂 → **Claude 写代码 / 沃克巴蒂实机**〔2026-12-12 Claude 改：用户让 Claude 接着管〕 | UI_Dev 里的交易面板实机五动作通过，已并入 `main`；交易规则已裁定、GDD 9.4 和 `UI_CORE.md` 已同步（`docs/reviews/T05.md` 第 5 节）；**UI_Dev 冻结**，HUD、背包、壁炉 / 树 / 床面板下一步由 Claude 搬进 `Main.unity`〔2026-12-12 Claude 改〕 | T02–T04 |
+| T06 | P0 | 存档、标题、开场信、日记、结局（含春归开门） | Codex | T06a 存档：Codex 从最新 `main` 拉 `codex/T06-save`（`docs/tasks/T06-save.md`，要连 `BudgetSpent`、`MetGuests` 一起存）；T06b 流程画面等 T05 搬进 Main〔2026-12-12 Claude 改〕 | T06a：—；T06b：T05〔2026-12-12 Claude 改〕 |
 | T07 | P1 | 特殊动物温度门槛、窗口升级额外客人 | Codex | 待开始 | T04 |
 | T08 | P1 | 四设施升级 | Codex | 待开始 | T02 |
 | T09 | P1 | 好感、普通客人小心愿、2 心礼物、特殊物资、评级 | Codex | 待开始 | T04 |
@@ -101,6 +101,7 @@
 - **交付**：代码在 `claude/T05a-room`；4 张截图（白天火 0、白天火 6、夜里火 0、夜里火 12）、一段带声音的 20 秒录屏、和参考视频的并排对比，以及三遍自检记录（`AGENTS.md`）。
 
 ## T05 主视角与 UI
+- **现在怎么分**〔2026-12-12 Claude 改〕：全部在 `main` 上做（`integrate/all` 已并进来，旧分支不再用）。代码 Claude 写，沃克巴蒂只在 Unity 里跑、截图、报错、提交编辑器生成的文件。物品栏只有一套：**5 格**（前 2 格木头、木炭，后 3 格物品；窗口画面里先放这位客人收的）。UI_Dev 场景冻结只当参考；它的 HUD、背包、面板由 Claude 搬进 `Main.unity`，搬完删 `Assets/Resources/T05*`。下面「分工」一段是之前的安排，留着说明来历。
 - **分工**〔2026-12-12 Claude 改〕：用户要求 Core 审过、合并后，Codex 直接在 Unity 编辑器里做界面。为了不和 T05a 改同一份东西：
   - **Codex 做（分支 `codex/T05-ui`）**：`GameController`（`Assets/Scripts/Game/GameController.cs`，挂在场景里，持有 `GameSession`；所有按钮都经它 `Check` / `Execute`，转发 `StateChanged`，见 `ARCHITECTURE.md`）；HUD（体温条、温度计和「下一次行动后」箭头、剩余行动、冰晶）；窗口第一视角（今日来客、开窗预览和二次确认、交易、取暖费预览）；壁炉第一视角（添柴、烤食、煮茶）；树和床的小面板（摇树；只存档 / 睡下和今夜预览）；快捷键 1–5；禁用原因；「⏳1 / 免费」标记。界面代码放 `Assets/Scripts/UI/`（`GameJam.UI` 程序集）；界面先做在单独的场景 `Assets/Scenes/UI_Dev.unity`（或 prefab）里。
   - **Codex 不碰**：`Assets/Scenes/Main.unity`、`Assets/Editor/GreyboxSceneBuilder.cs`、`Assets/Scripts/Game/` 里已有的 `Greybox*.cs`、`RoomHotspots.cs`、`WindowSill.cs` 和 `SpriteAnimator.cs`、`Assets/Art/Room/`——这些在 `claude/T05a-room`，由 Claude 做。〔2026-12-12 Claude 改：加 RoomHotspots.cs、WindowSill.cs〕
