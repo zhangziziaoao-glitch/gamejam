@@ -27,17 +27,34 @@ namespace GameJam.Core
             TodayVisitors = new List<GuestId>();
         }
 
+        // 〔2026-12-12 Codex 改〕Drop protection and RNG are part of the same save snapshot.
+        public bool LastTreeShakeEmpty { get; internal set; }
+        public int TutorialStep { get; internal set; }
+        public bool NightPending { get; internal set; }
+        public ItemId? Sapling { get; internal set; }
+        public int SaplingUses { get; internal set; }
+
+        public GameState Snapshot()
+        {
+            var copy = (GameState)MemberwiseClone();
+            copy.Inventory = new Inventory(Inventory.Counts);
+            copy.FacilityLevels = new Dictionary<FacilityId, int>(FacilityLevels);
+            copy.Affinity = new Dictionary<GuestId, int>(Affinity);
+            copy.TodayVisitors = new List<GuestId>(TodayVisitors);
+            return copy;
+        }
+
         public int Day { get; internal set; }
         public int ActionsRemaining { get; internal set; }
         public int BodyTemperature { get; internal set; }
         public int RoomTemperature { get; internal set; }
         public int Fire { get; internal set; }
         public int Crystals { get; internal set; }
-        public Inventory Inventory { get; }
-        public Dictionary<FacilityId, int> FacilityLevels { get; }
-        public Dictionary<GuestId, int> Affinity { get; }
+        public Inventory Inventory { get; private set; }
+        public Dictionary<FacilityId, int> FacilityLevels { get; private set; }
+        public Dictionary<GuestId, int> Affinity { get; private set; }
         public uint RandomState { get; internal set; }
-        public List<GuestId> TodayVisitors { get; }
+        public List<GuestId> TodayVisitors { get; private set; }
         public bool WindowOpened { get; internal set; }
     }
 }

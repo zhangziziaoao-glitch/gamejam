@@ -38,6 +38,7 @@ namespace GameJam.Core
         public int[] TreeBodyChangesByLevel { get; } = { -30, -20, -10 };
         public (ItemId? Item, int Weight)[] TreeDrops { get; } =
             { (Wood, 40), (Fruit, 30), (Tea, 20), (null, 10) };
+        public int SaplingBodyCost { get; set; } = 10; // 〔2026-12-12 Codex 改〕
         public int SaplingCost { get; set; } = 20;
         public int SaplingUsesPerDay { get; set; } = 3;
         public int[] CookingFireCostByLevel { get; } = { 2, 1, 1 };
