@@ -32,6 +32,7 @@ public static class GreyboxSceneBuilder
 
     private const string RoomDir = "Assets/Art/Room";
     private const string RoomJson = RoomDir + "/room_main.json";
+    private const string ViewDir = "Assets/Art/Views"; // 〔2026-12-12 Claude 新建〕窗口、壁炉第一视角的图
 
     private static RoomData _room;
     private static float _ppu;
@@ -168,6 +169,15 @@ public static class GreyboxSceneBuilder
             RectInt box = Box(occ.points, OutlineMargin());
             Vector2 pivot = new Vector2(0.5f, box.height > 0 ? (box.yMax - occ.sortY) / box.height : 0f);
             ConfigureSprite(RoomDir + "/" + OccluderFile(occ), _ppu, SpriteAlignment.Custom, 2048, TextureImporterCompression.Uncompressed, pivot);
+        }
+
+        // 第一视角的图：居中，搭场景时按画面大小缩放铺满〔2026-12-12 Claude 新建〕
+        string[] views = { "view_window_bg", "view_window_frame", "view_fireplace_mid" };
+        for (int i = 0; i < views.Length; i++)
+        {
+            string path = ViewDir + "/" + views[i] + ".png";
+            if (AssetImporter.GetAtPath(path) != null)
+                ConfigureSprite(path, 100f, SpriteAlignment.Center, 2048, TextureImporterCompression.Uncompressed);
         }
     }
 
@@ -328,6 +338,20 @@ public static class GreyboxSceneBuilder
         public float[] playerStart;
         public float[] demo;
         public int outlinePx; // 〔2026-12-12 Claude 改〕立着的东西外面描的轮廓宽度（像素）
+        public RoomHotspotData[] hotspots; // 〔2026-12-12 Claude 新建〕窗口、壁炉等走近按 E 的交互点
+    }
+
+    // 〔2026-12-12 Claude 新建〕字段说明见 room_main.json 的 note
+    [System.Serializable]
+    private sealed class RoomHotspotData
+    {
+        public string name;
+        public string label;
+        public float[] stand;
+        public float[] prompt;
+        public float[] light;
+        public float[] area;
+        public float reachPx;
     }
 
     private static RoomData LoadRoom()
@@ -808,11 +832,127 @@ public static class GreyboxSceneBuilder
                 capture.demoPoints[i] = W(_room.demo[i * 2], _room.demo[i * 2 + 1]);
         }
 
+        // ---- 交互点和第一视角：走近窗口 / 壁炉按 E 切画面（GDD 2.3、2.4、3.3）〔2026-12-12 Claude 新建〕----
+        RoomHotspots hotspots = controllerGo.AddComponent<RoomHotspots>();
+        hotspots.controller = controller;
+        hotspots.cam = cam;
+        controller.hotspots = hotspots;
+        BuildHotspots(hotspots, w, viewW, viewH);
+
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene, ScenePath);
         AssetDatabase.SaveAssets();
 
         Debug.Log("T05a: 房间场景搭建完成，立着的东西 " + occRoot.transform.childCount + " 件，挡路 " + blockers.Count + " 块");
+    }
+
+    /// <summary>
+    /// 按 room_main.json 的 hotspots 摆交互点：点击区（多边形，不挡路）、猫站的位置、提示框位置，
+    /// 再给窗口、壁炉各搭一个第一视角画面（UI 排序层、不吃灯光，运行时由 RoomHotspots 按房间的光染色），默认隐藏。
+    /// 〔2026-12-12 Claude 新建〕
+    /// </summary>
+    private static void BuildHotspots(RoomHotspots hotspots, Transform parent, float viewW, float viewH)
+    {
+        hotspots.spots.Clear();
+        if (_room.hotspots == null || _room.hotspots.Length == 0)
+        {
+            Debug.LogWarning("T05a: " + RoomJson + " 里没有 hotspots，走近按 E 不会生效");
+            return;
+        }
+
+        GameObject areaRoot = new GameObject("Hotspots");
+        areaRoot.transform.SetParent(parent, false);
+        GameObject viewRoot = new GameObject("FirstPersonViews");
+        viewRoot.transform.SetParent(parent, false);
+
+        for (int i = 0; i < _room.hotspots.Length; i++)
+        {
+            RoomHotspotData h = _room.hotspots[i];
+            RoomHotspot id;
+            if (h == null || !System.Enum.TryParse(h.name, out id) || id == RoomHotspot.None || h.stand == null || h.stand.Length < 2)
+            {
+                Debug.LogWarning("T05a: hotspots 第 " + i + " 项名字不认识或缺 stand，跳过（名字要和 RoomHotspot 一致）");
+                continue;
+            }
+
+            RoomHotspotDef def = new RoomHotspotDef();
+            def.id = id;
+            def.label = h.label;
+            def.standPoint = W(h.stand);
+            def.promptPoint = h.prompt != null && h.prompt.Length >= 2 ? W(h.prompt) : def.standPoint;
+            def.reach = h.reachPx > 0f ? h.reachPx / _ppu : 1.6f;
+            bool hasArea = h.area != null && h.area.Length >= 6;
+            if (hasArea)
+                def.clickArea = MakePolygon(h.name + "Area", h.area, areaRoot.transform);
+            if (h.light != null && h.light.Length >= 2)
+                def.lightPoint = W(h.light);
+            else if (hasArea)
+            {
+                RectInt box = Box(h.area, 0);
+                def.lightPoint = W(box.x + box.width * 0.5f, box.y + box.height * 0.5f);
+            }
+            else
+                def.lightPoint = def.promptPoint;
+
+            BuildView(def, viewRoot.transform, viewW, viewH);
+            hotspots.spots.Add(def);
+        }
+    }
+
+    /// <summary>窗口：窗外（吃屋外光）→ 窗外落雪 → 窗框和墙（吃屋里光，窗洞是透明的）；壁炉：一张图（吃屋里光和炉火）。〔2026-12-12 Claude 新建〕</summary>
+    private static void BuildView(RoomHotspotDef def, Transform parent, float viewW, float viewH)
+    {
+        GameObject root = null;
+        if (def.id == RoomHotspot.Window)
+        {
+            Sprite bg = AssetDatabase.LoadAssetAtPath<Sprite>(ViewDir + "/view_window_bg.png");
+            Sprite frame = AssetDatabase.LoadAssetAtPath<Sprite>(ViewDir + "/view_window_frame.png");
+            if (bg == null || frame == null)
+            {
+                Debug.LogWarning("T05a: 缺少 " + ViewDir + "/view_window_bg.png 或 view_window_frame.png，窗口没有第一视角");
+                return;
+            }
+            root = new GameObject("WindowView");
+            root.transform.SetParent(parent, false);
+            def.outsideLayer = MakeView("Outside", bg, 0, root.transform, viewW, viewH);
+            MakeParticles("WindowSnow", root.transform, new Vector3(0f, viewH * 0.5f + 0.3f, 0f), "UI", 10,
+                16f, 0.7f, 1.1f, 0.10f, 0.22f, 14f, new Color(0.88f, 0.90f, 0.96f, 0.75f), new Vector2(viewW * 1.1f, 0.4f), Vector2.down, 0.25f, false);
+            def.insideLayer = MakeView("Frame", frame, 20, root.transform, viewW, viewH);
+        }
+        else if (def.id == RoomHotspot.Fireplace)
+        {
+            Sprite mid = AssetDatabase.LoadAssetAtPath<Sprite>(ViewDir + "/view_fireplace_mid.png");
+            if (mid == null)
+            {
+                Debug.LogWarning("T05a: 缺少 " + ViewDir + "/view_fireplace_mid.png，壁炉没有第一视角");
+                return;
+            }
+            root = new GameObject("FireplaceView");
+            root.transform.SetParent(parent, false);
+            def.insideLayer = MakeView("Fireplace", mid, 0, root.transform, viewW, viewH);
+        }
+
+        if (root == null)
+            return;
+        root.SetActive(false);
+        def.view = root;
+    }
+
+    /// <summary>第一视角的一层：UI 排序层、不吃灯光的材质，等比缩放铺满画面（多出来的裁掉）。〔2026-12-12 Claude 新建〕</summary>
+    private static SpriteRenderer MakeView(string name, Sprite sprite, int order, Transform parent, float viewW, float viewH)
+    {
+        GameObject go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = sprite;
+        if (_unlit != null)
+            sr.sharedMaterial = _unlit;
+        sr.sortingLayerName = "UI";
+        sr.sortingOrder = order;
+        Vector2 n = sprite.bounds.size;
+        float s = Mathf.Max(n.x > 0.0001f ? viewW / n.x : 1f, n.y > 0.0001f ? viewH / n.y : 1f);
+        go.transform.localScale = new Vector3(s, s, 1f);
+        return sr;
     }
 
     /// <summary>房间的一层图：轴心已经在导入设置里定好，这里只管放进场景、上灯光材质。</summary>

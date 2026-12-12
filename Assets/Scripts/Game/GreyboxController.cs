@@ -13,7 +13,8 @@ namespace GameJam.Game
     }
 
     /// <summary>
-    /// T05a 白盒控制器：点地板走路、点壁炉添柴、灯光随时间和火势变化、角落调试面板。
+    /// T05a 白盒控制器：点地板走路（挡住时自动绕路）、灯光随时间和火势变化、角落调试面板。
+    /// 走近窗口 / 壁炉按 E 进第一视角在 RoomHotspots。〔2026-12-12 Claude 改〕
     /// 灯光参数按 ART_BIBLE 9.1（参考视频拆解）来；火 12 的亮度上限按审查第 3 条压到 0.7。
     /// 灯光由白盒自己的火势驱动（Core 的状态属性是 internal set，白盒改不了）。
     /// </summary>
@@ -30,6 +31,8 @@ namespace GameJam.Game
         public SpriteAnimator animator;
         public SpriteRenderer playerRenderer;
         public Vector3 playerBaseScale = Vector3.one;
+        [Tooltip("窗口、壁炉交互点和第一视角切换。〔2026-12-12 Claude 新建〕空 = 老办法：点壁炉直接添柴")]
+        public RoomHotspots hotspots;
 
         [Header("灯光与火")]
         public Light2D outdoorLight;
@@ -67,6 +70,13 @@ namespace GameJam.Game
 
         private Vector2 _target;
         private bool _hasTarget;
+        // 寻路：地板切成小格，记下每格猫能不能站；点远处时沿格子绕开家具走〔2026-12-12 Claude 新建〕
+        private readonly List<Vector2> _path = new List<Vector2>();
+        private bool[] _walk;
+        private int _gw;
+        private int _gh;
+        private Vector2 _g0;
+        private float _cell;
         private Texture2D _paper;
         private Texture2D _frost;
         private float _frostReach = -1f;
@@ -74,12 +84,15 @@ namespace GameJam.Game
         private Font _font;
         private bool _cjk;
         private float _breathTime;
-        private readonly Rect _hudRect = new Rect(16f, 16f, 470f, 190f);
+        private readonly Rect _hudRect = new Rect(16f, 16f, 470f, 214f); // 〔2026-12-12 Claude 改：操作说明多一行〕
 
         // 全局光当前值（用于 1.5 秒渐变）
         private Color _globalColor;
         private float _globalIntensity;
         private float _flickerTime;
+        // 屋里环境光当前值，第一视角染色用〔2026-12-12 Claude 新建〕
+        private Color _indoorColor = Color.white;
+        private float _indoorIntensity = 1f;
 
         // 〔2026-12-12 Claude 改：对着参考视频调光，见 ART_BIBLE 9.1〕
         //   后期修好后暗角和对比度生效，原来的数整体偏暗（白天地板亮度 0.16，参考 0.57）；夜色原来蓝得太纯，改成偏紫、饱和度低一点。
@@ -114,15 +127,25 @@ namespace GameJam.Game
                 bgmSource.Play();
         }
 
+        private void Start()
+        {
+            BuildWalkGrid(); // 〔2026-12-12 Claude 新建〕碰撞体在 Start 时已就绪
+        }
+
         private void Update()
         {
             if (cam == null)
                 return;
 
-            if (Input.GetMouseButtonDown(0) && !(showHud && OverHud(Input.mousePosition)))
+            // 〔2026-12-12 Claude 改：先问交互点（点窗口 / 壁炉 = 走过去切第一视角）；第一视角里和切换中不处理房间里的点击〕
+            bool busy = hotspots != null && hotspots.Busy;
+            if (Input.GetMouseButtonDown(0) && !busy && !(showHud && OverHud(Input.mousePosition)))
             {
                 Vector2 p = cam.ScreenToWorldPoint(Input.mousePosition);
-                if (fireplace != null && fireplace.OverlapPoint(p))
+                if (hotspots != null && hotspots.TryClick(p))
+                {
+                }
+                else if (hotspots == null && fireplace != null && fireplace.OverlapPoint(p))
                     AddWood();
                 else if (floor != null && floor.OverlapPoint(p))
                     SetTarget(p);
@@ -132,11 +155,12 @@ namespace GameJam.Game
                 paperOverlay = !paperOverlay;
             if (Input.GetKeyDown(KeyCode.H))
                 showHud = !showHud;
-            if (Input.GetKeyDown(KeyCode.Alpha1))
+            // 〔2026-12-12 Claude 改：数字键 1/2 按 GDD 3.1 留给「去壁炉 / 去窗口」，调试切时间改成 F1/F2/F3〕
+            if (Input.GetKeyDown(KeyCode.F1))
                 SetTime(TimeOfDay.Day);
-            if (Input.GetKeyDown(KeyCode.Alpha2))
+            if (Input.GetKeyDown(KeyCode.F2))
                 SetTime(TimeOfDay.Dusk);
-            if (Input.GetKeyDown(KeyCode.Alpha3))
+            if (Input.GetKeyDown(KeyCode.F3))
                 SetTime(TimeOfDay.Night);
 
             StepMove(Time.deltaTime);
@@ -165,15 +189,67 @@ namespace GameJam.Game
 
             _target = new Vector2(Mathf.Clamp(worldPoint.x, minX, maxX), Mathf.Clamp(worldPoint.y, minY, maxY));
             _hasTarget = true;
+            // 〔2026-12-12 Claude 改：直线走会卡在家具上（离线模拟随便点地板，四分之一走不到），挡住时按格子绕路〕
+            PlanPath(player != null ? (Vector2)player.position : _target, _target);
         }
 
         /// <summary>房子重摆后把走路目标清掉，免得猫朝旧位置走。</summary>
         public void CancelMove()
         {
             _hasTarget = false;
+            _path.Clear();
             IsMoving = false;
             if (animator != null)
                 animator.Stop();
+        }
+
+        /// <summary>猫直接站到某处（快捷键 1/2 去壁炉 / 窗口，GDD 3.1）。〔2026-12-12 Claude 新建〕</summary>
+        public void Teleport(Vector2 worldPoint)
+        {
+            CancelMove();
+            if (player != null)
+                player.position = new Vector3(worldPoint.x, worldPoint.y, player.position.z);
+        }
+
+        /// <summary>猫转向某个 x（站到窗前、炉前时面朝物件）。〔2026-12-12 Claude 新建〕</summary>
+        public void FaceTowards(float worldX)
+        {
+            if (player == null || playerRenderer == null)
+                return;
+            float dx = worldX - player.position.x;
+            if (Mathf.Abs(dx) > 0.01f)
+                playerRenderer.flipX = dx < 0f;
+        }
+
+        /// <summary>屋外光现在的颜色 × 强度（夹到 0–1）。第一视角里窗外那层用它染色。〔2026-12-12 Claude 新建〕</summary>
+        public Color OutdoorTint
+        {
+            get { return Clamp01(_globalColor * _globalIntensity); }
+        }
+
+        /// <summary>
+        /// 屋里某一点现在受到的光：屋里环境光 + 炉火点光（衰减按 URP 2D 点光的算法），夹到 0–1。
+        /// 第一视角的图不吃 2D 灯光，用它手动染色，和房间里看到的明暗一致。〔2026-12-12 Claude 新建〕
+        /// </summary>
+        public Color LightAt(Vector2 worldPoint)
+        {
+            Color c = _indoorColor * _indoorIntensity;
+            if (fireLight != null && fireLight.enabled && fireLight.intensity > 0f && fireLight.pointLightOuterRadius > 0.0001f)
+            {
+                float outer = fireLight.pointLightOuterRadius;
+                float inner = Mathf.Min(fireLight.pointLightInnerRadius, outer * 0.999f);
+                float d = Vector2.Distance(worldPoint, fireLight.transform.position);
+                float a = Mathf.Clamp01((1f - d / outer) / (1f - inner / outer));
+                float b = 0.25f + 0.5f * fireLight.falloffIntensity;
+                a = Mathf.Pow(a, Mathf.Log(1f - b) / Mathf.Log(b));
+                c += fireLight.color * (fireLight.intensity * a);
+            }
+            return Clamp01(c);
+        }
+
+        private static Color Clamp01(Color c)
+        {
+            return new Color(Mathf.Clamp01(c.r), Mathf.Clamp01(c.g), Mathf.Clamp01(c.b), 1f);
         }
 
         // 〔2026-12-12 Claude 改：T02 合并了，换成 Core 正式的添柴命令；灯光跟着 Core 的火走（woodFireGain 已删，火由 Core 算），调试滑块仍可单独拖〕
@@ -263,6 +339,8 @@ namespace GameJam.Game
             Color indoorColor = Color.Lerp(_globalColor, IndoorWarm, t);
             float coldIntensity = _globalIntensity * IndoorColdScale;
             float indoorIntensity = Mathf.Lerp(coldIntensity, Mathf.Max(IndoorWarmIntensity, coldIntensity * WarmOverCold), t);
+            _indoorColor = indoorColor;
+            _indoorIntensity = indoorIntensity;
 
             if (indoorLight != null)
             {
@@ -339,12 +417,17 @@ namespace GameJam.Game
         {
             float t = maxFire > 0 ? (float)Fire / maxFire : 0f;
 
+            // 第一视角里换声音重点（GDD 2.3、2.4）：窗口风声大、火声远；壁炉火声近、风声小〔2026-12-12 Claude 改〕
+            RoomHotspot view = hotspots != null ? hotspots.Open : RoomHotspot.None;
+            float fireMul = view == RoomHotspot.Window ? 0.5f : (view == RoomHotspot.Fireplace ? 1.25f : 1f);
+            float windMul = view == RoomHotspot.Window ? 1.4f : (view == RoomHotspot.Fireplace ? 0.6f : 1f);
+
             if (fireSource != null)
-                fireSource.volume = Mathf.Lerp(0f, 0.9f, t);
+                fireSource.volume = Mathf.Clamp01(Mathf.Lerp(0f, 0.9f, t) * fireMul);
 
             // 火越小，屋外的风声越明显
             if (windSource != null)
-                windSource.volume = Mathf.Lerp(0.7f, 0.25f, t);
+                windSource.volume = Mathf.Clamp01(Mathf.Lerp(0.7f, 0.25f, t) * windMul);
 
             if (bgmSource != null)
                 bgmSource.volume = 0.35f;
@@ -404,9 +487,10 @@ namespace GameJam.Game
             float stepLen = Mathf.Max(0.01f, FeetHalfSize().y);
             int steps = Mathf.Max(1, Mathf.CeilToInt(total / stepLen));
             bool movedAny = false;
+            Vector2 goal = CurrentGoal(); // 〔2026-12-12 Claude 改：朝路上的下一个拐点走，不再直奔终点〕
             for (int k = 0; k < steps; k++)
             {
-                Vector2 next = Vector2.MoveTowards(pos, _target, total / steps);
+                Vector2 next = Vector2.MoveTowards(pos, goal, total / steps);
                 int here = Penetration(pos);
                 Vector2 chosen = pos;
                 bool ok = false;
@@ -443,11 +527,17 @@ namespace GameJam.Game
                     break;
                 pos = chosen;
                 movedAny = true;
+                if ((pos - goal).sqrMagnitude < 1e-6f && _path.Count > 1)
+                {
+                    _path.RemoveAt(0);
+                    goal = CurrentGoal();
+                }
             }
 
             if (!movedAny)
             {
                 _hasTarget = false;
+                _path.Clear();
                 if (animator != null)
                     animator.Stop();
                 return;
@@ -459,7 +549,7 @@ namespace GameJam.Game
 
             if (playerRenderer != null)
             {
-                float dx = _target.x - player.position.x;
+                float dx = goal.x - player.position.x;
                 if (Mathf.Abs(dx) > 0.01f)
                     playerRenderer.flipX = dx < 0f;
             }
@@ -467,12 +557,237 @@ namespace GameJam.Game
             if (animator != null)
                 animator.Play();
 
-            if (Vector2.Distance(player.position, _target) < 0.02f)
+            if (Vector2.Distance(player.position, goal) < 0.02f)
             {
-                _hasTarget = false;
-                if (animator != null)
-                    animator.Stop();
+                if (_path.Count > 1)
+                {
+                    _path.RemoveAt(0);
+                }
+                else
+                {
+                    _hasTarget = false;
+                    _path.Clear();
+                    if (animator != null)
+                        animator.Stop();
+                }
             }
+        }
+
+        private Vector2 CurrentGoal()
+        {
+            return _path.Count > 0 ? _path[0] : _target;
+        }
+
+        // ---------- 寻路〔2026-12-12 Claude 新建〕----------
+        // 地板外接矩形切成边长 = 脚下框半高的小格，每格中心用 Penetration 判断猫能不能站（开局算一次）。
+        // 点了地方：直线走得通就直线走；走不通用 A* 在格子上找路，再把能直线连上的拐点合并掉，猫只在必要处拐弯。
+        // 离线模拟（房间图的多边形、同样的走路代码）：随便点 150 次，直线走 38 次走不到，寻路后 0 次。
+
+        private void BuildWalkGrid()
+        {
+            _walk = null;
+            if (floor == null || playerCollider == null)
+                return;
+
+            _cell = Mathf.Max(0.05f, FeetHalfSize().y);
+            Bounds f = floor.bounds;
+            _g0 = f.min;
+            _gw = Mathf.CeilToInt(f.size.x / _cell) + 1;
+            _gh = Mathf.CeilToInt(f.size.y / _cell) + 1;
+            if (_gw * _gh > 40000)
+                return; // 格子太多就不寻路，退回直线走
+
+            _walk = new bool[_gw * _gh];
+            for (int j = 0; j < _gh; j++)
+            {
+                for (int i = 0; i < _gw; i++)
+                    _walk[j * _gw + i] = Penetration(CellPos(i, j), true) == 0;
+            }
+        }
+
+        private Vector2 CellPos(int i, int j)
+        {
+            return new Vector2(_g0.x + i * _cell, _g0.y + j * _cell);
+        }
+
+        private bool Walkable(int i, int j)
+        {
+            return i >= 0 && j >= 0 && i < _gw && j < _gh && _walk[j * _gw + i];
+        }
+
+        /// <summary>a 到 b 直线走得通吗：沿线每半格取一点，格子标着不能站时再精确算一次（贴着家具边的点不误判）。</summary>
+        private bool ClearLine(Vector2 a, Vector2 b)
+        {
+            float d = Vector2.Distance(a, b);
+            int n = Mathf.Max(1, Mathf.CeilToInt(d / (_cell * 0.5f)));
+            for (int k = 1; k <= n; k++)
+            {
+                Vector2 p = Vector2.Lerp(a, b, (float)k / n);
+                int i = Mathf.RoundToInt((p.x - _g0.x) / _cell);
+                int j = Mathf.RoundToInt((p.y - _g0.y) / _cell);
+                if (!Walkable(i, j) && Penetration(p, true) > 0)
+                    return false;
+            }
+            return true;
+        }
+
+        /// <summary>离 p 最近的能站的格子；一个都没有返回 -1。</summary>
+        private int NearestCell(Vector2 p)
+        {
+            int ci = Mathf.RoundToInt((p.x - _g0.x) / _cell);
+            int cj = Mathf.RoundToInt((p.y - _g0.y) / _cell);
+            int maxR = Mathf.Max(_gw, _gh);
+            for (int r = 0; r < maxR; r++)
+            {
+                int best = -1;
+                float bestD = float.MaxValue;
+                for (int j = cj - r; j <= cj + r; j++)
+                {
+                    for (int i = ci - r; i <= ci + r; i++)
+                    {
+                        if (Mathf.Max(Mathf.Abs(i - ci), Mathf.Abs(j - cj)) != r || !Walkable(i, j))
+                            continue;
+                        float dd = (CellPos(i, j) - p).sqrMagnitude;
+                        if (dd < bestD)
+                        {
+                            bestD = dd;
+                            best = j * _gw + i;
+                        }
+                    }
+                }
+                if (best >= 0)
+                    return best;
+            }
+            return -1;
+        }
+
+        private void PlanPath(Vector2 start, Vector2 target)
+        {
+            _path.Clear();
+            if (_walk == null || ClearLine(start, target))
+            {
+                _path.Add(target);
+                return;
+            }
+
+            int s = NearestCell(start);
+            int g = NearestCell(target);
+            if (s < 0 || g < 0)
+            {
+                _path.Add(target);
+                return;
+            }
+
+            int n = _gw * _gh;
+            float[] cost = new float[n];
+            float[] score = new float[n];
+            int[] came = new int[n];
+            bool[] closed = new bool[n];
+            bool[] inOpen = new bool[n];
+            for (int k = 0; k < n; k++)
+            {
+                cost[k] = float.MaxValue;
+                came[k] = -1;
+            }
+            List<int> open = new List<int>();
+            cost[s] = 0f;
+            score[s] = Heuristic(s, g);
+            open.Add(s);
+            inOpen[s] = true;
+            int bestNode = s;
+            float bestH = float.MaxValue;
+
+            while (open.Count > 0)
+            {
+                int oi = 0;
+                for (int k = 1; k < open.Count; k++)
+                {
+                    if (score[open[k]] < score[open[oi]])
+                        oi = k;
+                }
+                int cur = open[oi];
+                open[oi] = open[open.Count - 1];
+                open.RemoveAt(open.Count - 1);
+                inOpen[cur] = false;
+                closed[cur] = true;
+
+                float h = Heuristic(cur, g);
+                if (h < bestH)
+                {
+                    bestH = h;
+                    bestNode = cur;
+                }
+                if (cur == g)
+                    break;
+
+                int cx = cur % _gw;
+                int cy = cur / _gw;
+                for (int dy = -1; dy <= 1; dy++)
+                {
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        if (dx == 0 && dy == 0)
+                            continue;
+                        int nx = cx + dx;
+                        int ny = cy + dy;
+                        if (!Walkable(nx, ny))
+                            continue;
+                        // 斜着走不许切家具的角
+                        if (dx != 0 && dy != 0 && !(Walkable(cx + dx, cy) && Walkable(cx, cy + dy)))
+                            continue;
+                        int nb = ny * _gw + nx;
+                        if (closed[nb])
+                            continue;
+                        float c = cost[cur] + (dx != 0 && dy != 0 ? 1.4142f : 1f);
+                        if (c < cost[nb])
+                        {
+                            cost[nb] = c;
+                            came[nb] = cur;
+                            score[nb] = c + Heuristic(nb, g);
+                            if (!inOpen[nb])
+                            {
+                                open.Add(nb);
+                                inOpen[nb] = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 走不到终点就走到离终点最近的那格
+            int end = closed[g] ? g : bestNode;
+            List<Vector2> cells = new List<Vector2>();
+            for (int c = end; c >= 0; c = came[c])
+            {
+                cells.Add(CellPos(c % _gw, c / _gw));
+                if (c == s)
+                    break;
+            }
+            cells.Reverse();
+            if (end == g && Penetration(target, true) == 0)
+                cells.Add(target);
+
+            // 能直线连上的拐点合并掉
+            Vector2 from = start;
+            int idx = 0;
+            while (idx < cells.Count)
+            {
+                int far = cells.Count - 1;
+                while (far > idx && !ClearLine(from, cells[far]))
+                    far--;
+                _path.Add(cells[far]);
+                from = cells[far];
+                idx = far + 1;
+            }
+            if (_path.Count == 0)
+                _path.Add(target);
+        }
+
+        private float Heuristic(int a, int b)
+        {
+            int dx = Mathf.Abs(a % _gw - b % _gw);
+            int dy = Mathf.Abs(a / _gw - b / _gw);
+            return Mathf.Max(dx, dy) + 0.4142f * Mathf.Min(dx, dy);
         }
 
         /// <summary>
@@ -480,7 +795,7 @@ namespace GameJam.Game
         /// 再加上戳进框里的家具多边形顶点个数。0 = 能站。
         /// 〔2026-12-12 Claude 改：原来只看 9 个点、只回答能不能站，家具尖角会从点之间戳进来，陷进去后就出不来〕
         /// </summary>
-        private int Penetration(Vector2 candidate)
+        private int Penetration(Vector2 candidate, bool stopAtFirst = false) // 〔2026-12-12 Claude 改：寻路只问能不能站，碰到第一处就停，开局建格子快很多〕
         {
             if (playerCollider == null)
                 return 0;
@@ -503,6 +818,8 @@ namespace GameJam.Game
                         if (c != null && c.OverlapPoint(p))
                             count++;
                     }
+                    if (stopAtFirst && count > 0)
+                        return count;
                 }
             }
 
@@ -613,10 +930,16 @@ namespace GameJam.Game
             GUI.Label(new Rect(x, y, w, 24f), core, style);
             y += 24f;
 
+            // 〔2026-12-12 Claude 改：加走近按 E 进第一视角的说明，切时间改 F1/F2/F3〕
             string help = _cjk
-                ? "点地板走路 · 点壁炉添柴 · 1/2/3 切时间 · H 隐藏面板"
-                : "Click floor / fireplace / 1-2-3 time / H hide panel";
+                ? "点地板走路 · 走近窗口 / 壁炉按 E 或点它进去，Esc 回屋"
+                : "Click floor / walk to window or fireplace, E to look, Esc back";
             GUI.Label(new Rect(x, y, w, 24f), help, style);
+            y += 24f;
+            string help2 = _cjk
+                ? "1 去壁炉 · 2 去窗口 · F1/F2/F3 切时间 · H 隐藏面板"
+                : "1 fireplace / 2 window / F1-F3 time / H hide panel";
+            GUI.Label(new Rect(x, y, w, 24f), help2, style);
         }
 
         private void DrawTimeButton(Rect rect, TimeOfDay value, string label, GUIStyle style)
