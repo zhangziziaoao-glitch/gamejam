@@ -46,7 +46,7 @@
 2. 窗口第一视角：`view_window_bg`、`view_window_frame`
 3. 壁炉第一视角：`view_fireplace_out`、`view_fireplace_mid`、`view_fireplace_high`
 4. 其余 14 位客人（每位都带上自己的设定图（造型）+ 一张《林间暖巢》原图（画风）〔2026-12-12 Claude 改〕；猞猁是备用角色，不出图）
-5. 其余图标（9 种物品里剩下的 + 9 种特殊道具里剩下的）
+5. 其余图标（9 种物品里剩下的 + 9 种特殊道具里剩下的）。哪些有参考图、哪些缺，见 `ART_BIBLE.md` 第 7 节对照表〔2026-12-12 Claude 改〕
 6. UI 组件
 7. 玩家猫精灵（按 `ART_BIBLE.md` 6.4 动画表：待机、走路、摇树、交互、睡觉；带上 `player_cat_sheet.jpg` 做参考）
 8. 炉火逐帧（弱 / 稳 / 烈 × 8 帧）
