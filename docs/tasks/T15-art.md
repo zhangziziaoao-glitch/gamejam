@@ -43,10 +43,10 @@
 ### 阶段 2：批量出图
 用《林间暖巢》原图作为画风参考（第 1 条），按顺序生成：〔2026-12-12 Claude 改〕
 1. 主视角不再单独出家具（都在整张房间图里）；只有会动的东西（睡着的白猫、炉火）单独出〔2026-12-12 Claude 改〕
-2. 窗口第一视角：`view_window_bg`、`view_window_frame`
-3. 壁炉第一视角：`view_fireplace_out`、`view_fireplace_mid`、`view_fireplace_high`
-4. 其余 14 位客人（每位都带上自己的设定图（造型）+ 一张《林间暖巢》原图（画风）〔2026-12-12 Claude 改〕；猞猁是备用角色，不出图）
-5. 其余图标（9 种物品里剩下的 + 9 种特殊道具里剩下的）
+2. 窗口第一视角：`view_window_bg`、`view_window_frame`——**已有**，用 `scenes.pdf` 第 4 页（864×486，有大图再换）〔2026-12-12 Claude 改：用户定这批图直接用〕
+3. 壁炉第一视角：`view_fireplace_out`、`view_fireplace_mid`、`view_fireplace_high`——`mid` **已有**（`scenes.pdf` 第 1 页），火灭 / 火旺两张还缺〔2026-12-12 Claude 改：用户定这批图直接用〕
+4. 15 位客人的窗口立绘——**已有**，从设定图抠的（`Assets/Art/Characters/`）〔2026-12-12 Claude 改：用户定这批图直接用〕
+5. 图标——大部分**已有**（`Assets/Art/Items/`）；还缺木炭、蘑菇、茶叶、冰晶，见 `ART_BIBLE.md` 第 7 节对照表〔2026-12-12 Claude 改：用户定这批图直接用〕
 6. UI 组件
 7. 玩家猫精灵（按 `ART_BIBLE.md` 6.4 动画表：待机、走路、摇树、交互、睡觉；带上 `player_cat_sheet.jpg` 做参考）
 8. 炉火逐帧（弱 / 稳 / 烈 × 8 帧）
