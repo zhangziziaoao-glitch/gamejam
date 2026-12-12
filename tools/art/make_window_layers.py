@@ -2,7 +2,7 @@
 """窗口第一视角拆成前后好几层，做出空间的叠加感。〔2026-12-12 Claude 新建〕
 
 用户 2026-12-12：「要大概的空间感，把窗台和外面的风景分离」「要凸显空间的叠加感，不要全都是平面」。
-只用现有的 view_window_bg.png / view_window_frame.png 拆、补，不新画人物和家具。
+只用现有的 view_window_bg.png / view_window_frame.png 拆、补，不新画人物和家具（view_window_bg.png 是原图，永远不改）。
 
 用法：python3 tools/art/make_window_layers.py   （在仓库根目录跑）
 
@@ -16,11 +16,12 @@ GreyboxSceneBuilder 把它们都放在画面正中、同一个缩放，所以这
   （排队的客人站在雪地上，WindowSill 画）
   view_window_drift.png   一道雪堆，挡住排队客人的下半身
   （窗口前的客人，WindowSill 画）
-  view_window_frame.png   窗框和墙（原图，不改，往上挪 FRAME_SHIFT）
-  view_window_sill.png    加深的窗台台面：接着窗台木板往近处铺几块板，越近越宽、越暗
+  view_window_frame.png   窗框和墙：形状和光影取原图，画法重画成和台面一套（顺纹抹掉碎刮痕、墨线、木纹、纸纹），往上挪 FRAME_SHIFT〔2026-12-12 Claude 改〕
+  view_window_sill.png    加深的窗台台面：手画的旧木板（透视收向窗口）、木纹、木节、钉子、中间一条红织毯、后沿吹进来的雪〔2026-12-12 Claude 改〕
   view_window_light.png   窗口投在台面上的光（白色，游戏里按屋外的光染色：白天亮、夜里几乎没有）
   view_shadow.png         货放在台面上的影子
 """
+import math
 import os
 
 import cv2
@@ -44,12 +45,25 @@ GROUND_FADE = 22                    # 雪地层顶边渐隐多少像素
 DRIFT_Y = 236                       # 雪堆顶边大概在画面哪一行（排队客人的胸口以下藏在后面）
 DRIFT_SRC = (300, 330, 586, 420)    # 雪堆的雪取原图窗外近处这块雪地
 
-SILL_SRC = (245, 430, 585, 462)     # 原图窗台木板顶面（两根窗柱中间），台面的木纹从这里取
 SILL_TOP = 369                      # 台面后沿在画面哪一行（盖住原来窗台木板的前脸）
-SILL_BOARDS = [26, 34, 44, 61]      # 从后往前每块板的高度：越近越高（透视）
 VANISH_X = 413                      # 透视中心（窗洞正中）
-SILL_WOOD = np.array([118, 90, 112], np.float32)   # 窗框木头的中间色（偏紫褐）：台面往这个颜色靠
+SILL_WOOD = np.array([132, 100, 108], np.float32)  # 〔2026-12-12 Claude 改〕木板底色：和窗框原图同一个偏紫褐的调子，稍暖一点
 SILL_INK = np.array([40, 26, 34], np.float32)      # 板缝、后沿的墨线
+SILL_VY = 120                       # 〔2026-12-12 Claude 新建〕木板透视线的消失点在画面哪一行（窗洞正中上方）
+SILL_PLANK = 118                    # 底边上每块板多宽
+SILL_RUG_HALF = 168                 # 织毯在底边上的半宽
+SILL_RUG = np.array([122, 60, 58])         # 织毯：旧红
+SILL_RUG_STRIPE = np.array([196, 172, 146])  # 织毯条纹、花纹、穗子：旧米白
+# 〔2026-12-12 Claude 新建〕窗框重画用（窗框图像素坐标）
+FRAME_VERT = [(136, 52, 240, 472), (584, 52, 694, 472)]   # 竖纹：两根立柱和窗洞两侧
+FRAME_ISO = [                                              # 不顺纹抹：两根撑杆、木栓、上面的小窗、窗台上的叶子
+    [(276, 140), (290, 146), (242, 226), (226, 226), (226, 214)],
+    [(548, 138), (562, 134), (612, 200), (600, 214)],
+    [(586, 168), (618, 160), (624, 176), (592, 236), (582, 236)],
+    [(276, 106), (558, 106), (552, 164), (282, 164)],
+    [(232, 322), (296, 322), (296, 424), (232, 424)],
+]
+FRAME_SMEAR = 9.0                                          # 顺纹抹多长（像素）
 
 
 def canvas():
@@ -138,48 +152,366 @@ def drift(bg):
     return im
 
 
+def frame_redraw(bg, old_frame):
+    """
+    窗框和墙重画〔2026-12-12 Claude 新建：用户说新柜台和上面的窗框「两者相差太大」，窗框那种满是碎白点、碎刮痕的质感太扎眼，要一起修〕。
+    不新画结构：形状、木头的位置、光影都取原图（view_window_bg.png，不动它），只把「画法」改成和柜台同一套：
+      1. 先去掉碎白点（中值），再顺着木头的走向抹（墙上的圆木横着抹、两根立柱竖着抹）：碎刮痕被抹成顺纹的长丝理，
+         木头之间的缝是顺着走向的，抹不掉，留下来；撑杆、上面的小窗、叶子不抹，只做一遍保边柔化。
+      2. 墨线：从抹过的图里找「比周围暗一截的细线」（木缝、轮廓），去掉零碎的小点，按柜台的墨色画回去。
+      3. 木纹：和柜台一样的暗色细长木纹，顺着木头走，雪和亮处不画。
+      4. 和柜台一样：靠窗那头偏冷、离窗远的墙偏暖一点（屋里的火）；最后叠同一层纸纹。
+    透明度用现在的窗框图（cut_assets.py 抠的窗洞），颜色每次都从原图重新算，所以这一步跑几遍结果都一样。
+    """
+    rgb = np.asarray(bg.convert("RGB")).astype(np.float32)
+    alpha = np.asarray(old_frame)[..., 3].copy()
+    h, w = rgb.shape[:2]
+    rng = np.random.default_rng(31)
+
+    # 区域：竖纹（两根立柱和窗洞两侧）、不抹（撑杆、小窗、叶子），其余横纹
+    vert_im = Image.new("L", (w, h), 0)
+    dv = ImageDraw.Draw(vert_im)
+    for box in FRAME_VERT:
+        dv.rectangle(box, fill=255)
+    iso_im = Image.new("L", (w, h), 0)
+    di = ImageDraw.Draw(iso_im)
+    for poly in FRAME_ISO:
+        di.polygon(poly, fill=255)
+    iso = cv2.dilate((np.asarray(iso_im) > 0).astype(np.uint8), np.ones((5, 5), np.uint8)).astype(np.float32)
+    vert = (np.asarray(vert_im) > 0).astype(np.float32) * (1 - iso)
+    horiz = (1 - vert) * (1 - iso)
+
+    # 1. 去碎白点，再顺纹抹
+    u8 = np.clip(rgb, 0, 255).astype(np.uint8)
+    clean = cv2.medianBlur(u8, 3)
+    clean = cv2.bilateralFilter(clean, 7, 30, 5).astype(np.float32)
+
+    def masked_blur(img, m, sx, sy):
+        num = cv2.GaussianBlur(img * m[..., None], (0, 0), sigmaX=sx, sigmaY=sy)
+        den = cv2.GaussianBlur(m, (0, 0), sigmaX=sx, sigmaY=sy)[..., None]
+        return num / np.maximum(den, 1e-4)
+
+    hb = masked_blur(clean, horiz, FRAME_SMEAR, 0.7)
+    vb = masked_blur(clean, vert, 0.7, FRAME_SMEAR)
+    ib = cv2.GaussianBlur(cv2.medianBlur(u8, 5), (0, 0), 0.8).astype(np.float32)   # 保边滤波会把锯齿边压成色块，这里用中值 + 一点点糊
+    out = hb * horiz[..., None] + vb * vert[..., None] + ib * iso[..., None]
+    out = out * 0.82 + clean * 0.18                 # 留一点原来的笔触，不要抹成塑料
+
+    # 2. 墨线：比周围暗一截的细线
+    L = out @ np.array([0.299, 0.587, 0.114], np.float32) / 255.0
+    close = cv2.morphologyEx(L, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
+    bh = close - L
+    ink = np.clip((bh - 0.05) / 0.10, 0, 1)
+    n, lab, stats, _ = cv2.connectedComponentsWithStats((ink > 0.35).astype(np.uint8), 8)
+    keep = np.zeros(n, bool)
+    keep[1:] = stats[1:, cv2.CC_STAT_AREA] >= 40
+    ink *= keep[lab]
+    # 木头之间的缝：顺着木头走向找「谷」（横木找上下方向的谷，立柱找左右方向的谷），画成一道干脆的墨线，和柜台的板缝一样
+    Ls = cv2.GaussianBlur(L, (0, 0), 1.6)
+    vy = np.maximum(cv2.Sobel(Ls, cv2.CV_32F, 0, 2, ksize=5), 0)
+    vx = np.maximum(cv2.Sobel(Ls, cv2.CV_32F, 2, 0, ksize=5), 0)
+    valley = vy * horiz + vx * vert
+    seam = np.clip((valley - 0.45) / 0.35, 0, 1) * (L < 0.45)   # 阈值取横木区里最「谷」的 3% 左右
+    n, lab, stats, _ = cv2.connectedComponentsWithStats((seam > 0.3).astype(np.uint8), 8)
+    keep = np.zeros(n, bool)
+    longest = np.maximum(stats[:, cv2.CC_STAT_WIDTH], stats[:, cv2.CC_STAT_HEIGHT])
+    keep[1:] = longest[1:] >= 24                     # 只要长的缝，碎的不要
+    seam *= keep[lab]
+    ink = np.maximum(ink, seam)
+    ink = cv2.GaussianBlur(ink, (0, 0), 0.6)
+    out = out * (1 - 0.8 * ink[..., None]) + SILL_INK * 0.8 * ink[..., None]
+
+    # 3. 木纹：慢慢变化的场顺着木头拉长，取它的等高线当木纹（线宽按梯度归一，大概 1 像素）
+    def grain(cell_along, cell_across, horizontal):
+        if horizontal:
+            small = rng.random((h // cell_across + 3, w // cell_along + 3)).astype(np.float32)
+        else:
+            small = rng.random((h // cell_along + 3, w // cell_across + 3)).astype(np.float32)
+        f = cv2.resize(small, (w, h), interpolation=cv2.INTER_CUBIC) * 4.0
+        gy, gx = np.gradient(f)
+        gm = np.sqrt(gx * gx + gy * gy) + 1e-4
+        dist = np.abs((f % 1.0) - 0.5) / gm
+        return 1 - np.clip((dist - 0.35) / 0.6, 0, 1)
+
+    gl = grain(220, 10, True) * horiz + grain(220, 10, False) * vert
+    Lo = out @ np.array([0.299, 0.587, 0.114], np.float32) / 255.0
+    wood = np.clip((0.62 - Lo) / 0.2, 0, 1)        # 雪和亮处不画
+    gl *= wood * 0.32
+    out = out * (1 - gl[..., None])                # 往暗里压（墙本身就暗，混一个固定颜色会变成亮线）
+
+    # 4. 冷暖 + 纸纹
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    dx = np.abs(xx - VANISH_X) / (w * 0.5)
+    t = np.clip(dx, 0, 1)[..., None]
+    warm = np.array([1.05, 1.0, 0.92], np.float32)
+    cool = np.array([0.96, 0.99, 1.05], np.float32)
+    out *= cool * (1 - t) + warm * t
+    paper = cv2.GaussianBlur(rng.random((h, w)).astype(np.float32), (0, 0), 0.7)
+    out *= (0.96 + 0.08 * (paper - 0.5))[..., None]
+
+    res = np.dstack([np.clip(out, 0, 255), alpha.astype(np.float32)]).astype(np.uint8)
+    return Image.fromarray(res, "RGBA")
+
+
 def sill(frame):
-    """加深的窗台台面：取窗台木板顶面的木纹，往近处铺几块板。越近越宽（横向放大）、越高、越暗。"""
-    src = np.asarray(frame.convert("RGB")).astype(np.float32)
-    x0, y0, x1, y1 = SILL_SRC
-    band = src[y0:y1, x0:x1]
-    band = np.concatenate([band, band[:, ::-1]], axis=1)       # 左右镜像接一份，横向能一直铺
-    # 原图窗台顶面太亮（窗外的雪光），压到和窗框木头差不多：降对比、往窗框的紫褐色靠
-    mean = band.mean(axis=(0, 1))
-    band = SILL_WOOD + (band - mean) * 0.7 + (mean - SILL_WOOD) * 0.3
-    bh_src, bw = band.shape[:2]
+    """
+    加深的窗台台面〔2026-12-12 Claude 改：用户说柜台「太粗糙了」——原来是拿窗台木纹拉伸铺的，糊、没有板缝和厚度。改成按手绘的路子一笔笔画〕：
+      - 木板顺着视线往窗口那边收（透视消失点在窗洞正中上方），一块块深浅、冷暖略有不同，像真的旧木板拼起来；
+      - 板缝是墨线（近处粗、远处细，有一点手抖），缝边一道受光的亮线；
+      - 每块板上手画木纹（顺着板子走的长曲线）和几个杏仁形木节；板子中间磨亮、靠缝发暗，有一点鼓起来的体积；
+      - 每块板顺着透视有自己的深浅丝理和一些暗色细刮痕；多数板中间有一道横的对接缝（位置错开），缝两边各两颗钉；
+      - 靠窗的后沿：一道墨线 + 贴墙的接触阴影 + 从窗缝吹进来的一点雪；每块板后头两颗钉子；
+      - 中间铺一条旧的红色织毯（深色包边、横条纹、折线花纹、后头的穗子），货就摆在毯子上；毯子底下不画板缝；
+      - 冷暖：靠窗那头被雪光照得偏冷，近处被屋里的火照得偏暖；越往近处越暗，两个前角用斜线排暗部（和新客人图同一种排线），最后叠纸纹。
+      - 半透明的笔画都先画在单独的透明层再叠上去（PIL 直接画半透明线会把台面「挖洞」，后面的雪透出来像下雨）；台面最后整块不透明。
+    颜色和窗框原图同一个偏紫褐的调子：游戏里台面和窗框都按屋里的光染色，染完还是一家人。
+    """
+    S = 3                                   # 超采样，墨线干净
     cw, ch = W + 2 * MARGIN, H + 2 * MARGIN
-    out = np.zeros((ch, cw, 4), np.float32)
-    rng = np.random.default_rng(11)
-    total = sum(SILL_BOARDS)
-    xs = (np.arange(cw) - MARGIN).astype(np.float32)
-    y = SILL_TOP
-    for bi, bh in enumerate(SILL_BOARDS):
-        shift = rng.uniform(0, bw)
-        rows = np.arange(bh, dtype=np.float32)
-        depth = (y + rows - SILL_TOP) / total                  # 0 = 靠窗，1 = 最近
-        scale = 1.0 + depth * 0.9                              # 越近木纹越宽
-        u = ((xs[None, :] - VANISH_X) / scale[:, None] + VANISH_X + shift) % bw
-        v = np.repeat((rows / max(1, bh - 1) * (bh_src - 1))[:, None], cw, axis=1)
-        tile = cv2.remap(band, u.astype(np.float32), v.astype(np.float32), cv2.INTER_LINEAR,
-                         borderMode=cv2.BORDER_WRAP)
-        light = 1.0 - 0.45 * depth                              # 越近越暗（窗口的光照不到）
-        bevel = 1.0 - 0.14 * (rows / bh) ** 2                  # 每块板靠前的地方暗一点
-        tile *= (light * bevel)[:, None, None]
-        cy0 = y + MARGIN
-        cy1 = min(ch, cy0 + bh)
-        out[cy0:cy1, :, :3] = tile[:cy1 - cy0]
-        out[cy0:cy1, :, 3] = 255
-        if bi > 0:                                              # 板缝：深墨线 + 下面一像素亮边
-            out[cy0:cy0 + 2, :, :3] = SILL_INK
-            out[cy0 + 2, :, :3] = np.minimum(out[cy0 + 2, :, :3] * 1.15, 255)
-        y += bh
-    # 后沿：贴着墙和窗台的接触阴影 + 一条墨线
-    top = SILL_TOP + MARGIN
-    for i in range(12):
-        out[top + i, :, :3] *= 0.50 + 0.50 * (i / 11)
-    out[top:top + 2, :, :3] = SILL_INK
-    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGBA")
+    big = Image.new("RGBA", (cw * S, ch * S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(big)
+    rng = np.random.default_rng(23)
+    top = SILL_TOP                          # 画面像素
+    bottom = H + MARGIN                     # 画到画布底
+    vx, vy = VANISH_X, SILL_VY
+    left, right = -MARGIN, W + MARGIN
+
+    def P(x, y):
+        return ((x + MARGIN) * S, (y + MARGIN) * S)
+
+    def along(x_bottom, y):
+        """底边 x = x_bottom 的那条透视线，在第 y 行的 x。"""
+        t = (y - vy) / (bottom - vy)
+        return vx + (x_bottom - vx) * t
+
+    # 板缝在底边的位置（底边上每块板约 SILL_PLANK 宽，左右各多一块免得视差露边）
+    seams = list(np.arange(vx - SILL_PLANK * 6.5, vx + SILL_PLANK * 7, SILL_PLANK))
+    seams = [x + rng.uniform(-10, 10) for x in seams]
+
+    # 1. 木板底色：每块板深浅、冷暖略有不同
+    for i in range(len(seams) - 1):
+        a, b = seams[i], seams[i + 1]
+        c = SILL_WOOD + rng.normal(0, 1, 3) * np.array([7, 6, 6]) + rng.uniform(-10, 10)
+        poly = [P(along(a, top), top), P(along(b, top), top), P(b, bottom), P(a, bottom)]
+        d.polygon(poly, fill=tuple(int(v) for v in np.clip(c, 0, 255)) + (255,))
+
+    # 2. 木纹：顺着板子走的长曲线；3. 木节
+    grain = Image.new("RGBA", big.size, (0, 0, 0, 0))
+    g = ImageDraw.Draw(grain)
+    for i in range(len(seams) - 1):
+        a, b = seams[i], seams[i + 1]
+        for k in range(int(rng.integers(5, 8))):
+            u = rng.uniform(0.08, 0.92)
+            amp = rng.uniform(0.01, 0.05)
+            freq = rng.uniform(1.5, 4.0)
+            ph = rng.uniform(0, 6.3)
+            s0, s1 = rng.uniform(0, 0.4), rng.uniform(0.6, 1.0)
+            pts = []
+            for j in range(48):
+                s = s0 + (s1 - s0) * j / 47
+                y = top + (bottom - top) * s
+                uu = u + amp * math.sin(ph + freq * s * 6.28)
+                xa, xb = along(a, y), along(b, y)
+                pts.append(P(xa + (xb - xa) * uu, y))
+            dark = SILL_WOOD * rng.uniform(0.48, 0.66)
+            width = max(1, int(S * rng.uniform(0.8, 1.6)))
+            g.line(pts, fill=tuple(int(v) for v in dark) + (int(rng.uniform(110, 190)),), width=width, joint="curve")
+        if rng.random() < 0.35:
+            s = rng.uniform(0.3, 0.9)
+            y = top + (bottom - top) * s
+            xa, xb = along(a, y), along(b, y)
+            cx = xa + (xb - xa) * rng.uniform(0.3, 0.7)
+            rw = (xb - xa) * rng.uniform(0.04, 0.07)
+            rh = rw * (1.3 + 1.2 * s)        # 木节顺着木纹拉长（杏仁形），远处压扁
+            for r in range(2):
+                k = 1 + r * 0.8
+                g.ellipse((P(cx - rw * k, y - rh * k)[0], P(cx - rw * k, y - rh * k)[1],
+                           P(cx + rw * k, y + rh * k)[0], P(cx + rw * k, y + rh * k)[1]),
+                          outline=tuple(int(v) for v in SILL_WOOD * 0.5) + (150 - r * 35,), width=max(1, int(S * 1.0)))
+            g.ellipse((P(cx - rw * 0.5, y - rh * 0.5)[0], P(cx - rw * 0.5, y - rh * 0.5)[1],
+                       P(cx + rw * 0.5, y + rh * 0.5)[0], P(cx + rw * 0.5, y + rh * 0.5)[1]),
+                      fill=tuple(int(v) for v in SILL_WOOD * 0.45) + (190,))
+    big.alpha_composite(grain)
+
+    # 2b. 木头的丝理：顺着透视走的长条深浅（每块板自己的），再撒很多短短的刮痕，和窗框原图那种毛糙的笔触接上
+    arr = np.asarray(big).astype(np.float32)
+    hh, ww = arr.shape[:2]
+    yy, xx = np.mgrid[0:hh, 0:ww].astype(np.float32)
+    yv = yy / S - MARGIN
+    xv = xx / S - MARGIN
+    t = np.clip((yv - vy) / (bottom - vy), 0.05, None)
+    xb = vx + (xv - vx) / t                     # 这一点顺着透视线落到底边的 x
+    sv = np.clip((yv - top) / (bottom - top), 0, 1)
+    streak_src = rng.random((24, 900)).astype(np.float32)
+    streak_src = cv2.GaussianBlur(streak_src, (0, 0), 0.8)
+    mx = ((xb + 400) / 2.2).astype(np.float32)
+    my = (sv * 23).astype(np.float32)
+    streak = cv2.remap(streak_src, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+    arr[..., :3] *= (0.86 + 0.24 * streak)[..., None]
+    # 每块板中间被手和货磨得亮一点、两边靠缝的地方暗一点，板子就有了一点鼓起来的体积
+    sx = np.array(seams, np.float32)
+    idx = np.clip(np.searchsorted(sx, xb) - 1, 0, len(sx) - 2)
+    uu = (xb - sx[idx]) / (sx[idx + 1] - sx[idx])
+    sheen = 1.0 + 0.07 * np.cos((uu - 0.5) * math.pi * 2) * (0.5 + 0.5 * sv)
+    arr[..., :3] *= sheen[..., None]
+    big = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA")
+    # 半透明的笔画都画在单独的透明层上再叠上去：PIL 直接往图上画半透明的线是「写进去」不是「叠上去」，台面上会漏出一个个洞（后面的雪透出来，看着像下雨）
+    scr_layer = Image.new("RGBA", big.size, (0, 0, 0, 0))
+    scr = ImageDraw.Draw(scr_layer)
+    for i in range(len(seams) - 1):
+        a, b = seams[i], seams[i + 1]
+        for _ in range(28):                     # 短刮痕：大多是暗的细丝，亮的很少很淡（太多太亮会看成在下雨）
+            u = rng.uniform(0.03, 0.97)
+            s0 = rng.uniform(0, 0.95)
+            s1 = min(1.0, s0 + rng.uniform(0.05, 0.22))
+            pts = []
+            for j in range(5):
+                s_ = s0 + (s1 - s0) * j / 4
+                y = top + (bottom - top) * s_
+                xa, xb2 = along(a, y), along(b, y)
+                pts.append(P(xa + (xb2 - xa) * (u + rng.normal(0, 0.003)), y))
+            light = rng.random() < 0.15
+            col = (226, 200, 190, int(rng.uniform(14, 30))) if light else tuple(int(v) for v in SILL_WOOD * 0.52) + (int(rng.uniform(35, 75)),)
+            scr.line(pts, fill=col, width=max(1, int(S * rng.uniform(0.35, 0.7))))
+        # 板头接缝：一块板不是一整根，中间有一道横的对接缝（每块板位置错开），缝两边各一颗钉
+        if rng.random() < 0.6:
+            s_ = rng.uniform(0.25, 0.8)
+            y = top + (bottom - top) * s_
+            xa, xb2 = along(a, y), along(b, y)
+            scr.line([P(xa, y), P(xb2, y + rng.uniform(-0.6, 0.6))], fill=tuple(SILL_INK.astype(int)) + (210,), width=max(1, int(S * (0.9 + 1.2 * s_))))
+            scr.line([P(xa, y + 1.2 + s_), P(xb2, y + 1.2 + s_)], fill=(255, 226, 206, 50), width=max(1, int(S * 0.7)))
+            for u in (0.22, 0.78):
+                for dy in (-3 - 3 * s_, 3 + 3 * s_):
+                    cx = xa + (xb2 - xa) * u
+                    rr = 0.9 + 0.8 * s_
+                    scr.ellipse((P(cx - rr, y + dy - rr * 0.6)[0], P(cx - rr, y + dy - rr * 0.6)[1],
+                                 P(cx + rr, y + dy + rr * 0.6)[0], P(cx + rr, y + dy + rr * 0.6)[1]),
+                                fill=tuple(SILL_INK.astype(int)) + (200,))
+    big.alpha_composite(scr_layer)
+
+    # 4. 织毯：中间一条，和屋里地毯一个调子
+    rug = Image.new("RGBA", big.size, (0, 0, 0, 0))
+    r = ImageDraw.Draw(rug)
+    ra, rb = vx - SILL_RUG_HALF, vx + SILL_RUG_HALF
+    rug_top = top + 6
+    r.polygon([P(along(ra, rug_top), rug_top), P(along(rb, rug_top), rug_top), P(rb, bottom), P(ra, bottom)],
+              fill=tuple(SILL_RUG) + (255,))
+    deco = Image.new("RGBA", big.size, (0, 0, 0, 0))   # 花纹单独一层，理由同上
+    r = ImageDraw.Draw(deco)
+    # 横条纹：近处间距大、远处小（按透视算）
+    for s in (0.06, 0.10, 0.30, 0.34, 0.62, 0.66):
+        y = rug_top + (bottom - rug_top) * (s ** 1.25)
+        hh = 2 + 5 * s
+        r.polygon([P(along(ra, y), y), P(along(rb, y), y), P(along(rb, y + hh), y + hh), P(along(ra, y + hh), y + hh)],
+                  fill=tuple(SILL_RUG_STRIPE) + (235,))
+    # 两条长边各一道深色边带（织毯的包边）
+    for e0, e1 in ((ra, ra + 14), (rb - 14, rb)):
+        r.polygon([P(along(e0, rug_top), rug_top), P(along(e1, rug_top), rug_top), P(e1, bottom), P(e0, bottom)],
+                  fill=tuple(int(v) for v in np.array(SILL_RUG) * 0.62) + (255,))
+    for e in (ra + 18, rb - 18):
+        r.line([P(along(e, rug_top), rug_top), P(e, bottom)], fill=tuple(SILL_RUG_STRIPE) + (170,), width=max(1, int(S * 1.0)))
+    # 中间一道细细的折线花纹（织出来的那种，不抢货的戏）
+    for s_ in (0.20, 0.50, 0.82):
+        y = rug_top + (bottom - rug_top) * (s_ ** 1.25)
+        xa, xb = along(ra + 24, y), along(rb - 24, y)
+        n = 16
+        amp = 1.2 + 2.6 * s_
+        pts = [P(xa + (xb - xa) * q / n, y + (amp if q % 2 else -amp)) for q in range(n + 1)]
+        r.line(pts, fill=tuple(SILL_RUG_STRIPE) + (235,), width=max(1, int(S * (1.0 + 1.4 * s_))))
+    # 后头的穗子
+    for q in range(40):
+        x = along(ra, rug_top) + (along(rb, rug_top) - along(ra, rug_top)) * (q + 0.5) / 40
+        r.line([P(x, rug_top), P(x + rng.uniform(-0.6, 0.6), rug_top - rng.uniform(4, 7))],
+               fill=tuple(SILL_RUG_STRIPE) + (220,), width=max(1, int(S * 0.9)))
+    rug.alpha_composite(deco)
+    # 织纹：细细的竖线
+    rug_np = np.asarray(rug).astype(np.float32)
+    ys, xs = np.mgrid[0:rug_np.shape[0], 0:rug_np.shape[1]].astype(np.float32)
+    weave = 0.92 + 0.08 * (np.sin(xs / (2.2 * S)) > 0.2)
+    rug_np[..., :3] *= weave[..., None]
+    rug = Image.fromarray(np.clip(rug_np, 0, 255).astype(np.uint8), "RGBA")
+    # 毯子边上一道墨线
+    edge = Image.new("RGBA", big.size, (0, 0, 0, 0))
+    ImageDraw.Draw(edge).line([P(along(ra, rug_top), rug_top), P(ra, bottom)], fill=tuple(SILL_INK.astype(int)) + (230,), width=int(S * 1.6))
+    ImageDraw.Draw(edge).line([P(along(rb, rug_top), rug_top), P(rb, bottom)], fill=tuple(SILL_INK.astype(int)) + (230,), width=int(S * 1.6))
+    rug.alpha_composite(edge)
+    big.alpha_composite(rug)
+
+    # 5. 板缝：墨线（近处粗、远处细，带一点手抖）+ 缝右边一道亮线
+    ink = Image.new("RGBA", big.size, (0, 0, 0, 0))
+    k = ImageDraw.Draw(ink)
+    for x in seams:
+        if ra - 2 < x < rb + 2:                # 毯子底下的板缝看不见，不画（不然一道墨线从毯子中间穿过去）
+            continue
+        pts, hil = [], []
+        for j in range(30):
+            y = top + (bottom - top) * j / 29
+            wob = rng.normal(0, 0.35)
+            xx = along(x, y) + wob
+            pts.append(P(xx, y))
+            hil.append(P(xx + 1.6 + 1.2 * (y - top) / (bottom - top), y))
+        for j in range(29):                   # 一段一段画，线宽跟着远近变
+            t = j / 29
+            k.line([pts[j], pts[j + 1]], fill=tuple(SILL_INK.astype(int)) + (235,), width=max(1, int(S * (1.0 + 1.8 * t))))
+            k.line([hil[j], hil[j + 1]], fill=(255, 232, 214, int(60 + 40 * (1 - t))), width=max(1, int(S * 0.8)))
+    # 钉子：每块板靠窗那头两颗
+    for i in range(len(seams) - 1):
+        y = top + 9
+        xa, xb = along(seams[i], y), along(seams[i + 1], y)
+        for u in (0.25, 0.75):
+            cx = xa + (xb - xa) * u
+            if along(ra, y) < cx < along(rb, y):
+                continue
+            k.ellipse((P(cx - 1.3, y - 0.8)[0], P(cx - 1.3, y - 0.8)[1], P(cx + 1.3, y + 0.8)[0], P(cx + 1.3, y + 0.8)[1]),
+                      fill=tuple(SILL_INK.astype(int)) + (230,))
+            k.point(P(cx - 0.4, y - 0.3), fill=(230, 220, 230, 200))
+    big.alpha_composite(ink)
+
+    out = big.resize((cw, ch), Image.LANCZOS)
+    a = np.asarray(out).astype(np.float32)
+    rows = np.arange(ch, dtype=np.float32)[:, None] - MARGIN
+    depth = np.clip((rows - top) / (bottom - top), 0, 1)
+    # 6. 越往近处越暗（窗口的光照不到）；两个前角更暗
+    cols = np.arange(cw, dtype=np.float32)[None, :] - MARGIN
+    side = np.clip(np.abs(cols - vx) / (W * 0.62), 0, 1) ** 2
+    shade = (1.0 - 0.42 * depth ** 1.2) * (1.0 - 0.45 * side * depth)
+    a[..., :3] *= shade[..., None]
+    # 6b. 冷暖：靠窗那头被雪光照得偏冷，近处被屋里的火照得偏暖——一张台面上就有两种光
+    warm = np.array([1.07, 1.0, 0.90], np.float32)
+    cool = np.array([0.94, 0.98, 1.08], np.float32)
+    tint = cool[None, None, :] * (1 - depth[..., None]) + warm[None, None, :] * depth[..., None]
+    a[..., :3] *= tint
+    # 后沿：贴墙的接触阴影 + 墨线
+    contact = np.clip((rows - top) / 14.0, 0, 1)
+    a[..., :3] *= (0.45 + 0.55 * contact)[..., None]
+    t0 = top + MARGIN
+    a[t0:t0 + 2, :, :3] = SILL_INK
+    # 7. 前角的排线（和新客人图同一种斜线）
+    yy, xx = np.mgrid[0:ch, 0:cw].astype(np.float32)
+    hatch_amt = np.clip(side * depth * 2.4 - 0.15, 0, 1)
+    jitter = cv2.resize(rng.random((ch // 12 + 2, cw // 12 + 2)).astype(np.float32), (cw, ch), interpolation=cv2.INTER_CUBIC)
+    p = np.abs(((xx + yy * 1.4 + jitter * 3) / 6.0) % 1.0 - 0.5) * 2
+    lines = (1 - np.clip((p - 0.12) / 0.12, 0, 1)) * hatch_amt * 0.55
+    a[..., :3] = a[..., :3] * (1 - lines[..., None]) + SILL_INK * lines[..., None]
+    # 8. 从窗缝吹进来的一点雪：贴着后沿的白点和小撮
+    snow = Image.new("RGBA", (cw * S, ch * S), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(snow)
+    for _ in range(120):
+        x = rng.uniform(left, right)
+        y = top + 1.5 + abs(rng.normal(0, 2.2))
+        rr = rng.uniform(0.35, 1.1)
+        sd.ellipse((P(x - rr, y - rr * 0.6)[0], P(x - rr, y - rr * 0.6)[1], P(x + rr, y + rr * 0.6)[0], P(x + rr, y + rr * 0.6)[1]),
+                   fill=(240, 240, 250, int(rng.uniform(140, 230))))
+    snow = np.asarray(snow.resize((cw, ch), Image.LANCZOS)).astype(np.float32)
+    sa = snow[..., 3:4] / 255.0
+    a[..., :3] = a[..., :3] * (1 - sa) + snow[..., :3] * sa
+    # 9. 纸纹
+    grainy = rng.random((ch, cw)).astype(np.float32)
+    grainy = cv2.GaussianBlur(grainy, (0, 0), 0.7)
+    a[..., :3] *= (0.96 + 0.08 * (grainy - 0.5))[..., None]
+    a[: t0, :, 3] = 0
+    a[t0:, :, 3] = 255
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA")
 
 
 def light_pool():
@@ -229,6 +561,7 @@ def main():
         "view_window_far.png": far,
         "view_window_ground.png": ground,
         "view_window_drift.png": drift(bg),
+        "view_window_frame.png": frame_redraw(bg, frame),   # 〔2026-12-12 Claude 改〕颜色每次从原图重算，透明度沿用
         "view_window_sill.png": sill(frame),
         "view_window_light.png": light_pool(),
         "view_shadow.png": shadow(),
