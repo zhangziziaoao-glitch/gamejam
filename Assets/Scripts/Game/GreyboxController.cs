@@ -84,7 +84,7 @@ namespace GameJam.Game
         private Font _font;
         private bool _cjk;
         private float _breathTime;
-        private readonly Rect _hudRect = new Rect(16f, 16f, 470f, 214f); // 〔2026-12-12 Claude 改：操作说明多一行〕
+        private readonly Rect _hudRect = new Rect(16f, 16f, 470f, 238f); // 〔2026-12-12 Claude 改：操作说明多两行〕
 
         // 全局光当前值（用于 1.5 秒渐变）
         private Color _globalColor;
@@ -162,6 +162,8 @@ namespace GameJam.Game
                 SetTime(TimeOfDay.Dusk);
             if (Input.GetKeyDown(KeyCode.F3))
                 SetTime(TimeOfDay.Night);
+            if (Input.GetKeyDown(KeyCode.F4))
+                RunTutorial();
 
             StepMove(Time.deltaTime);
             StepLights(Time.deltaTime);
@@ -266,6 +268,40 @@ namespace GameJam.Game
 
             Session.Execute(command);
             CoreMessage = "ok";
+            SetFire(Session.State.Fire);
+        }
+
+        /// <summary>
+        /// 调试：用 Core 的正式命令把第一天教程走一遍（添木、添炭、摇、摇、烤、烤，GDD 4.4），窗口就解锁了，好测窗台交易。
+        /// 哪一步不行就停在那一步，原因写在面板「Core」那一行。T05 的壁炉面板来了就删。〔2026-12-12 Claude 新建〕
+        /// </summary>
+        public void RunTutorial()
+        {
+            DayCommand[] steps =
+            {
+                new DayCommand(DayAction.Fuel, ItemId.Wood),
+                new DayCommand(DayAction.Fuel, ItemId.Charcoal),
+                new DayCommand(DayAction.Shake),
+                new DayCommand(DayAction.Shake),
+                new DayCommand(DayAction.Cook, ItemId.Fruit),
+                new DayCommand(DayAction.Cook, ItemId.Fruit),
+            };
+            int done = 0;
+            foreach (DayCommand command in steps)
+            {
+                if (Session.Check(new OpenWindowCommand()).Ok)
+                    break;
+                CheckResult check = Session.Check(command);
+                if (!check.Ok)
+                {
+                    CoreMessage = "F4 第 " + (done + 1) + " 步：" + check.ReasonKey;
+                    SetFire(Session.State.Fire);
+                    return;
+                }
+                Session.Execute(command);
+                done++;
+            }
+            CoreMessage = "F4 教程走完（" + done + " 步），可以开窗";
             SetFire(Session.State.Fire);
         }
 
@@ -940,6 +976,12 @@ namespace GameJam.Game
                 ? "1 去壁炉 · 2 去窗口 · F1/F2/F3 切时间 · H 隐藏面板"
                 : "1 fireplace / 2 window / F1-F3 time / H hide panel";
             GUI.Label(new Rect(x, y, w, 24f), help2, style);
+            y += 24f;
+            // 〔2026-12-12 Claude 新建：F4 调试〕
+            string help3 = _cjk
+                ? "F4 跑完第一天教程（解锁开窗，测窗台交易）"
+                : "F4 run day-1 tutorial (unlocks the window)";
+            GUI.Label(new Rect(x, y, w, 24f), help3, style);
         }
 
         private void DrawTimeButton(Rect rect, TimeOfDay value, string label, GUIStyle style)
