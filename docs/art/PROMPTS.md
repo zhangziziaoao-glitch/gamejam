@@ -39,7 +39,9 @@ photorealistic, 3D render, CGI, glossy plastic, airbrushed shading on objects, s
 ## 1. 场景
 
 ### A. 主视角房间：一整张图 `room_main`〔2026-12-12 Claude 改：整节重写，原来的“分块生成”作废〕
-用户定了一整张图画全屋（`ART_BIBLE.md` 4.1、5.1）。现在用的是 `Assets/Art/Room/room_main.jpg`（豆包出的转角剖面小木屋）；下一步把它按同一构图重绘成更像参考游戏的画风。会挡住猫的家具**不单独生成**，重绘图出来后从同一张图里抠（`tools/art/cut_room.py`）。
+用户定了一整张图画全屋（`ART_BIBLE.md` 4.1、5.1）。房间用的是 `Assets/Art/Room/room_main.jpg`（豆包出的转角剖面小木屋）。会挡住猫的家具**不单独生成**，从同一张图里抠（`tools/art/cut_room.py`）。
+
+> 用户 2026-12-12 按 `PROMPTS.md` 1.A 试过一次同构图重绘，结果不如原图（构图被改、东西少了一半、地板空成一大片、颜色发白、线条变成细铅笔线）。**房间继续用 `room_main.jpg`，暂不重绘。** 下面的提示词留着，以后要再试时用；挑图时先查这几条：构图和东西一件不少、地板不空、颜色不发白、墨线够粗。〔2026-12-12 Claude 改〕
 
 **A1 重绘**（豆包、即梦这类能上传参考图的工具）〔2026-12-12 Claude 改〕：上传两张图——第 1 张 `room_main.jpg`（管构图），第 2 张一张《林间暖巢》原图（管画风，本机 `Art_Source/references_local/`）；提示词：
 ```
