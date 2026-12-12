@@ -34,6 +34,8 @@ namespace GameJam.Game
         public Texture2D gear;
         [Tooltip("ui_daydial.png：日夜转盘，挂在屏幕正上方〔2026-12-12 Claude 新建〕")]
         public Texture2D daydial;
+        [Tooltip("ui_daydial_cap.png / ui_daydial_knob.png：转盘指针的铜扣和圆头，指针由 DayHud 按进度画〔2026-12-12 Claude 新建〕")]
+        public Texture2D daydialCap, daydialKnob;
 
         [Header("音效（tools/audio/gen_sfx.py 合成）〔2026-12-12 Claude 新建〕")]
         [Tooltip("点按钮：木头轻轻一敲")]

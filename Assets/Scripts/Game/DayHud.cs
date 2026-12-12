@@ -44,6 +44,12 @@ namespace GameJam.Game
         private float _shownRoom, _shownBody, _shownCrystals;
 
         // 〔2026-12-12 Claude 新建〕界面融进场景（ART_BIBLE 8.1）
+        // 〔2026-12-12 Claude 新建〕日夜转盘指针：转轴、杆长是 ui_daydial.png 里的像素（tools/art/cut_ui.py 的 DIAL_PIVOT / DIAL_KNOB 减去 DIAL_BOX 左上角）
+        private static readonly Vector2 DialPivot = new Vector2(486.7f, 37.0f);
+        private const float DialHandLen = 106.7f, DialTopPad = 16f;
+        private const float DialStartDeg = -40f, DialEndDeg = 48f; // 一早指太阳（右），用完指月亮（左）
+        private float _dialAng, _dialVel;
+        private bool _dialInit;
         private float _mercury, _mercuryVel;          // 温度计水银：弹簧跟着室温，慢慢爬上去、冲过一点再落回
         private float _snow = -1f;                    // 物品栏上的积雪 0–1
         private float _gustSeen = -10f;               // 已经反应过的那阵风（UiKit.GustAt）
@@ -1048,7 +1054,9 @@ namespace GameJam.Game
         }
 
         /// <summary>
-        /// 〔2026-12-12 Claude 新建〕屏幕正上方的日夜转盘（ui_daydial.png，ui_kit_v1.jpg 原样，等比例缩小）。鼠标放上去：第几天、今天还能做几件事。
+        /// 〔2026-12-12 Claude 新建〕屏幕正上方的日夜转盘（ui_daydial.png，ui_kit_v1.jpg 整张等比例缩小，上沿贴着屏幕顶）。鼠标放上去：第几天、今天还能做几件事。
+        /// 〔2026-12-12 Claude 改〕指针跟实际进度转：原图画死的指针已擦掉，这里画木杆 + 圆头（ui_daydial_knob），铜扣（ui_daydial_cap）盖在最上面。
+        /// 一早指着右边太阳，火柴用完转到左边月亮；每用一件事，指针弹一下再停（弹簧）。
         /// </summary>
         private void DrawDayDial(GameSession game, GameState st, float s)
         {
@@ -1056,12 +1064,51 @@ namespace GameJam.Game
             if (kit == null || kit.daydial == null)
                 return;
             float w = 460f * s;
-            float h = w * kit.daydial.height / kit.daydial.width;
-            Rect r = new Rect((Screen.width - w) * 0.5f, 4f * s, w, h);
-            UiKit.Block(r);
+            float k = w / kit.daydial.width;
+            float h = kit.daydial.height * k;
+            // 图最上面 16 像素是透明边，往上挪掉，木框上沿正好贴屏幕顶（用户：「转盘上部贴着屏幕上顶」）
+            Rect r = new Rect((Screen.width - w) * 0.5f, -DialTopPad * k, w, h);
+            UiKit.Block(new Rect(r.x, 0f, w, r.yMax));
             GUI.DrawTexture(r, kit.daydial, ScaleMode.StretchToFill);
+
+            if (kit.daydialCap != null)
+            {
+                int total = Mathf.Max(1, game.Config.ActionsPerDay);
+                float used = Mathf.Clamp01((total - st.ActionsRemaining) / (float)total);
+                float target = Mathf.Lerp(DialStartDeg, DialEndDeg, used);
+                if (!_dialInit)
+                {
+                    _dialAng = target;
+                    _dialInit = true;
+                }
+                float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+                if (Event.current.type == EventType.Repaint)
+                {
+                    _dialVel += ((target - _dialAng) * 30f - _dialVel * 5.5f) * dt;
+                    _dialAng += _dialVel * dt;
+                }
+
+                Vector2 pivot = new Vector2(r.x + DialPivot.x * k, r.y + DialPivot.y * k);
+                float len = DialHandLen * k;
+                Matrix4x4 keep = GUI.matrix;
+                GUIUtility.RotateAroundPivot(_dialAng, pivot); // 正角度 = 杆尖往左（往月亮）
+                float sw = 9f * k;
+                // 木杆：墨线描边 + 棕色杆身 + 左边一道亮边，和原图画的一样
+                UiKit.Dot(new Rect(pivot.x - sw * 0.5f, pivot.y, sw, len), new Color(0.13f, 0.08f, 0.05f, 1f));
+                UiKit.Dot(new Rect(pivot.x - sw * 0.25f, pivot.y, sw * 0.55f, len), new Color(0.32f, 0.21f, 0.14f, 1f));
+                UiKit.Dot(new Rect(pivot.x - sw * 0.28f, pivot.y, sw * 0.18f, len), new Color(0.72f, 0.63f, 0.53f, 1f));
+                if (kit.daydialKnob != null)
+                {
+                    float kw = kit.daydialKnob.width * k;
+                    GUI.DrawTexture(new Rect(pivot.x - kw * 0.5f, pivot.y + len - kw * 0.5f, kw, kw), kit.daydialKnob);
+                }
+                GUI.matrix = keep;
+                float cw = kit.daydialCap.width * k;
+                GUI.DrawTexture(new Rect(pivot.x - cw * 0.5f, pivot.y - cw * 0.5f, cw, cw), kit.daydialCap);
+            }
+
             if (r.Contains(Event.current.mousePosition))
-                Tip("第 " + st.Day + " 天：今天还能做 " + st.ActionsRemaining + " 件事（火柴用完就天黑）。", s);
+                Tip("第 " + st.Day + " 天：今天还能做 " + st.ActionsRemaining + " 件事（指针转到月亮就天黑）。", s);
         }
 
         /// <summary>〔2026-12-12 Claude 新建〕雪在化：一滴水在物品栏前沿凝出来，再顺着木框滑下去。</summary>

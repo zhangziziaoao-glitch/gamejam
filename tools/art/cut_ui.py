@@ -14,7 +14,10 @@
   ui_bag.png     带雪的挎包：挂在物品栏左头，表示这一排是包里的东西。
   ui_book.png    书和放大镜：日记 / 图鉴按钮备用。
   〔2026-12-12 Claude 新建〕日夜转盘（用户：放到屏幕中上方，等比缩小；指针跟着今天做了几件事转）：
-  ui_daydial.png       转盘整张，原图大小，原样不改
+  ui_daydial.png       转盘整张，原图大小，不裁；画死的指针擦掉了（游戏里按进度画指针）
+  ui_daydial_cap.png   指针顶上的铜扣（画在指针上面）
+  ui_daydial_knob.png  指针末端的圆头
+  指针转轴、长度见 DIAL_PIVOT / DIAL_KNOB（减去 DIAL_BOX 左上角 = ui_daydial.png 里的像素）。
   〔2026-12-12 Claude 新建〕icon_*.png：图上其余道具，原图大小抠成透明底存档（用户：「发给你的每一个物品都归到 git 库里」）。
 
 切的位置是对着原图量的；换图后重新量一遍。
@@ -49,6 +52,8 @@ GEAR_BOX = (500, 80, 682, 262)               # 〔2026-12-12 Claude 新建〕齿
 BAG_BOX = (62, 326, 282, 512)                # 〔2026-12-12 Claude 新建〕带雪的挎包
 BOOK_BOX = (92, 1006, 292, 1208)             # 〔2026-12-12 Claude 新建〕书和放大镜
 DIAL_BOX = (395, 548, 1345, 800)             # 〔2026-12-12 Claude 新建〕日夜转盘
+DIAL_PIVOT = (881.7, 585.0, 19.5)            # 指针转轴（铜扣）圆心和半径，原图坐标
+DIAL_KNOB = (836.7, 681.7, 16.0)             # 指针末端圆头
 ICONS = {                                     # 〔2026-12-12 Claude 新建〕名字: (框, 是否保留分开的小块——雨点、光芒、风)
     "hatface": ((96, 92, 258, 220), False),
     "envelope": ((268, 92, 452, 214), False),
@@ -246,8 +251,72 @@ def disk(h, w, cx, cy, r):  # 〔2026-12-12 Claude 新建〕
 
 
 def daydial(kit):
-    """〔2026-12-12 Claude 新建〕日夜转盘：整张原样抠出来，不擦指针、不裁（用户：直接等比例缩小）。"""
-    return to_rgba(cut(kit, DIAL_BOX), scale=1)
+    """
+    〔2026-12-12 Claude 改〕日夜转盘：整张不裁（用户：等比例缩小），但指针要跟着实际进度转（用户：「要根据实际指针变化」），
+    所以擦掉画死的细杆和圆头（连它往右下投的影子），铜扣和圆头另存两张小图，游戏里画指针。
+    返回 (转盘, 铜扣, 圆头)。
+    """
+    x0, y0 = DIAL_BOX[0], DIAL_BOX[1]
+    rgb = cut(kit, DIAL_BOX).copy()
+    h, w, _ = rgb.shape
+    px, py, pr = DIAL_PIVOT[0] - x0, DIAL_PIVOT[1] - y0, DIAL_PIVOT[2]
+    kx, ky, kr = DIAL_KNOB[0] - x0, DIAL_KNOB[1] - y0, DIAL_KNOB[2]
+
+    def piece(cx, cy, r):
+        b = int(np.ceil(r)) + 2
+        sub = rgb[int(cy) - b:int(cy) + b + 1, int(cx) - b:int(cx) + b + 1].copy()
+        sh, sw, _ = sub.shape
+        m = disk(sh, sw, cx - (int(cx) - b), cy - (int(cy) - b), r).astype(np.float32)
+        m = cv2.GaussianBlur(m, (0, 0), 0.8)
+        im = Image.fromarray(sub).convert("RGBA")
+        im.putalpha(Image.fromarray((m * 255).astype(np.uint8)))
+        return im
+
+    cap = piece(px, py, pr)
+    knob = piece(kx, ky, kr)
+
+    # 要擦的：细杆（左右各 10 像素）+ 圆头 + 往右下的影子；铜扣不擦（游戏里铜扣原样盖在上面，木框不会断）
+    yy, xx = np.mgrid[0:h, 0:w]
+    vx, vy = kx - px, ky - py
+    L = np.hypot(vx, vy)
+    t = ((xx - px) * vx + (yy - py) * vy) / (L * L)
+    dist = np.abs((xx - px) * vy - (yy - py) * vx) / L
+    hand = ((t > 0) & (t < 1) & (dist < 10)) | disk(h, w, kx, ky, kr + 5)
+    shadow = np.roll(np.roll(hand, 9, axis=0), 7, axis=1)
+    hand = (hand | shadow) & ~disk(h, w, px, py, pr - 1)
+
+    # 夜空还是地：地是一道弧，在圆头左右没被擦的列里找分界，拟合抛物线
+    f = rgb.astype(np.float32)
+    ground = (f[..., 2] > 150) & (f[..., 0] > 120) & (f[..., 2] >= f[..., 0] - 5)   # 星星、月亮偏黄，不算地
+    ground3 = ground & np.roll(ground, -1, axis=0) & np.roll(ground, -2, axis=0)      # 连着三行才算地平线
+    xs, ys = [], []
+    for x in range(max(0, int(kx) - 70), min(w, int(kx) + 70)):
+        if abs(x - kx) < kr + 14:
+            continue
+        col = ground3[:, x] & ~hand[:, x]
+        rows = np.nonzero(col[int(ky) - 40:int(ky) + 40])[0]
+        if rows.size:
+            xs.append(x)
+            ys.append(int(ky) - 40 + rows[0])
+    arc = np.poly1d(np.polyfit(xs, ys, 2)) if len(xs) >= 10 else np.poly1d([ky])
+    cls = yy >= arc(xx)
+
+    # 从左边同一片天/地整块搬纹理过来（沿地平线弧平移，分界对得上），比算平均色自然；搬不到的再往左
+    fill = rgb.copy()
+    todo = hand.copy()
+    for d in (52, 80, 110):
+        ys_, xs_ = np.nonzero(todo)
+        sx = xs_ - d
+        sy = np.round(ys_ + arc(sx) - arc(xs_)).astype(int)
+        ok = (sx >= 0) & (sy >= 0) & (sy < h)
+        ok[ok] &= ~hand[sy[ok], sx[ok]]
+        src = f[sy[ok], sx[ok]]
+        ok[ok] &= ~(src[:, 0] > src[:, 2] + 10)   # 不搬月亮、星星
+        fill[ys_[ok], xs_[ok]] = rgb[sy[ok], sx[ok]]
+        todo[ys_[ok], xs_[ok]] = False
+    edge = cv2.dilate(hand.astype(np.uint8), np.ones((3, 3), np.uint8)) & ~cv2.erode(hand.astype(np.uint8), np.ones((7, 7), np.uint8))
+    clean = inpaint(fill, edge, 5)
+    return to_rgba(clean, scale=1), cap, knob
 
 
 def icons(kit):
@@ -311,7 +380,10 @@ def main():
         "ui_bag.png": to_rgba(cut(kit, BAG_BOX)),
         "ui_book.png": to_rgba(cut(kit, BOOK_BOX)),
     }
-    outs["ui_daydial.png"] = daydial(kit)   # 〔2026-12-12 Claude 新建〕
+    dial, cap, knob = daydial(kit)   # 〔2026-12-12 Claude 新建〕
+    outs["ui_daydial.png"] = dial
+    outs["ui_daydial_cap.png"] = cap
+    outs["ui_daydial_knob.png"] = knob
     outs.update(icons(kit))
     for name, im in outs.items():
         im.save(os.path.join(out_dir, name))
