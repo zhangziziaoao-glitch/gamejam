@@ -12,6 +12,10 @@
   sfx_wood.wav    添柴：木头落进炉膛，带两声噼啪
   sfx_pick.wav    拿起一样东西
   sfx_drop.wav    东西放回去
+  〔2026-12-12 Claude 新建〕第二批手感（docs/design/PLAY_FEEL.md 第 3 节）：
+  sfx_knock.wav   客人「笃笃」敲窗：两下指节敲木头
+  sfx_gust.wav    推开窗，冷风灌进来：低沉的风涌进来又散开，比 whoosh 长、低
+  sfx_wipe.wav    手指在结霜的玻璃上擦：短促的沙沙声
 
 用法： python tools/audio/gen_sfx.py <输出目录>   （默认 Assets/Audio）
 搭场景菜单（GameJam → T05a Build Room）把它们挂到 UiKit 上。
@@ -167,12 +171,62 @@ def drop():
     return normalize(lowpass(out, 0.4), 0.4)
 
 
+def knock():
+    """两下指节敲木窗：低沉的木头声，第二下轻一点。〔2026-12-12 Claude 新建〕"""
+    total = n(0.42)
+    rnd = random.Random(21)
+    out = [0.0] * total
+    for at, amp in ((0.0, 1.0), (0.17, 0.8)):
+        s0 = n(at)
+        for j in range(n(0.16)):
+            if s0 + j >= total:
+                break
+            t = j / SR
+            body = math.sin(2 * math.pi * 180 * t) * math.exp(-t * 38) + math.sin(2 * math.pi * 420 * t) * 0.45 * math.exp(-t * 60)
+            click = rnd.uniform(-1, 1) * math.exp(-t * 700) * 0.6
+            out[s0 + j] += (body + click) * amp
+    out = lowpass(out, 0.3)
+    tail = n(0.01)
+    for j in range(tail):
+        out[total - 1 - j] *= j / tail
+    return normalize(out, 0.6)
+
+
+def gust():
+    """冷风灌进来：噪声慢慢涌起、再散开，低频为主。〔2026-12-12 Claude 新建〕"""
+    total = n(1.1)
+    rnd = random.Random(33)
+    out, acc, acc2 = [], 0.0, 0.0
+    for i in range(total):
+        p = i / total
+        v = rnd.uniform(-1, 1)
+        alpha = 0.012 + 0.05 * math.sin(math.pi * min(1.0, p * 1.3))
+        acc += alpha * (v - acc)
+        acc2 += 0.5 * (acc - acc2)
+        shape = (min(1.0, p / 0.18) ** 1.5) * (1 - p) ** 1.2
+        out.append(acc2 * shape)
+    return normalize(out, 0.5)
+
+
+def wipe():
+    """擦霜：一下短促的沙沙声，中间亮、两头闷。〔2026-12-12 Claude 新建〕"""
+    total = n(0.12)
+    rnd = random.Random(44)
+    out, acc = [], 0.0
+    for i in range(total):
+        p = i / total
+        acc += (0.25 + 0.35 * math.sin(math.pi * p)) * (rnd.uniform(-1, 1) - acc)
+        out.append(acc * math.sin(math.pi * p))
+    return normalize(out, 0.25)
+
+
 def main():
     out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join('Assets', 'Audio')
     os.makedirs(out_dir, exist_ok=True)
     for name, fn in [('sfx_tap.wav', tap), ('sfx_select.wav', select), ('sfx_whoosh.wav', whoosh),
                      ('sfx_coin.wav', coin), ('sfx_refuse.wav', refuse), ('sfx_wood.wav', wood),
-                     ('sfx_pick.wav', pick), ('sfx_drop.wav', drop)]:
+                     ('sfx_pick.wav', pick), ('sfx_drop.wav', drop),
+                     ('sfx_knock.wav', knock), ('sfx_gust.wav', gust), ('sfx_wipe.wav', wipe)]:
         path = os.path.join(out_dir, name)
         samples = fn()
         write_wav(path, samples)

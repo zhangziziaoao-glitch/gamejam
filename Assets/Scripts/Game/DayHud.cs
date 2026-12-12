@@ -15,6 +15,8 @@ namespace GameJam.Game
     ///   - 天黑（睡下，或者最后一根火柴用完）：屏幕暗下去，翻开一页小屋日记——谁来过、收了多少取暖费、夜里冷了多少、体温怎么变、明天请谁。
     ///     点「翻开新的一天」在屋里醒来。结局也是一页日记，「再来一次」开新的一局。
     /// 规则全在 Core，这里只读状态和预览；白天行动、睡觉走 GreyboxController.Run。
+    /// 〔2026-12-12 Claude 改：第二批手感〕冰晶变多时一颗颗从成交的地方飞进冰晶牌，叮、叮、叮越来越高（付钱反过来飞出去）；
+    /// 体温低于 35° 屏幕四边起霜，越冷越厚；生吃不行时那一格左右晃两下。
     /// </summary>
     public sealed class DayHud : MonoBehaviour
     {
@@ -43,6 +45,22 @@ namespace GameJam.Game
         // 上一帧各块界面的位置（飘字从这里冒）
         private Rect _bodyRect, _fireRect, _crystalRect, _barRect;
         private Vector2 _mercuryTop;
+
+        // 〔2026-12-12 Claude 新建〕飞的冰晶
+        private sealed class Flyer
+        {
+            public Vector2 from, to;
+            public float start;
+            public bool toBadge;
+            public int k;
+            public bool landed;
+        }
+
+        private readonly List<Flyer> _flyers = new List<Flyer>();
+        private const float FlySeconds = 0.55f;
+        private float _crystalPulse;
+        private int _refuseSlot = -1;
+        private float _refuseAt = -10f;
 
         // 夜里日记
         private enum Phase { None, FadeOut, Page, FadeIn }
@@ -140,7 +158,10 @@ namespace GameJam.Game
                     UiKit.Float(GameText.SignedBody(db), new Vector2(_bodyRect.center.x, _bodyRect.yMax + 8f * UiKit.Scale), db > 0 ? UiKit.FireOrange : UiKit.FrostBlue, 28f);
                 int dc = st.Crystals - _lastCrystals;
                 if (dc != 0)
+                {
                     UiKit.Float(GameText.Signed(dc), new Vector2(_crystalRect.center.x, _crystalRect.yMax + 8f * UiKit.Scale), dc > 0 ? UiKit.Warm : new Color(1f, 0.66f, 0.56f), 28f);
+                    SpawnCrystals(dc);
+                }
                 for (int a = st.ActionsRemaining; a < _lastActions && a < _matchFlare.Length; a++)
                     _matchFlare[a] = 1f;
                 bool barShown = hotspots == null || hotspots.Open == RoomHotspot.None;
@@ -175,6 +196,63 @@ namespace GameJam.Game
             // StateChanged 先到，日记已经按粗略的数开了；这里用日志（取暖费、炉火灭没灭）和夜里预览重写成准确的
             if (r.Check.Preview != null && r.Check.Preview.Night != null && _phase != Phase.None)
                 BeginDiary(Session.State, r);
+        }
+
+        /// <summary>
+        /// 〔2026-12-12 Claude 新建〕冰晶一颗颗飞（PLAY_FEEL 3「交易」）：收钱从成交的地方飞进冰晶牌，付钱从冰晶牌飞过去。
+        /// 最多 12 颗，每颗隔 0.07 秒；收钱时左上的数字等它们落进去才往上滚。
+        /// </summary>
+        private void SpawnCrystals(int dc)
+        {
+            Vector2 at = Time.time - UiKit.ActionPointTime < 1.5f ? UiKit.ActionPoint : new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
+            Vector2 badge = _crystalRect.width > 0f ? _crystalRect.center : new Vector2(200f * UiKit.Scale, 170f * UiKit.Scale);
+            int n = Mathf.Clamp(Mathf.Abs(dc), 1, 12);
+            for (int k = 0; k < n; k++)
+            {
+                Flyer f = new Flyer();
+                f.toBadge = dc > 0;
+                f.from = f.toBadge ? at : badge;
+                f.to = f.toBadge ? badge : at;
+                f.start = Time.time + k * 0.07f;
+                f.k = k;
+                _flyers.Add(f);
+            }
+        }
+
+        private void StepFlyers()
+        {
+            for (int i = _flyers.Count - 1; i >= 0; i--)
+            {
+                Flyer f = _flyers[i];
+                float t = (Time.time - f.start) / FlySeconds;
+                if (t >= 1f && !f.landed)
+                {
+                    f.landed = true;
+                    // 叮、叮、叮：收钱越来越高，付钱越来越低
+                    UiKit.Play(UiKit.Sound.Coin, f.toBadge ? 0.45f : 0.3f, f.toBadge ? 1f + 0.06f * f.k : 1.05f - 0.04f * f.k);
+                    if (f.toBadge)
+                        _crystalPulse = 1f;
+                }
+                if (t >= 1.2f)
+                    _flyers.RemoveAt(i);
+            }
+        }
+
+        private void DrawFlyers(float s)
+        {
+            for (int i = 0; i < _flyers.Count; i++)
+            {
+                Flyer f = _flyers[i];
+                float t = (Time.time - f.start) / FlySeconds;
+                if (t < 0f || t > 1f)
+                    continue;
+                float e = t * t * (3f - 2f * t);
+                Vector2 mid = (f.from + f.to) * 0.5f + new Vector2(0f, -160f * s);
+                Vector2 p = (1f - e) * (1f - e) * f.from + 2f * (1f - e) * e * mid + e * e * f.to;
+                float sz = (14f + 6f * Mathf.Sin(t * Mathf.PI)) * s;
+                UiKit.Glow(new Rect(p.x - sz, p.y - sz, sz * 2f, sz * 2f), UiKit.FrostBlue, 0.7f);
+                UiKit.Dot(new Rect(p.x - sz * 0.5f, p.y - sz * 0.5f, sz, sz), new Color(0.92f, 0.97f, 1f));
+            }
         }
 
         // ---------- 夜里日记 ----------
@@ -326,7 +404,11 @@ namespace GameJam.Game
             GameState st = _session.State;
             _shownRoom = Mathf.MoveTowards(_shownRoom, st.RoomTemperature, dt * Mathf.Max(8f, Mathf.Abs(st.RoomTemperature - _shownRoom) * 4f));
             _shownBody = Mathf.MoveTowards(_shownBody, st.BodyTemperature, dt * Mathf.Max(60f, Mathf.Abs(st.BodyTemperature - _shownBody) * 4f));
-            _shownCrystals = Mathf.MoveTowards(_shownCrystals, st.Crystals, dt * Mathf.Max(6f, Mathf.Abs(st.Crystals - _shownCrystals) * 4f));
+            bool holding = _flyers.Exists(f => f.toBadge && !f.landed);
+            if (!holding) // 收钱：等冰晶落进牌子再往上滚
+                _shownCrystals = Mathf.MoveTowards(_shownCrystals, st.Crystals, dt * Mathf.Max(6f, Mathf.Abs(st.Crystals - _shownCrystals) * 4f));
+            _crystalPulse = Mathf.MoveTowards(_crystalPulse, 0f, dt / 0.25f);
+            StepFlyers();
             for (int i = 0; i < _matchFlare.Length; i++)
                 _matchFlare[i] = Mathf.MoveTowards(_matchFlare[i], 0f, dt / 0.9f);
             for (int i = 0; i < _bounce.Length; i++)
@@ -342,27 +424,32 @@ namespace GameJam.Game
                 {
                     if (UiKit.Slot8Rect(_barRect, i).Contains(gui))
                     {
-                        EatRaw(controller, (ItemId)i, gui);
+                        if (!EatRaw(controller, (ItemId)i, gui))
+                        {
+                            _refuseSlot = i;
+                            _refuseAt = Time.time;
+                        }
                         break;
                     }
                 }
             }
         }
 
-        /// <summary>生吃一样东西（屋里、壁炉里的物品栏右键）。不行就在那格上方说为什么。</summary>
-        public static void EatRaw(GreyboxController controller, ItemId item, Vector2 gui)
+        /// <summary>生吃一样东西（屋里、壁炉里的物品栏右键）。不行就在那格上方说为什么，返回 false（那一格摇头）。</summary>
+        public static bool EatRaw(GreyboxController controller, ItemId item, Vector2 gui)
         {
             if (controller == null || controller.Session == null)
-                return;
+                return false;
             ExecResult r = controller.Run(new DayCommand(DayAction.EatRaw, item));
             if (r.Check.Ok)
-                UiKit.Play(UiKit.Sound.Pick, 0.8f, 1.25f);
-            else
             {
-                UiKit.Play(UiKit.Sound.Refuse, 0.9f);
-                string why = r.Check.ReasonKey == "food.invalid" ? GameText.Item(item) + "不能直接吃" : GameText.Reason(r.Check.ReasonKey);
-                UiKit.Float(why, gui + new Vector2(0f, -50f * UiKit.Scale), new Color(1f, 0.66f, 0.56f), 22f);
+                UiKit.Play(UiKit.Sound.Pick, 0.8f, 1.25f);
+                return true;
             }
+            UiKit.Play(UiKit.Sound.Refuse, 0.9f);
+            string why = r.Check.ReasonKey == "food.invalid" ? GameText.Item(item) + "不能直接吃" : GameText.Reason(r.Check.ReasonKey);
+            UiKit.Float(why, gui + new Vector2(0f, -50f * UiKit.Scale), new Color(1f, 0.66f, 0.56f), 22f);
+            return false;
         }
 
         private void OnGUI()
@@ -378,6 +465,10 @@ namespace GameJam.Game
 
             if (!diaryCovering)
             {
+                // 〔2026-12-12 Claude 新建〕体温低于 35° 屏幕四边起霜，越冷越厚、轻轻起伏（体温看画面，不只看数字）
+                float cold = Mathf.Clamp01((350f - st.BodyTemperature) / 250f);
+                if (cold > 0f)
+                    UiKit.Vignette(new Color(0.80f, 0.90f, 1f), cold * (0.55f + 0.08f * Mathf.Sin(Time.time * 1.7f)));
                 DrawPlaque(game, st, s);
                 DrawThermometer(game, st, s);
                 if (room)
@@ -385,14 +476,17 @@ namespace GameJam.Game
                     DrawNote(game, st, s);
                     _barRect = UiKit.Bar8Rect();
                     UiKit.Bar8(_barRect);
-                    DrawItems(_barRect, st, itemSprites, -1, _bounce);
+                    DrawItems(_barRect, st, itemSprites, -1, _bounce, _refuseSlot, UiKit.Shake(_refuseAt) * s);
                     DrawBarTip(game, st, s, false);
                 }
             }
 
             DrawDiary(s);
             if (_phase == Phase.None)
+            {
+                DrawFlyers(s);
                 UiKit.DrawFloats(); // 日记盖着时不冒字（最后一根火柴的「+4 火」不要浮在黑屏上）
+            }
         }
 
         // ---------- 左上木牌：第几天 + 火柴 ----------
@@ -464,7 +558,9 @@ namespace GameJam.Game
             Rect fp = UiKit.Board(_fireRect, 0.36f * s);
             bool burning = st.Fire >= game.Config.MinimumBurningFire;
             GUI.Label(fp, "火 " + st.Fire, UiKit.Text(Mathf.RoundToInt(20f * s), burning ? UiKit.Ink : UiKit.InkRed, TextAnchor.MiddleCenter, true));
-            Rect cp = UiKit.Board(_crystalRect, 0.36f * s);
+            float cpk = 1f + 0.14f * _crystalPulse; // 冰晶落进去时牌子鼓一下
+            Rect cpr = new Rect(_crystalRect.center.x - _crystalRect.width * cpk * 0.5f, _crystalRect.center.y - _crystalRect.height * cpk * 0.5f, _crystalRect.width * cpk, _crystalRect.height * cpk);
+            Rect cp = UiKit.Board(cpr, 0.36f * s);
             GUI.Label(cp, "冰晶 " + Mathf.RoundToInt(_shownCrystals), UiKit.Text(Mathf.RoundToInt(20f * s), UiKit.Ink, TextAnchor.MiddleCenter, true));
 
             Vector2 m = Event.current.mousePosition;
@@ -629,12 +725,17 @@ namespace GameJam.Game
 
         // ---------- 物品栏（屋里和壁炉里共用的画法） ----------
 
-        /// <summary>8 格物品栏里画东西。lifted = 正被拖着的那一格（画成空的），bounce = 刚多了东西的格子弹一下。</summary>
-        public static void DrawItems(Rect bar, GameState st, Sprite[] sprites, int lifted, float[] bounce)
+        /// <summary>
+        /// 8 格物品栏里画东西。lifted = 正被拖着的那一格（画成空的），bounce = 刚多了东西的格子弹一下，
+        /// shakeSlot / shakeX = 刚被拒绝的那一格左右晃（〔2026-12-12 Claude 新建〕「不行」要摇头）。
+        /// </summary>
+        public static void DrawItems(Rect bar, GameState st, Sprite[] sprites, int lifted, float[] bounce, int shakeSlot = -1, float shakeX = 0f)
         {
             for (int i = 0; i < UiKit.Bar8Slots; i++)
             {
                 Rect slot = UiKit.Slot8Rect(bar, i);
+                if (i == shakeSlot)
+                    slot.x += shakeX;
                 float b = bounce != null && i < bounce.Length ? bounce[i] : 0f;
                 if (b > 0f)
                 {

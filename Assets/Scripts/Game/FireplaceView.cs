@@ -44,6 +44,8 @@ namespace GameJam.Game
         private bool _dragging;
         private int _slot = -1;
         private Vector2 _pressPos;
+        private int _refuseSlot = -1;   // 〔2026-12-12 Claude 新建〕刚被拒绝的那一格摇头
+        private float _refuseAt = -10f;
 
         private GameSession Session
         {
@@ -97,6 +99,7 @@ namespace GameJam.Game
                 }
                 else if (i >= 0)
                 {
+                    Refuse(i);
                     UiKit.Play(UiKit.Sound.Refuse, 0.7f);
                     UiKit.Float(GameText.Item((ItemId)i) + "没有了", m + new Vector2(0f, -50f * UiKit.Scale), new Color(1f, 0.66f, 0.56f), 22f);
                 }
@@ -107,9 +110,15 @@ namespace GameJam.Game
             {
                 ItemId item = (ItemId)_slot;
                 if (!_dragging)
-                    Do(s, item, ZoneCenter(item)); // 点一下 = 直接放进去
+                {
+                    if (!Do(s, item, ZoneCenter(item))) // 点一下 = 直接放进去
+                        Refuse(_slot);
+                }
                 else if (OverTarget(item, m))
-                    Do(s, item, m);
+                {
+                    if (!Do(s, item, m))
+                        Refuse(_slot);
+                }
                 else
                     UiKit.Play(UiKit.Sound.Drop, 0.7f); // 放回物品栏
                 _pressed = _dragging = false;
@@ -118,9 +127,15 @@ namespace GameJam.Game
             if (Input.GetMouseButtonDown(1))
             {
                 int i = SlotAt(bar, m);
-                if (i >= 0)
-                    DayHud.EatRaw(controller, (ItemId)i, m);
+                if (i >= 0 && !DayHud.EatRaw(controller, (ItemId)i, m))
+                    Refuse(i);
             }
+        }
+
+        private void Refuse(int slot)
+        {
+            _refuseSlot = slot;
+            _refuseAt = Time.time;
         }
 
         private static int SlotAt(Rect bar, Vector2 m)
@@ -150,7 +165,7 @@ namespace GameJam.Game
             return item == ItemId.Tea ? ImgRect(kettle).center : ImgRect(firebox).center;
         }
 
-        private void Do(GameSession s, ItemId item, Vector2 at)
+        private bool Do(GameSession s, ItemId item, Vector2 at)
         {
             int fire0 = s.State.Fire;
             ExecResult r = controller.Run(Command(item));
@@ -158,7 +173,7 @@ namespace GameJam.Game
             {
                 UiKit.Play(UiKit.Sound.Refuse, 0.9f);
                 UiKit.Float(GameText.Reason(r.Check.ReasonKey), at + new Vector2(0f, -40f * UiKit.Scale), new Color(1f, 0.66f, 0.56f), 24f);
-                return;
+                return false;
             }
             Rect fb = ImgRect(firebox);
             if (GameText.IsFuel(item))
@@ -177,6 +192,7 @@ namespace GameJam.Game
                 _steamAt = item == ItemId.Tea ? new Vector2(ImgRect(kettle).center.x, ImgRect(kettle).y) : new Vector2(fb.center.x, fb.y);
                 UiKit.Float(GameText.Item(item) + (item == ItemId.Tea ? "煮好了" : "烤好了"), _steamAt + new Vector2(0f, -20f * UiKit.Scale), UiKit.Warm, 28f);
             }
+            return true;
         }
 
         // ---------- 火星、火光、热气 ----------
@@ -286,7 +302,7 @@ namespace GameJam.Game
             // 物品栏 + 拖着的东西
             Rect bar = UiKit.Bar8Rect();
             UiKit.Bar8(bar);
-            DayHud.DrawItems(bar, st, itemSprites, _dragging ? _slot : -1, null);
+            DayHud.DrawItems(bar, st, itemSprites, _dragging ? _slot : -1, null, _refuseSlot, UiKit.Shake(_refuseAt) * s);
             Vector2 m = Event.current.mousePosition;
             if (_dragging && _slot >= 0)
             {

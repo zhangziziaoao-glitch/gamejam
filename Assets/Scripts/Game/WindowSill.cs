@@ -18,6 +18,11 @@ namespace GameJam.Game
     /// 〔2026-12-12 Claude 改〕接新交易规则（GDD 9.4）：价钱、钱包、首访全从 Core 读；物品栏 5 格（前 2 格燃料，后 3 格先放这位客人收的）；
     /// 零卖最多 2 件，拖着东西时滚轮选「整批 3 件 / 5 件」。拿起、成交、不行都有声音；点在按钮、名牌上不会点到后面的客人。
     /// 挂在 WindowView 上：窗口画面关着时这个组件也停着。T05 合并后 Session 换成 GameController 的。
+    /// 〔2026-12-12 Claude 改：PLAY_FEEL 3「开窗」、4A「窗上的霜」〕
+    ///   - 开窗前：今天会来的客人已经站在外面雪地里等，但窗玻璃结了霜（屋里越冷霜越厚）。按住鼠标在窗上擦，擦开的地方才看得见谁在等；
+    ///     不擦，霜会慢慢长回来。走到窗口时外面的客人「笃笃」敲窗。
+    ///   - 开窗：冷风灌进来（风声、一阵雪粒朝屏幕扑过来、屏幕一闪冷蓝），霜没了，排在最前面的客人从雪地里走到窗口。
+    ///   - 交易成交：冰晶从放下东西的地方一颗颗飞进左上角的冰晶牌（DayHud）。
     /// </summary>
     public sealed class WindowSill : MonoBehaviour
     {
@@ -79,6 +84,14 @@ namespace GameJam.Game
         [Tooltip("染色取光的位置（房间里窗户那一点）")]
         public Vector2 lightPoint;
 
+        [Header("窗上的霜（PLAY_FEEL 4A）〔2026-12-12 Claude 新建〕")]
+        [Tooltip("霜图横向多少像素（运行时生成，不存进场景）")]
+        public int frostTexWidth = 256;
+        [Tooltip("擦一下抹开多大一块（世界单位，半径）")]
+        public float wipeRadius = 0.6f;
+        [Tooltip("擦开的地方每秒长回来多少（霜最厚时；屋里越暖长得越慢）")]
+        public float frostRegrow = 0.035f;
+
         private static readonly string[] ItemNames = { "木头", "木炭", "水果", "坚果", "蘑菇", "茶叶", "鱼肉", "肉类" };
 
         private sealed class Walker
@@ -89,6 +102,7 @@ namespace GameJam.Game
             public float delay;      // 还要等多久才出场
             public float phase;      // 走路一颠一颠
             public bool moving;
+            public bool fresh;       // 〔2026-12-12 Claude 新建〕这次同步新来的（要从窗柱后面走进来）
         }
 
         private readonly List<GuestId> _visitors = new List<GuestId>();
@@ -114,13 +128,33 @@ namespace GameJam.Game
         private Color _toastColor;
         /// <summary>〔2026-12-12 Claude 新建〕点了「开窗迎客」但还来得及请到更挑剔的特殊客人：先问一句（GDD 9.2）。</summary>
         private bool _confirmOpen;
+
+        // 〔2026-12-12 Claude 新建〕开窗前客人在外面等（预览）；霜；敲窗；冷风
+        private bool _preview;
+        private Texture2D _frostTex;
+        private SpriteRenderer _frostR;
+        private float[] _frostBase;
+        private float[] _frostWipe;
+        private Color32[] _frostPix;
+        private int _fw, _fh;
+        private float _frostFade;
+        private float _frostTick;
+        private bool _frostDirty;
+        private bool _wasClosed;
+        private Vector2 _lastWipeUv = new Vector2(-1f, -1f);
+        private float _lastWipeSound;
+        private float _wiped;          // 擦开了多少（0–1，粗算），告示板上的提示看它
+        private float _enterTime;
+        private bool _knocked;
+        private float _gustAt = -10f;
+        private readonly List<Vector4> _gustFlakes = new List<Vector4>(); // x、y（相对窗洞中心的方向）、速度、大小
         private Vector2 _toastPos;
         private float _toastTime;
 
         /// <summary>站在窗口正中的客人（窗没开或没客人 = null）。T05 的聊天、送礼、请帮忙面板读这个，不用自己再选客人。〔2026-12-12 Claude 新建〕</summary>
         public GuestId? FrontGuest
         {
-            get { return _visitors.Count > 0 ? _visitors[Mathf.Clamp(_front, 0, _visitors.Count - 1)] : (GuestId?)null; }
+            get { return !_preview && _front >= 0 && _visitors.Count > 0 ? _visitors[Mathf.Clamp(_front, 0, _visitors.Count - 1)] : (GuestId?)null; }
         }
 
         private GameSession Session
@@ -131,6 +165,13 @@ namespace GameJam.Game
         private void Awake()
         {
             SaveBases();
+            BuildFrost();
+        }
+
+        private void OnEnable()
+        {
+            _enterTime = Time.time; // 〔2026-12-12 Claude 新建〕走到窗口：过一会儿外面的客人敲窗
+            _knocked = false;
         }
 
         private void SaveBases()
@@ -159,13 +200,17 @@ namespace GameJam.Game
                 return;
 
             float dt = Time.deltaTime;
-            SyncVisitors(s.State);
+            SyncVisitors(s);
             StepParallax(dt);
             StepWalkers(dt);
             Layout(s, dt);
             FillSlots(s);
+            StepFrost(s, dt);
+            StepKnock(s);
 
             if (hotspots != null && !hotspots.Settled)
+                return;
+            if (UiKit.Modal)
                 return;
             HandleMouse(s);
         }
@@ -191,75 +236,80 @@ namespace GameJam.Game
 
         // ---------- 客人 ----------
 
-        private void SyncVisitors(GameState state)
+        /// <summary>
+        /// 窗外站着谁。〔2026-12-12 Claude 改〕开窗前也有人：现在开窗会来的客人站在雪地里等（_preview，没人站到窗口前）；
+        /// 开窗后是今天的访客。按名字对上：还在的人原地不动或走到新位置，新来的从右边窗柱后面一个个走进来，
+        /// 开窗后冷走的那位消失、冒一句（不再整队重走一遍）。
+        /// </summary>
+        private void SyncVisitors(GameSession s)
         {
-            IList<GuestId> now = state.WindowOpened ? (IList<GuestId>)state.TodayVisitors : new List<GuestId>();
-            bool same = now.Count == _visitors.Count;
+            GameState state = s.State;
+            bool preview = !state.WindowOpened;
+            List<GuestId> now = preview ? new List<GuestId>(s.VisitorsIfOpened(state)) : state.TodayVisitors;
+            bool same = preview == _preview && now.Count == _visitors.Count;
             for (int i = 0; same && i < now.Count; i++)
                 same = now[i] == _visitors[i];
             if (same)
                 return;
 
-            // 〔2026-12-12 Claude 新建〕开窗后屋里冷下来，特殊客人走了（Core 从 TodayVisitors 里删掉）：只让走的那位消失，其他人原地补位，
-            // 不要整队重新从窗柱后面走一遍
-            if (now.Count < _visitors.Count && IsSubsequence(now, _visitors))
+            GuestId? oldFront = FrontGuest;
+            if (!preview && !_preview)
             {
-                GuestId? front = FrontGuest;
-                for (int i = _visitors.Count - 1; i >= 0; i--)
+                foreach (GuestId id in _visitors)
                 {
-                    if (now.Contains(_visitors[i]))
+                    if (now.Contains(id))
                         continue;
-                    GuestDef gone = Session != null ? Def(Session, _visitors[i]) : null;
+                    GuestDef gone = Def(s, id);
                     Toast((gone != null ? ShortName(gone) : "客人") + "冷得受不了，走了", new Color(0.72f, 0.85f, 1f),
                         new Vector2(Screen.width * 0.5f, Screen.height * 0.32f));
-                    _visitors.RemoveAt(i);
-                    if (i < _walkers.Count)
-                        _walkers.RemoveAt(i);
                 }
-                int f = front.HasValue ? _visitors.IndexOf(front.Value) : -1;
-                if (f < 0)
-                    _goodsFade = 0f;
-                _front = Mathf.Max(0, f);
-                Retarget();
-                return;
             }
 
+            List<Walker> old = new List<Walker>(_walkers);
             _visitors.Clear();
             _visitors.AddRange(now);
-            _front = 0;
             _walkers.Clear();
             for (int i = 0; i < _visitors.Count && i < guests.Length; i++)
             {
-                Walker w = new Walker();
-                w.id = _visitors[i];
+                Walker w = old.Find(x => x.id == _visitors[i]);
+                if (w == null)
+                {
+                    w = new Walker();
+                    w.id = _visitors[i];
+                    w.fresh = true;
+                }
+                else
+                    w.fresh = false;
                 _walkers.Add(w);
             }
+            _preview = preview;
+            if (preview)
+                _front = -1;
+            else
+            {
+                int f = oldFront.HasValue ? _visitors.IndexOf(oldFront.Value) : -1;
+                _front = f >= 0 ? f : 0;
+            }
             Retarget();
-            // 一个个从右边窗柱后面走进来：先是窗口前那位，后面的隔一会儿
+            // 新来的一个个从右边窗柱后面走进来：开窗后先是窗口前那位，后面的隔一会儿
+            int entering = 0;
             for (int i = 0; i < _walkers.Count; i++)
             {
                 Walker w = _walkers[i];
+                if (!w.fresh)
+                    continue;
                 w.pos = new Vector3(enterX + w.target.z * 0.3f, w.target.y, w.target.z);
-                w.delay = i == _front ? 0.15f : 0.8f + 0.7f * Order(i);
+                w.delay = !preview && i == _front ? 0.15f : 0.5f + 0.7f * entering;
+                entering++;
             }
-            _goodsFade = 0f;
-        }
-
-        private static bool IsSubsequence(IList<GuestId> part, List<GuestId> whole)
-        {
-            int j = 0;
-            for (int i = 0; i < whole.Count && j < part.Count; i++)
-            {
-                if (whole[i] == part[j])
-                    j++;
-            }
-            return j == part.Count;
+            if (oldFront != FrontGuest)
+                _goodsFade = 0f;
         }
 
         /// <summary>第 i 位在排队的人里排第几（窗口前那位不算）。</summary>
         private int Order(int i)
         {
-            return i < _front ? i : i - 1;
+            return _front < 0 || i < _front ? i : i - 1; // 〔2026-12-12 Claude 改〕开窗前没人在窗口前，全在排队
         }
 
         private void Retarget()
@@ -374,7 +424,7 @@ namespace GameJam.Game
 
         private GuestDef FrontDef(GameSession s)
         {
-            if (_walkers.Count == 0)
+            if (_walkers.Count == 0 || _preview || _front < 0)
                 return null;
             Walker w = _walkers[Mathf.Clamp(_front, 0, _walkers.Count - 1)];
             // 还没走到窗口前就不能交易
@@ -521,8 +571,8 @@ namespace GameJam.Game
                 // 〔2026-12-12 Claude 改〕点在按钮、名牌、告示板、物品栏上：那是界面的事，别点到后面的客人和货
                 if (UiKit.OverUi(gui))
                     return;
-                // 雪地里排队的客人：点一下请他走上前
-                int hit = GuestAt(gui, true);
+                // 雪地里排队的客人：点一下请他走上前（开窗前不行：窗还关着）
+                int hit = s.State.WindowOpened ? GuestAt(gui, true) : -1;
                 if (hit >= 0)
                 {
                     SetFront(hit);
@@ -670,13 +720,15 @@ namespace GameJam.Game
 
         private void Run(GameSession s, TradeCommand cmd, Vector2 gui, GuestDef def)
         {
+            UiKit.MarkAction(gui); // 〔2026-12-12 Claude 新建〕冰晶从这里飞进 / 飞出左上的冰晶牌
             ExecResult r = s.Execute(cmd);
             if (r.Check.Ok)
             {
                 int change = r.Check.Preview.CrystalChange;
                 string what = cmd.Quantity > 1 ? ItemNames[(int)cmd.Item] + " ×" + cmd.Quantity + "  " : "";
                 Toast(what + (change >= 0 ? "+" : "") + change + " 冰晶", change >= 0 ? UiKit.Warm : new Color(0.85f, 0.92f, 1f), gui);
-                UiKit.Play(UiKit.Sound.Coin, 0.9f, change >= 0 ? 1.08f : 0.94f); // 卖出叮得亮一点，买入低一点
+                // 〔2026-12-12 Claude 改〕「叮」改由飞进冰晶牌的冰晶一颗颗响（DayHud）；这里只是东西落下
+                UiKit.Play(UiKit.Sound.Drop, 0.7f, change >= 0 ? 1.15f : 0.95f);
             }
             else
             {
@@ -766,7 +818,10 @@ namespace GameJam.Game
             Vector2 mouse = Event.current.mousePosition;
 
             if (!state.WindowOpened)
+            {
+                DrawWaitingNames(s, sc, mouse);
                 DrawClosed(s, sc);
+            }
             else if (_visitors.Count == 0)
                 DrawNote("今天没有客人来", sc);
             else
@@ -774,6 +829,7 @@ namespace GameJam.Game
 
             DrawBar(s, sc, mouse);
             DrawDrag(s, sc, mouse);
+            DrawGust(sc);
 
             if (!string.IsNullOrEmpty(_toast) && Time.time - _toastTime < 1.6f)
             {
@@ -846,9 +902,12 @@ namespace GameJam.Game
 
             string who = names.Count > 0 ? "现在开窗会来：" + string.Join("、", names.ToArray()) : "今天会来的客人还没定";
             GUI.Label(new Rect(paper.x, paper.y, paper.width, paper.height * 0.30f), who, text);
-            if (next != null)
-                GUI.Label(new Rect(paper.x, paper.y + paper.height * 0.27f, paper.width, paper.height * 0.22f),
-                    "再升 " + degrees + "°，" + ShortName(next) + "也会来", small);
+            string sub = next != null ? "再升 " + degrees + "°，" + ShortName(next) + "也会来" : string.Empty;
+            // 〔2026-12-12 Claude 新建〕霜还厚、几乎没擦过：提示可以擦
+            if (_frostFade * FrostThickness(s.State.RoomTemperature) > 0.3f && _wiped < 0.04f)
+                sub = (sub.Length > 0 ? sub + "　·　" : string.Empty) + "按住鼠标擦擦窗上的霜，看看外面谁在等";
+            if (sub.Length > 0)
+                GUI.Label(new Rect(paper.x, paper.y + paper.height * 0.27f, paper.width, paper.height * 0.22f), sub, small);
 
             if (check.Ok)
             {
@@ -881,7 +940,263 @@ namespace GameJam.Game
                 UiKit.Play(UiKit.Sound.Refuse, 0.9f);
             }
             else
-                UiKit.Play(UiKit.Sound.Whoosh, 0.6f, 1.15f); // 推开窗
+                Gust(); // 〔2026-12-12 Claude 改〕推开窗：冷风灌进来
+        }
+
+        // ---------- 〔2026-12-12 Claude 新建〕敲窗、冷风 ----------
+
+        /// <summary>走到窗口 0.8 秒后，外面等着的客人「笃笃」敲一下窗（每次走到窗口一次）。</summary>
+        private void StepKnock(GameSession s)
+        {
+            if (_knocked || !_preview || s.State.WindowOpened || Time.time - _enterTime < 0.8f)
+                return;
+            if (hotspots != null && !hotspots.Settled)
+                return;
+            bool someone = false;
+            foreach (Walker w in _walkers)
+                someone |= w.delay <= 0f && !w.moving;
+            if (!someone)
+                return;
+            _knocked = true;
+            UiKit.Play(UiKit.Sound.Knock, 0.9f);
+        }
+
+        private void Gust()
+        {
+            UiKit.Play(UiKit.Sound.Gust, 0.9f);
+            UiKit.Play(UiKit.Sound.Whoosh, 0.4f, 0.8f);
+            _gustAt = Time.time;
+            _gustFlakes.Clear();
+            for (int i = 0; i < 60; i++)
+            {
+                float a = Random.Range(0f, Mathf.PI * 2f);
+                float r = Random.Range(0f, 1f);
+                _gustFlakes.Add(new Vector4(Mathf.Cos(a) * r, Mathf.Sin(a) * r * 0.6f, Random.Range(0.6f, 1.4f), Random.Range(3f, 9f)));
+            }
+        }
+
+        /// <summary>开窗那一下：屏幕一闪冷蓝，雪粒从窗洞朝屏幕外扑过来、越飞越大。</summary>
+        private void DrawGust(float sc)
+        {
+            float t = (Time.time - _gustAt) / 1.0f;
+            if (t < 0f || t > 1f)
+                return;
+            UiKit.Fill(new Rect(0f, 0f, Screen.width, Screen.height), new Color(0.80f, 0.90f, 1f, 0.30f * (1f - t) * (1f - t)));
+            Vector2 c = ToGui(new Vector3((openingLeft + openingRight) * 0.5f, (openingTop + openingBottom) * 0.5f, 0f));
+            float spread = Screen.width * 0.75f;
+            for (int i = 0; i < _gustFlakes.Count; i++)
+            {
+                Vector4 f = _gustFlakes[i];
+                float k = Mathf.Clamp01(t * f.z);
+                float e = k * k;
+                Vector2 p = c + new Vector2(f.x, f.y) * spread * (0.15f + e) + new Vector2(Mathf.Sin(i + t * 6f) * 10f * sc, 0f);
+                float size = f.w * sc * (1f + e * 3f);
+                UiKit.Dot(new Rect(p.x - size * 0.5f, p.y - size * 0.5f, size, size), new Color(0.95f, 0.97f, 1f, 0.85f * (1f - k)));
+            }
+        }
+
+        // ---------- 〔2026-12-12 Claude 新建〕窗上的霜 ----------
+
+        private float FrostW
+        {
+            get { return (openingRight - openingLeft) * 1.12f; }
+        }
+
+        private float FrostH
+        {
+            get { return (openingTop - openingBottom) * 1.12f; }
+        }
+
+        /// <summary>
+        /// 运行时画一张霜图（不存进场景）：四边厚、中间薄，几层噪声叠出冰花的纹理。
+        /// 挂在窗洞后面一层（客人 2/6 之上，窗框 20、台面 25 之下），窗框和台面自然把边挡住。
+        /// </summary>
+        private void BuildFrost()
+        {
+            if (_frostR != null || far == null)
+                return;
+            float w = FrostW, h = FrostH;
+            if (w <= 0.01f || h <= 0.01f)
+                return;
+            _fw = Mathf.Max(32, frostTexWidth);
+            _fh = Mathf.Max(16, Mathf.RoundToInt(_fw * h / w));
+            _frostTex = new Texture2D(_fw, _fh, TextureFormat.RGBA32, false);
+            _frostTex.wrapMode = TextureWrapMode.Clamp;
+            _frostTex.filterMode = FilterMode.Bilinear;
+            _frostTex.hideFlags = HideFlags.DontSave;
+            _frostBase = new float[_fw * _fh];
+            _frostWipe = new float[_fw * _fh];
+            _frostPix = new Color32[_fw * _fh];
+            float seed = 13.7f;
+            for (int y = 0; y < _fh; y++)
+            {
+                for (int x = 0; x < _fw; x++)
+                {
+                    float u = (x + 0.5f) / _fw, v = (y + 0.5f) / _fh;
+                    float edge = Mathf.Min(Mathf.Min(u, 1f - u), Mathf.Min(v, 1f - v) * 1.3f);
+                    float e = 1f - Mathf.Clamp01(edge / 0.32f);
+                    float n = Mathf.PerlinNoise(seed + u * 5f, seed + v * 5f * h / w) * 0.55f
+                            + Mathf.PerlinNoise(seed * 2f + u * 13f, v * 13f * h / w) * 0.30f
+                            + Mathf.PerlinNoise(u * 34f, seed + v * 34f * h / w) * 0.15f;
+                    // 冰花：细长的亮纹（顺着一个斜方向拉长的噪声）
+                    float fern = Mathf.PerlinNoise(seed + (u + v * 0.6f) * 40f, (v - u * 0.3f) * 6f);
+                    fern = Mathf.Pow(Mathf.Clamp01((fern - 0.55f) / 0.45f), 2f);
+                    _frostBase[y * _fw + x] = Mathf.Clamp01(0.30f + 0.45f * e + 0.55f * (n - 0.45f) + 0.35f * fern);
+                }
+            }
+            GameObject go = new GameObject("Frost");
+            go.hideFlags = HideFlags.DontSave;
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = new Vector3((openingLeft + openingRight) * 0.5f, (openingTop + openingBottom) * 0.5f, 0f);
+            _frostR = go.AddComponent<SpriteRenderer>();
+            _frostR.sprite = Sprite.Create(_frostTex, new Rect(0f, 0f, _fw, _fh), new Vector2(0.5f, 0.5f), _fw / w);
+            _frostR.sprite.hideFlags = HideFlags.DontSave;
+            _frostR.sharedMaterial = far.sharedMaterial;
+            _frostR.sortingLayerID = far.sortingLayerID;
+            _frostR.sortingOrder = 10;
+            _frostDirty = true;
+            _frostFade = 1f;    // 第一次走到窗口时霜已经在了（不然会先看见外面的客人再结霜）
+            _wasClosed = true;
+        }
+
+        /// <summary>屋里越冷霜越厚：室温 30° 以下最厚，58° 以上只剩一点。</summary>
+        private static float FrostThickness(int room)
+        {
+            return Mathf.Clamp((58f - room) / 28f, 0.12f, 1f);
+        }
+
+        private void StepFrost(GameSession s, float dt)
+        {
+            if (_frostR == null)
+                return;
+            bool closed = !s.State.WindowOpened;
+            if (closed && !_wasClosed)
+            {
+                System.Array.Clear(_frostWipe, 0, _frostWipe.Length); // 新的一天，窗又关上：霜重新结满
+                _wiped = 0f;
+                _frostDirty = true;
+            }
+            _wasClosed = closed;
+            _frostFade = Mathf.MoveTowards(_frostFade, closed ? 1f : 0f, dt / (closed ? 1.2f : 0.3f));
+            float thick = FrostThickness(s.State.RoomTemperature);
+
+            // 擦：按住左键在窗洞上拖（不在界面上、没拿着东西）
+            bool canWipe = closed && (hotspots == null || hotspots.Settled) && !UiKit.Modal && !_pressed && !_dragging;
+            if (canWipe && Input.GetMouseButton(0) && !UiKit.OverUiScreen(Input.mousePosition))
+            {
+                Vector3 world = cam.ScreenToWorldPoint(Input.mousePosition);
+                Vector3 local = transform.InverseTransformPoint(world);
+                Vector2 uv = new Vector2((local.x - (openingLeft + openingRight) * 0.5f) / FrostW + 0.5f,
+                                         (local.y - (openingTop + openingBottom) * 0.5f) / FrostH + 0.5f);
+                if (uv.x >= 0f && uv.x <= 1f && uv.y >= 0f && uv.y <= 1f)
+                {
+                    Vector2 from = _lastWipeUv.x < 0f ? uv : _lastWipeUv;
+                    float rpx = wipeRadius / FrostW * _fw;
+                    float dist = Vector2.Distance(new Vector2(from.x * _fw, from.y * _fh), new Vector2(uv.x * _fw, uv.y * _fh));
+                    int steps = Mathf.Max(1, Mathf.CeilToInt(dist / Mathf.Max(1f, rpx * 0.4f)));
+                    for (int k = 1; k <= steps; k++)
+                        Stamp(Vector2.Lerp(from, uv, (float)k / steps), rpx);
+                    if (dist > 2f && Time.time - _lastWipeSound > 0.09f)
+                    {
+                        _lastWipeSound = Time.time;
+                        UiKit.Play(UiKit.Sound.Wipe, 0.6f, Random.Range(0.9f, 1.15f));
+                    }
+                    _lastWipeUv = uv;
+                }
+                else
+                    _lastWipeUv = new Vector2(-1f, -1f);
+            }
+            else
+                _lastWipeUv = new Vector2(-1f, -1f);
+
+            // 不擦就慢慢长回来；隔 0.25 秒更新一次贴图
+            _frostTick += dt;
+            if (closed && _frostTick >= 0.25f)
+            {
+                float back = frostRegrow * thick * _frostTick;
+                for (int i = 0; i < _frostWipe.Length; i++)
+                {
+                    if (_frostWipe[i] > 0f)
+                        _frostWipe[i] = Mathf.Max(0f, _frostWipe[i] - back);
+                }
+                _frostDirty = true;
+            }
+            if (_frostTick >= 0.25f)
+                _frostTick = 0f;
+            if (_frostDirty)
+            {
+                _frostDirty = false;
+                float sum = 0f;
+                for (int i = 0; i < _frostPix.Length; i++)
+                {
+                    float a = _frostBase[i] * thick * (1f - _frostWipe[i]);
+                    sum += _frostWipe[i];
+                    byte b = (byte)Mathf.Clamp(Mathf.RoundToInt(a * 255f), 0, 255);
+                    _frostPix[i] = new Color32(255, 255, 255, b);
+                }
+                _wiped = sum / Mathf.Max(1, _frostPix.Length);
+                _frostTex.SetPixels32(_frostPix);
+                _frostTex.Apply(false);
+            }
+            // 霜的颜色跟屋外的光（夜里发暗发蓝）
+            Color outdoor = controller != null ? controller.OutdoorTint : Color.white;
+            float day = Lum(outdoor);
+            Color c = Color.Lerp(new Color(0.55f, 0.62f, 0.78f), new Color(0.92f, 0.96f, 1f), day);
+            _frostR.color = new Color(c.r, c.g, c.b, _frostFade);
+            _frostR.enabled = _frostFade > 0.001f;
+        }
+
+        /// <summary>在霜上抹开一块（软边圆刷）。</summary>
+        private void Stamp(Vector2 uv, float rpx)
+        {
+            int cx = Mathf.RoundToInt(uv.x * _fw), cy = Mathf.RoundToInt(uv.y * _fh);
+            int r = Mathf.CeilToInt(rpx);
+            for (int y = Mathf.Max(0, cy - r); y < Mathf.Min(_fh, cy + r + 1); y++)
+            {
+                for (int x = Mathf.Max(0, cx - r); x < Mathf.Min(_fw, cx + r + 1); x++)
+                {
+                    float d = Mathf.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) / Mathf.Max(1f, rpx);
+                    if (d >= 1f)
+                        continue;
+                    float k = Mathf.Clamp01((1f - d) / 0.45f);
+                    int i = y * _fw + x;
+                    _frostWipe[i] = Mathf.Max(_frostWipe[i], k * k * (3f - 2f * k));
+                }
+            }
+            _frostDirty = true;
+        }
+
+        /// <summary>屏幕上某一点现在的霜有多厚（0–1）：鼠标停在客人身上时，擦开了才说是谁。</summary>
+        private float FrostAt(Vector2 gui)
+        {
+            if (_frostR == null || !_frostR.enabled)
+                return 0f;
+            Vector3 world = cam.ScreenToWorldPoint(new Vector3(gui.x, Screen.height - gui.y, 0f));
+            Vector3 local = transform.InverseTransformPoint(world);
+            float u = (local.x - (openingLeft + openingRight) * 0.5f) / FrostW + 0.5f;
+            float v = (local.y - (openingTop + openingBottom) * 0.5f) / FrostH + 0.5f;
+            if (u < 0f || u > 1f || v < 0f || v > 1f)
+                return 0f;
+            int i = Mathf.Clamp(Mathf.FloorToInt(v * _fh), 0, _fh - 1) * _fw + Mathf.Clamp(Mathf.FloorToInt(u * _fw), 0, _fw - 1);
+            return _frostPix[i].a / 255f * _frostFade;
+        }
+
+        /// <summary>〔2026-12-12 Claude 新建〕开窗前鼠标停在外面等着的客人身上：霜擦开了才认得出是谁，没擦开只说「看不清」。</summary>
+        private void DrawWaitingNames(GameSession s, float sc, Vector2 mouse)
+        {
+            if (_dragging)
+                return;
+            int hover = GuestAt(mouse, false);
+            if (hover < 0)
+                return;
+            GuestDef hd = Def(s, _walkers[hover].id);
+            if (hd == null)
+                return;
+            Rect gr = ScreenRect(guests[hover].bounds, 0f, 1f);
+            bool clear = FrostAt(new Vector2(gr.center.x, gr.y + gr.height * 0.25f)) < 0.35f;
+            string label = clear ? hd.Name + "（在外面等着）" : "霜太厚，看不清是谁";
+            GUIStyle st = UiKit.Text(Mathf.RoundToInt(19f * sc), new Color(1f, 0.96f, 0.88f), TextAnchor.LowerCenter, true);
+            UiKit.Outlined(new Rect(gr.center.x - 200f * sc, gr.y - 30f * sc, 400f * sc, 28f * sc), label, st, new Color(0.15f, 0.09f, 0.05f, 0.9f));
         }
 
         private void DrawOpen(GameSession s, float sc, Vector2 mouse)

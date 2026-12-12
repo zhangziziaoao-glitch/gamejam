@@ -957,6 +957,9 @@ public static class GreyboxSceneBuilder
         kit.wood = Sfx("sfx_wood");
         kit.pick = Sfx("sfx_pick");
         kit.drop = Sfx("sfx_drop");
+        kit.knock = Sfx("sfx_knock"); // 〔2026-12-12 Claude 新建〕敲窗、冷风、擦霜
+        kit.gust = Sfx("sfx_gust");
+        kit.wipe = Sfx("sfx_wipe");
         if (kit.tap == null || kit.coin == null)
             Debug.LogWarning("T05a: Assets/Audio 里缺音效 sfx_*.wav，点击没有声音。跑 python3 tools/audio/gen_sfx.py");
     }

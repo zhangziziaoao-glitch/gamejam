@@ -38,6 +38,12 @@ namespace GameJam.Game
         public AudioClip pick;
         [Tooltip("东西放回去")]
         public AudioClip drop;
+        [Tooltip("客人「笃笃」敲窗〔2026-12-12 Claude 新建〕")]
+        public AudioClip knock;
+        [Tooltip("推开窗，冷风灌进来〔2026-12-12 Claude 新建〕")]
+        public AudioClip gust;
+        [Tooltip("在结霜的玻璃上擦〔2026-12-12 Claude 新建〕")]
+        public AudioClip wipe;
 
         public enum Sound
         {
@@ -48,7 +54,31 @@ namespace GameJam.Game
             Refuse,
             Wood,
             Pick,
-            Drop
+            Drop,
+            Knock, // 〔2026-12-12 Claude 新建〕
+            Gust,
+            Wipe
+        }
+
+        /// <summary>
+        /// 〔2026-12-12 Claude 新建〕「不行」的那一刻（PLAY_FEEL 3：「不行」要摇头）。谁放了 Refuse 音效就发一次：
+        /// 屋里的猫摇摇头（GreyboxController），刚点的灰按钮左右晃两下（Button）。
+        /// </summary>
+        public static event System.Action Refused;
+        private static float _refusedAt = -10f;
+        private static Rect _refusedRect;
+
+        /// <summary>
+        /// 〔2026-12-12 Claude 新建〕最近一次「做了件事」的屏幕位置（GUI 坐标）：交易时设成放下东西的地方，
+        /// 冰晶从这里飞进左上角的冰晶牌（收钱），或从冰晶牌飞到这里（付钱）。
+        /// </summary>
+        public static Vector2 ActionPoint { get; set; }
+        public static float ActionPointTime { get; private set; } = -10f;
+
+        public static void MarkAction(Vector2 gui)
+        {
+            ActionPoint = gui;
+            ActionPointTime = Time.time;
         }
 
         private AudioSource _source;
@@ -98,6 +128,7 @@ namespace GameJam.Game
         private static Texture2D _soft;
         private static Texture2D _ring;
         private static Texture2D _dot;
+        private static Texture2D _vignette;
 
         private void OnEnable()
         {
@@ -121,6 +152,12 @@ namespace GameJam.Game
             UiKit kit = Current;
             if (kit == null || kit._source == null)
                 return;
+            if (sound == Sound.Refuse)
+            {
+                _refusedAt = Time.time;
+                if (Refused != null)
+                    Refused();
+            }
             AudioClip clip = kit.Clip(sound);
             if (clip == null)
                 return;
@@ -140,6 +177,9 @@ namespace GameJam.Game
                 case Sound.Wood: return wood;
                 case Sound.Pick: return pick;
                 case Sound.Drop: return drop;
+                case Sound.Knock: return knock;
+                case Sound.Gust: return gust;
+                case Sound.Wipe: return wipe;
                 default: return null;
             }
         }
@@ -294,12 +334,18 @@ namespace GameJam.Game
             bool down = hover && Input.GetMouseButton(0);
             bool pressed = GUI.Button(r, GUIContent.none, GUIStyle.none);
             bool clicked = pressed && enabled;
+            if (pressed && !enabled)
+                _refusedRect = r;
             if (pressed)
                 Play(enabled ? Sound.Tap : Sound.Refuse, 0.8f); // 〔2026-12-12 Claude 改〕点了有声音；灰的按钮点了「闷一下」，不是没反应
 
             Rect d = r;
             if (hover && !down)
                 d.y -= 2f * s;
+            // 〔2026-12-12 Claude 新建〕按下去缩到 96%，有分量；灰按钮点了左右晃两下（摇头）
+            if (down)
+                d = new Rect(r.center.x - r.width * 0.48f, r.center.y - r.height * 0.48f, r.width * 0.96f, r.height * 0.96f);
+            d.x += ShakeOffset(r) * s;
             Color prev = GUI.color;
             GUI.color = !enabled ? new Color(0.70f, 0.68f, 0.66f, 0.85f) : down ? new Color(0.86f, 0.82f, 0.78f, 1f) : hover ? Color.white : new Color(0.95f, 0.93f, 0.90f, 1f);
             Rect paper = Board(d, 0.40f * s);
@@ -316,6 +362,39 @@ namespace GameJam.Game
             GUIStyle st = Text(fontSize, enabled ? Ink : InkSoft, TextAnchor.MiddleCenter, hover);
             GUI.Label(new Rect(paper.x + badgeSize, paper.y, paper.width - badgeSize, paper.height), label, st);
             return clicked;
+        }
+
+        /// <summary>
+        /// 〔2026-12-12 Claude 新建〕「摇头」的横向偏移（设计像素，乘 Scale 用）：刚被拒绝的那块（按钮）0.4 秒里左右晃两下、越晃越小。
+        /// 不是那块返回 0。
+        /// </summary>
+        public static float ShakeOffset(Rect r)
+        {
+            return r == _refusedRect ? Shake(_refusedAt) : 0f;
+        }
+
+        /// <summary>从 since 开始 0.4 秒的摇头曲线（设计像素）。</summary>
+        public static float Shake(float since)
+        {
+            float t = Time.time - since;
+            if (t < 0f || t > 0.4f)
+                return 0f;
+            return Mathf.Sin(t * 50f) * 9f * (1f - t / 0.4f);
+        }
+
+        /// <summary>
+        /// 〔2026-12-12 Claude 新建〕屏幕四边一圈渐隐的颜色（冷的时候边上结霜）。alpha 0~1。
+        /// </summary>
+        public static void Vignette(Color color, float alpha)
+        {
+            if (alpha <= 0.001f)
+                return;
+            if (_vignette == null)
+                _vignette = SoftVignette(64);
+            Color prev = GUI.color;
+            GUI.color = new Color(color.r, color.g, color.b, alpha * prev.a);
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), _vignette, ScaleMode.StretchToFill);
+            GUI.color = prev;
         }
 
         /// <summary>圆角标，里面写字（按键、价钱、数量）。</summary>
@@ -585,6 +664,26 @@ namespace GameJam.Game
                     float d = Mathf.Sqrt(dx * dx + dy * dy);
                     float a = Mathf.Clamp01(1f - Mathf.Abs(d - 0.78f) / 0.18f);
                     tex.SetPixel(x, y, new Color(1f, 1f, 1f, a * a));
+                }
+            }
+            tex.Apply();
+            return tex;
+        }
+
+        /// <summary>中间透明、四边白的渐变（按矩形距离，角上更浓）。〔2026-12-12 Claude 新建〕</summary>
+        private static Texture2D SoftVignette(int n)
+        {
+            Texture2D tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            for (int y = 0; y < n; y++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = Mathf.Abs((x + 0.5f) / n * 2f - 1f);
+                    float dy = Mathf.Abs((y + 0.5f) / n * 2f - 1f);
+                    float d = Mathf.Sqrt(Mathf.Pow(dx, 4f) + Mathf.Pow(dy, 4f));
+                    float a = Mathf.Clamp01((d - 0.55f) / 0.45f);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a * a * (3f - 2f * a)));
                 }
             }
             tex.Apply();

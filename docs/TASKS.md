@@ -18,7 +18,7 @@
 | T06 | P0 | 存档、标题、开场信、日记、结局（含春归开门） | Codex | T06a 存档：Codex 从最新 `main` 拉 `codex/T06-save`（`docs/tasks/T06-save.md`，要连 `BudgetSpent`、`MetGuests` 一起存）；T06b 流程画面等 T05 搬进 Main〔2026-12-12 Claude 改〕 | T06a：—；T06b：T05〔2026-12-12 Claude 改〕 |
 | T07 | P1 | 特殊动物温度门槛、窗口升级额外客人 | 门槛：Claude；窗口升级：Codex〔2026-12-12 Claude 改〕 | **门槛已做**（GDD 9.2：开窗按室温加特殊客人、最多 2 位，跌破需求 −2 离开；开窗预览填 `NextGuest` / `DegreesNeeded` / `RequiresConfirmation`；测试在 `tools/CoreTests/WindowTests.cs`）。窗口 Lv2/Lv3 额外客人跟 T08 一起做〔2026-12-12 Claude 改〕 | T04 |
 | T08 | P1 | 四设施升级 | Codex | 待开始 | T02 |
-| T09 | P1 | 好感、普通客人小心愿、2 心礼物、特殊物资、评级 | Codex | 待开始；**只做 Core**（命令 + 预览 + 测试），界面由 Claude 接（`docs/design/PLAY_FEEL.md` 4B 心愿便签、回礼摆进屋）〔2026-12-12 Claude 改〕 | T04 |
+| T09 | P1 | 好感、普通客人小心愿、2 心礼物、特殊物资、评级；GDD 9.9 特殊事件（含留宿）〔2026-12-12 Claude 改〕 | Codex | 待开始；**只做 Core**（命令 + 预览 + 测试），界面由 Claude 接（`docs/design/PLAY_FEEL.md` 4B 心愿便签、回礼摆进屋；4C 留宿的客人睡在壁炉边）〔2026-12-12 Claude 改〕 | T04 |
 | T10 | P1 | 寒潮排程与预报 | Codex | 待开始；**只做 Core**，前兆画面由 Claude 接（`PLAY_FEEL.md` 4D）〔2026-12-12 Claude 改〕 | T03 |
 | T11 | P2 | 特殊道具、第二棵树 | Codex | 待开始 | T08 |
 | T12 | P2 | 请客人帮忙 | Codex | 待开始 | T09 |
@@ -26,6 +26,7 @@
 | T14 | P2 | 无尽模式 | Codex | 待开始 | T03 |
 | T15 | P0 | 美术资源（详见 `docs/tasks/T15-art.md`）：房间改成**一整张图**（用户 2026-12-12 定，先用 `Assets/Art/Room/room_main.jpg`），立着的东西从同一张图里抠；同构图重绘试过一次不如原图，房间继续用这张〔2026-12-12 Claude 改〕 | 用户 / Codex → **沃克巴蒂**（2026-12-12 出第二阶段） | 需修改：阶段 2 第 4、7 项已出图入库（玩家猫 47 张精灵、客人 15 张半身立绘，画风按用户 2026-12-12 给的乌鸦 / 小熊参考图）；**Unity 未导入验证**；运行时 `Resources/T05Visitors/` 未同步；还缺壁炉两张、木炭图标、炉火逐帧、UI 组件〔2026-12-12 沃克巴蒂〕 | —〔2026-12-12 Claude 改〕 |
 | T16 | P1 | 平衡模拟器：跑三条路线的 10 天曲线（GDD 17.5） | Codex | 待开始 | T03、T09 |
+| T17 | P1 | 两样一起烤（GDD 8.1「两样一起烤」，`PLAY_FEEL.md` 4E）〔2026-12-12 Claude 新建〕 | Core：Codex；界面：Claude | 待开始；Core 做完 Claude 在壁炉里接拖放（把一样食材拖到另一样上） | T02 |
 
 状态：`待开始` → `进行中` → `待审查` → `需修改` → `已通过` → `已合并`
 
@@ -136,5 +137,12 @@
 - 在 `tools/` 下写一个命令行模拟器，直接调用 Core，用几种固定策略（烧火 / 关系 / 省行动）各跑 1000 局。
 - 输出每条路线的通关率、第 10 天体温分布、评级分布。
 - 目标见 GDD 17.4、17.5（三条路线通关率差距 ≤ 10 个百分点）。
+
+## T17 两样一起烤（P1）〔2026-12-12 Claude 新建〕
+- 规则：GDD 8.1「两样一起烤」。三道菜：果仁饼（水果 + 坚果，Lv1，+6）、蘑菇鱼汤（鱼肉 + 蘑菇，Lv2，+9）、炖肉（肉类 + 蘑菇，Lv2，+11）。
+- 只占 1 行动，耗火、扣体温都只算一次，和单样烤（8.2）一样；`MealsCookedToday` 加 1。
+- 接口建议（Codex 定）：`DayCommand` 加一个可选的第二样食材，例如 `new DayCommand(DayAction.Cook, ItemId.Fruit, ItemId.Nut)`；配方放 `GameConfig`，两样不分先后；表里没有的组合返回 `recipe.invalid`。预览照常给出火、室温、体温。
+- 测试：三道菜各一条；不分先后；缺一样返回 `inventory.missing`；壁炉等级不够返回 `fireplace.level`；第一天教程计 1 次。
+- 界面（Claude）：壁炉里把一样食材拖到物品栏里另一样上面，预览卡写菜名和体温，放下就烤。
 
 （T07、T08、T10–T14 在 P0 合并后再细化。）

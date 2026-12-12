@@ -94,6 +94,7 @@ namespace GameJam.Game
         private float _breathTime;
         private Vector2 _clickRing;
         private float _clickRingTime = -10f;
+        private float _shakeNoAt = -10f; // 〔2026-12-12 Claude 新建〕「不行」时猫摇头的起始时间
 
         /// <summary>点地板后的那一圈光：0.45 秒里从大收小、变淡。〔2026-12-12 Claude 新建〕</summary>
         private void DrawClickRing()
@@ -136,6 +137,7 @@ namespace GameJam.Game
         {
             Session = GameSession.NewGame(4u);
             Session.StateChanged += OnCoreState; // 〔2026-12-12 Claude 新建〕
+            UiKit.Refused += OnRefused;          // 〔2026-12-12 Claude 新建〕
             _font = Font.CreateDynamicFontFromOSFont("Microsoft YaHei", 18);
             _cjk = _font != null;
             _paper = BuildPaperTexture();
@@ -150,6 +152,17 @@ namespace GameJam.Game
                 windSource.Play();
             if (bgmSource != null && bgmSource.clip != null)
                 bgmSource.Play();
+        }
+
+        private void OnDestroy()
+        {
+            UiKit.Refused -= OnRefused; // 〔2026-12-12 Claude 新建〕静态事件，场景卸载时要退订
+        }
+
+        /// <summary>〔2026-12-12 Claude 新建〕「不行」：猫左右摇摇头（PLAY_FEEL 3）。</summary>
+        private void OnRefused()
+        {
+            _shakeNoAt = Time.time;
         }
 
         private void Start()
@@ -432,6 +445,9 @@ namespace GameJam.Game
             }
 
             Color indoorColor = Color.Lerp(_globalColor, IndoorWarm, t);
+            // 〔2026-12-12 Claude 新建〕整间屋子的颜色跟着室温再暖一点（PLAY_FEEL 3「添柴」）：室温 30° 以下不加，65° 加满
+            float warmRoom = Session != null ? Mathf.InverseLerp(30f, 65f, Session.State.RoomTemperature) : 0f;
+            indoorColor = Color.Lerp(indoorColor, IndoorWarm, warmRoom * 0.25f);
             float coldIntensity = _globalIntensity * IndoorColdScale;
             float indoorIntensity = Mathf.Lerp(coldIntensity, Mathf.Max(IndoorWarmIntensity, coldIntensity * WarmOverCold), t);
             _indoorColor = indoorColor;
@@ -555,12 +571,31 @@ namespace GameJam.Game
         /// </summary>
         private void StepBreath(float dt)
         {
-            if (player == null || IsMoving)
+            if (player == null)
+                return;
+            StepCatFeel();
+            if (IsMoving)
                 return;
 
             _breathTime += dt;
             float s = 1f + 0.02f * Mathf.Sin(_breathTime * Mathf.PI);
             player.localScale = new Vector3(playerBaseScale.x, playerBaseScale.y * s, playerBaseScale.z);
+        }
+
+        /// <summary>
+        /// 〔2026-12-12 Claude 新建〕体温看猫（PLAY_FEEL 2）：体温低于 30° 猫开始发冷——颜色发青、身子打哆嗦，越冷越明显；
+        /// 「不行」时猫摇摇头（绕脚底左右转两下）。
+        /// </summary>
+        private void StepCatFeel()
+        {
+            int body = Session != null ? Session.State.BodyTemperature : 550;
+            float cold = Mathf.Clamp01((300f - body) / 250f);
+            float angle = UiKit.Shake(_shakeNoAt) * 0.8f; // 设计像素 → 度数，最大约 7°
+            if (cold > 0f && !IsMoving)
+                angle += Mathf.Sin(Time.time * 55f) * 1.6f * cold;
+            player.localRotation = Quaternion.Euler(0f, 0f, angle);
+            if (playerRenderer != null)
+                playerRenderer.color = Color.Lerp(Color.white, new Color(0.78f, 0.86f, 1f), cold * 0.8f);
         }
 
         private void StepMove(float dt)
