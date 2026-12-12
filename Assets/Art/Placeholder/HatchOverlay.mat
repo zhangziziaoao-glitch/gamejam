@@ -22,16 +22,20 @@ Material:
   m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
-    m_TexEnvs: []
+    m_TexEnvs:
+    - _MainTex:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _Darkness: 0.5
+    - _Darkness: 0.3825
     - _FireRadius: 9.6
     - _LineDensity: 8
     - _MaxAlpha: 0.45
     m_Colors:
     - _CleanRect: {r: -0.96000004, g: -1.896, b: 2.88, a: 1.44}
-    - _FirePos: {r: 3, g: 2, b: 0, a: 0}
+    - _FirePos: {r: 1.584, g: 1.656, b: 0, a: 0}
     - _LineColor: {r: 0.165, g: 0.114, b: 0.09, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

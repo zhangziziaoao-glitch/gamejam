@@ -318,7 +318,11 @@ namespace GameJam.Game
         /// </summary>
         public ExecResult Run(IGameCommand command)
         {
+            // 〔2026-12-12 Codex 改〕手动睡下与最后一根火柴共用结算出口。
+            int day = Session.State.Day;
             ExecResult r = Session.Execute(command);
+            if (r.Check.Ok && (Session.State.Day != day || Session.State.Ending != Ending.None))
+                SaveProgress();
             LastPreview = r.Check.Preview;
             CoreMessage = r.Check.Ok ? "ok" : r.Check.ReasonKey;
             if (r.Check.Ok && Executed != null)
@@ -329,9 +333,29 @@ namespace GameJam.Game
         /// <summary>〔2026-12-12 Claude 新建〕结局后「再来一次」：新开一局（随机种子），灯光、冰花跟着回到开局。</summary>
         public void NewGame()
         {
+            ReplaceSession(GameSession.NewGame((uint)System.Environment.TickCount));
+        }
+
+        public void SaveProgress()
+        {
+            var center = new Vector2(Screen.width * 0.5f, Screen.height * 0.3f);
+            try
+            {
+                SaveService.Save(Session);
+                UiKit.Float("已存档", center, UiKit.Warm);
+            }
+            catch (System.Exception e) when (e is System.IO.IOException || e is System.UnauthorizedAccessException)
+            {
+                Debug.LogWarning(e.Message);
+                UiKit.Float("存档失败，请检查磁盘空间和权限", center, Color.red);
+            }
+        }
+
+        public void ReplaceSession(GameSession next)
+        {
             if (Session != null)
                 Session.StateChanged -= OnCoreState;
-            Session = GameSession.NewGame((uint)System.Environment.TickCount);
+            Session = next;
             Session.StateChanged += OnCoreState;
             OnCoreState(Session.State);
             if (SessionReplaced != null)

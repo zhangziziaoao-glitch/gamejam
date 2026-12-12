@@ -585,10 +585,10 @@ namespace GameJam.Game
 
         private void DrawThermometer(GameSession game, GameState st, float s)
         {
-            Rect box = new Rect(14f * s, 206f * s, 150f * s, 600f * s);
+            Rect box = new Rect(14f * s, 206f * s, 170f * s, 600f * s); // 〔2026-12-12 Codex 改〕留出头像边距
             Rect paper = UiKit.Board(box, 0.45f * s);
             float tubeX = paper.x + 34f * s, tubeW = 14f * s;
-            float top = paper.y + 22f * s, bottom = paper.yMax - 44f * s;
+            float top = paper.y + 22f * s, bottom = paper.yMax - 70f * s;
             float H = bottom - top;
             System.Func<float, float> Y = v => bottom - Mathf.Clamp01(v / Mathf.Max(1, thermoMax)) * H;
 
@@ -610,7 +610,7 @@ namespace GameJam.Game
             UiKit.Dot(new Rect(tubeX + tubeW * 0.5f - 17f * s, bottom + 2f * s, 34f * s, 34f * s), new Color(0.24f, 0.15f, 0.09f, 0.6f));
             UiKit.Dot(new Rect(tubeX + tubeW * 0.5f - 14f * s, bottom + 5f * s, 28f * s, 28f * s), merc);
             _mercuryTop = new Vector2(tubeX + tubeW, my);
-            GUI.Label(new Rect(paper.x, paper.yMax - 6f * s, paper.width, 26f * s), Mathf.RoundToInt(_shownRoom) + "°",
+            GUI.Label(new Rect(paper.x, paper.yMax - 30f * s, paper.width, 26f * s), Mathf.RoundToInt(_shownRoom) + "°",
                 UiKit.Text(Mathf.RoundToInt(22f * s), UiKit.Ink, TextAnchor.MiddleCenter, true));
 
             // 外婆建议的睡前室温：管子左边一个红色小三角
@@ -697,7 +697,7 @@ namespace GameJam.Game
             float s2 = s;
             float lineH = 34f * s2;
             float w = 390f * s2;
-            float h = 70f * s2 + lineH * tasks.Count;
+            float h = 100f * s2 + lineH * tasks.Count; // 〔2026-12-12 Codex 改〕末行避开边框
             Rect box = new Rect(Screen.width - w - 14f * s2, 10f * s2, w, h);
             Rect paper = UiKit.Board(box, 0.55f * s2);
             GUI.Label(new Rect(paper.x + 6f * s2, paper.y, paper.width, 30f * s2), "外婆的便签",

@@ -25,7 +25,7 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _Intensity: 0.8
+    - _Intensity: 0
     m_Colors:
     - _GlowColor: {r: 1, g: 0.604, b: 0.235, a: 1}
   m_BuildTextureStacks: []
