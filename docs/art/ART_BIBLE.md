@@ -329,6 +329,8 @@
 | 5 | 第几天 | 墙上一本**挂历** | 早上醒来撕掉一页，纸片飘下去 | 缺：挂历一页（DSH） | Codex |
 | 6 | 冰晶（钱） | 玻璃罐（现在的「冰晶跳进罐子」照用） | 罐子里的冰晶越来越多 | 缺：冰晶图标（第 7 节） | 已有 |
 | 7 | 按钮、提示 | 绳子挂着的小木牌、手写字（霞鹜文楷） | 鼠标放上去木牌晃一下 | 用 `UiKit` 现有的木框按钮 | Codex |
+| 9 | 背包（改）| 用户：「左边的背包替换的是现在的 UI」：物品栏平时收在**左下角的挎包**里，点挎包或按 B 才滑出来〔2026-12-12 Claude 新建〕 | 进东西挎包颠一下、冒「+1 木头」；打开后雪、滴水照旧 | `ui_bag.png` | **已做**（Claude，`DayHud.DrawBag`） |
+| 10 | 日夜转盘 | 用户：「转盘等比例缩小放到屏幕中上方，不用裁剪」：`ui_kit_v1.jpg` 的转盘原样〔2026-12-12 Claude 新建〕 | 鼠标放上去：第几天、今天还能做几件事 | `ui_daydial.png` | **已做**（Claude，`DayHud.DrawDayDial`） |
 | 8 | 设置 | 用户：主界面右上角那块「设置」木牌太突兀，换成 `ui_kit_v1.jpg` 里的**齿轮**〔2026-12-12 Claude 新建〕 | 鼠标放上去齿轮慢慢转半圈、变亮 | **已有**：`ui_gear.png`（中间的孔挖空了）；备用 `ui_book.png`（书和放大镜，日记 / 图鉴） | Codex（主界面在 `WinterUI`） |
 
 整体要求：
@@ -438,6 +440,7 @@ Assets/Art/
               cooked_{fruit|fish|meat}.png（烤好的，壁炉面板用）〔2026-12-12 Claude 改〕
               special_{lampoil|warmstone|kindling|driedfruit|windchime|fruitsapling|woodsapling|scarf|premiumtea}.png（现在围巾那格是 special_mittens.png，见第 7 节）
   UI/         ui_board.png, ui_bar.png, ui_badge.png, ui_scroll.png（tools/art/cut_ui.py 切的）,
+              ui_gear / ui_bag / ui_book / ui_daydial.png，icon_*.png（界面图上其余道具原样抠的存档）（cut_ui.py）, ui_snow_{heavy|light}.png（make_snow.py）〔2026-12-12 Claude 改〕
               ui_thermometer.png + ui_thermometer.json（tools/art/cut_thermometer.py 处理的，第 8.1 节）〔2026-12-12 Claude 改〕
   Screens/    screen_title.jpg, screen_title_{bg|logo|play}.png + screen_title_layout.json, screen_end_{good|bad}（全屏大图，第 10 节）〔2026-12-12 Claude 改〕
   FX/         fx_fire_{low|mid|high}_{00..07}.png

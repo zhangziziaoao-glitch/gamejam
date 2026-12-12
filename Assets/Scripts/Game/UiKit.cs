@@ -28,10 +28,12 @@ namespace GameJam.Game
         public Texture2D snowHeavy;
         [Tooltip("ui_snow_light.png：物品栏顶上的薄雪（暖和些）")]
         public Texture2D snowLight;
-        [Tooltip("ui_bag.png：带雪的挎包，挂在物品栏左头")]
+        [Tooltip("ui_bag.png：带雪的挎包，左下角，点开拿出物品栏〔2026-12-12 Claude 改〕")]
         public Texture2D bag;
         [Tooltip("ui_gear.png：齿轮（设置按钮用）")]
         public Texture2D gear;
+        [Tooltip("ui_daydial.png：日夜转盘，挂在屏幕正上方〔2026-12-12 Claude 新建〕")]
+        public Texture2D daydial;
 
         [Header("音效（tools/audio/gen_sfx.py 合成）〔2026-12-12 Claude 新建〕")]
         [Tooltip("点按钮：木头轻轻一敲")]

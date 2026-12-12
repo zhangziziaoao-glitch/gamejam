@@ -20,6 +20,8 @@ namespace GameJam.Game
     /// 〔2026-12-12 Claude 改：界面融进场景，ART_BIBLE 8.1〕温度计换成用户给的木框温度计（钉在墙上，水银像弹簧一样慢慢爬，冷了玻璃起霜，
     /// 开窗那阵风让它在钉子上晃）；物品栏顶上压着雪，跟室温走，化的时候往下滴水，左头挂着挎包，进了东西挎包颠一下；
     /// 便签上做完的事一笔划掉（看得见笔画过去），开过窗回到屋里纸角还在翻。
+    /// 〔2026-12-12 Claude 改：用户「左边的背包替换现在的 UI」「转盘等比例缩小放到屏幕中上方」〕物品栏平时收在左下角的挎包里，
+    /// 点挎包或按 B 才从包里滑出来，再点收回去；屏幕正上方挂一个日夜转盘（ui_kit_v1.jpg 原样），鼠标放上去说今天还能做几件事。
     /// </summary>
     public sealed class DayHud : MonoBehaviour
     {
@@ -50,6 +52,9 @@ namespace GameJam.Game
         private float _dripWait;
         private readonly List<Vector2> _drips = new List<Vector2>(); // x = 物品栏宽度上的位置 0–1，y = 出现的时刻
         private float _bagBounce;
+        private bool _bagOpen;                        // 〔2026-12-12 Claude 新建〕物品栏从挎包里拿出来了没有
+        private float _bagOpenT;                      // 0 收着 → 1 完全拿出来
+        private Rect _bagRect;
         private int _noteDay = -1;
         private readonly bool[] _noteDone = new bool[8];
         private readonly float[] _strikeAt = new float[8];
@@ -193,7 +198,9 @@ namespace GameJam.Game
                     {
                         _bounce[i] = 1f;
                         _bagBounce = 1f; // 〔2026-12-12 Claude 新建〕挎包颠一下
-                        if (barShown && _barRect.width > 0f)
+                        if (barShown && !_bagOpen && _bagRect.width > 0f) // 〔2026-12-12 Claude 新建〕包收着：数字冒在挎包上
+                            UiKit.Float("+" + d + " " + GameText.Item((ItemId)i), new Vector2(_bagRect.center.x, _bagRect.y), UiKit.Warm, 24f);
+                        else if (barShown && _barRect.width > 0f)
                         {
                             Rect slot = UiKit.Slot8Rect(_barRect, i);
                             UiKit.Float("+" + d, new Vector2(slot.center.x, slot.y - 6f * UiKit.Scale), UiKit.Warm, 26f);
@@ -448,7 +455,10 @@ namespace GameJam.Game
 
             // 屋里右键物品栏：生吃（不花火柴）
             bool room = hotspots == null || hotspots.Open == RoomHotspot.None;
-            if (room && _phase == Phase.None && !UiKit.Modal && Input.GetMouseButtonDown(1) && _barRect.width > 0f)
+            if (room && _phase == Phase.None && !UiKit.Modal && Input.GetKeyDown(KeyCode.B)) // 〔2026-12-12 Claude 新建〕B 开关挎包
+                ToggleBag();
+            _bagOpenT = Mathf.MoveTowards(_bagOpenT, _bagOpen ? 1f : 0f, dt / 0.25f);
+            if (room && _phase == Phase.None && !UiKit.Modal && _bagOpenT >= 1f && Input.GetMouseButtonDown(1) && _barRect.width > 0f)
             {
                 Vector2 gui = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
                 for (int i = 0; i < UiKit.Bar8Slots; i++)
@@ -544,14 +554,26 @@ namespace GameJam.Game
                 DrawThermometer(game, st, s);
                 if (room)
                 {
+                    DrawDayDial(game, st, s); // 〔2026-12-12 Claude 新建〕
                     DrawNote(game, st, s);
-                    _barRect = UiKit.Bar8Rect();
-                    DrawBag(_barRect, s); // 〔2026-12-12 Claude 新建〕挎包挂在左头、压在物品栏后面一点
-                    UiKit.Bar8(_barRect);
-                    UiKit.BarSnow(_barRect, _snow); // 〔2026-12-12 Claude 新建〕雪跟室温走
-                    DrawItems(_barRect, st, itemSprites, -1, _bounce, _refuseSlot, UiKit.Shake(_refuseAt) * s);
-                    DrawDrips(_barRect, s);
-                    DrawBarTip(game, st, s, false);
+                    DrawBag(s); // 〔2026-12-12 Claude 改〕物品栏收在挎包里，点开才出来
+                    if (_bagOpenT > 0.001f)
+                    {
+                        float e = 1f - (1f - _bagOpenT) * (1f - _bagOpenT);
+                        Rect full = UiKit.Bar8Rect();
+                        _barRect = new Rect(full.x, full.y + (1f - e) * full.height * 1.3f, full.width, full.height);
+                        Color prev = GUI.color;
+                        GUI.color = new Color(prev.r, prev.g, prev.b, prev.a * e);
+                        UiKit.Bar8(_barRect);
+                        UiKit.BarSnow(_barRect, _snow); // 〔2026-12-12 Claude 新建〕雪跟室温走
+                        DrawItems(_barRect, st, itemSprites, -1, _bounce, _refuseSlot, UiKit.Shake(_refuseAt) * s);
+                        DrawDrips(_barRect, s);
+                        GUI.color = prev;
+                        if (_bagOpenT >= 1f)
+                            DrawBarTip(game, st, s, false);
+                    }
+                    else
+                        _barRect = new Rect(0f, 0f, 0f, 0f);
                 }
             }
 
@@ -985,22 +1007,61 @@ namespace GameJam.Game
 
         // ---------- 物品栏（屋里和壁炉里共用的画法） ----------
 
-        /// <summary>〔2026-12-12 Claude 新建〕挎包挂在物品栏左头（下面这一排就是包里的东西）。进了东西颠一下。</summary>
-        private void DrawBag(Rect bar, float s)
+        /// <summary>
+        /// 〔2026-12-12 Claude 改〕挎包放在左下角，代替一直摆在屏幕底下的物品栏（用户：「左边的背包替换的是现在的 UI」）。
+        /// 点一下（或按 B）物品栏从包里滑出来，再点收回去；进了东西挎包颠一下。没有挎包图时物品栏一直开着。
+        /// </summary>
+        private void DrawBag(float s)
         {
             UiKit kit = UiKit.Current;
             if (kit == null || kit.bag == null)
+            {
+                _bagOpen = true;
+                _bagRect = new Rect(0f, 0f, 0f, 0f);
                 return;
-            float w = 146f * s;
+            }
+            float w = 172f * s;
             float h = w * kit.bag.height / kit.bag.width;
+            _bagRect = new Rect(24f * s, Screen.height - h - 14f * s, w, h);
+            Vector2 m = Event.current.mousePosition;
+            bool hover = _bagRect.Contains(m) && !UiKit.Modal;
             float b = Mathf.Sin(_bagBounce * Mathf.PI);
-            float kx = 1f + 0.06f * b, ky = 1f - 0.08f * b + 0.12f * b * b;
-            Rect r = new Rect(bar.x - w * 0.78f, bar.yMax - h - 2f * s, w, h);
-            Rect d = new Rect(r.center.x - r.width * kx * 0.5f, r.yMax - r.height * ky, r.width * kx, r.height * ky);
-            UiKit.Block(r);
+            float kx = 1f + 0.06f * b + (hover ? 0.04f : 0f), ky = 1f - 0.08f * b + 0.12f * b * b + (hover ? 0.04f : 0f);
+            Rect d = new Rect(_bagRect.center.x - w * kx * 0.5f, _bagRect.yMax - h * ky, w * kx, h * ky);
+            UiKit.Block(_bagRect);
+            if (hover || _bagOpen)
+                UiKit.Glow(d, UiKit.Warm, _bagOpen ? 0.35f : 0.25f);
             GUI.DrawTexture(d, kit.bag, ScaleMode.StretchToFill);
+            if (hover && Event.current.type == EventType.MouseDown && Event.current.button == 0)
+            {
+                ToggleBag();
+                Event.current.Use();
+            }
+            if (hover)
+                Tip(_bagOpen ? "挎包（B）：点一下收起来" : "挎包（B）：点开看包里的东西。能生吃的右键吃；要烤、要烧的拿去壁炉。", s);
+        }
+
+        private void ToggleBag()
+        {
+            _bagOpen = !_bagOpen;
+            UiKit.Play(_bagOpen ? UiKit.Sound.Pick : UiKit.Sound.Drop, 0.7f);
+        }
+
+        /// <summary>
+        /// 〔2026-12-12 Claude 新建〕屏幕正上方的日夜转盘（ui_daydial.png，ui_kit_v1.jpg 原样，等比例缩小）。鼠标放上去：第几天、今天还能做几件事。
+        /// </summary>
+        private void DrawDayDial(GameSession game, GameState st, float s)
+        {
+            UiKit kit = UiKit.Current;
+            if (kit == null || kit.daydial == null)
+                return;
+            float w = 460f * s;
+            float h = w * kit.daydial.height / kit.daydial.width;
+            Rect r = new Rect((Screen.width - w) * 0.5f, 4f * s, w, h);
+            UiKit.Block(r);
+            GUI.DrawTexture(r, kit.daydial, ScaleMode.StretchToFill);
             if (r.Contains(Event.current.mousePosition))
-                Tip("挎包：右边这一排就是包里的东西。右键能生吃的就生吃；要烤、要烧的拿去壁炉。", s);
+                Tip("第 " + st.Day + " 天：今天还能做 " + st.ActionsRemaining + " 件事（火柴用完就天黑）。", s);
         }
 
         /// <summary>〔2026-12-12 Claude 新建〕雪在化：一滴水在物品栏前沿凝出来，再顺着木框滑下去。</summary>

@@ -13,6 +13,9 @@
   ui_gear.png    齿轮：设置按钮。
   ui_bag.png     带雪的挎包：挂在物品栏左头，表示这一排是包里的东西。
   ui_book.png    书和放大镜：日记 / 图鉴按钮备用。
+  〔2026-12-12 Claude 新建〕日夜转盘（用户：放到屏幕中上方，等比缩小；指针跟着今天做了几件事转）：
+  ui_daydial.png       转盘整张，原图大小，原样不改
+  〔2026-12-12 Claude 新建〕icon_*.png：图上其余道具，原图大小抠成透明底存档（用户：「发给你的每一个物品都归到 git 库里」）。
 
 切的位置是对着原图量的；换图后重新量一遍。
 """
@@ -45,12 +48,34 @@ BADGE_R = 30                                 # 角标外圈半径（外面是信
 GEAR_BOX = (500, 80, 682, 262)               # 〔2026-12-12 Claude 新建〕齿轮
 BAG_BOX = (62, 326, 282, 512)                # 〔2026-12-12 Claude 新建〕带雪的挎包
 BOOK_BOX = (92, 1006, 292, 1208)             # 〔2026-12-12 Claude 新建〕书和放大镜
+DIAL_BOX = (395, 548, 1345, 800)             # 〔2026-12-12 Claude 新建〕日夜转盘
+ICONS = {                                     # 〔2026-12-12 Claude 新建〕名字: (框, 是否保留分开的小块——雨点、光芒、风)
+    "hatface": ((96, 92, 258, 220), False),
+    "envelope": ((268, 92, 452, 214), False),
+    "heart": ((400, 374, 545, 500), False),
+    "drop": ((620, 360, 712, 500), False),
+    "stomach": ((780, 370, 910, 490), False),
+    "camera": ((96, 570, 278, 718), False),
+    "chestnut": ((86, 780, 278, 950), False),
+    "w_rain": ((414, 846, 566, 1000), True),
+    "w_snow": ((580, 846, 726, 1000), True),
+    "w_storm": ((754, 846, 906, 1000), True),
+    "w_sun": ((928, 852, 1068, 990), True),
+    "w_wind": ((1084, 872, 1228, 980), True),
+    "w_blizzard": ((1230, 864, 1406, 982), True),
+    "pickaxe": ((404, 1040, 576, 1230), False),
+    "sickle": ((604, 1040, 776, 1230), False),
+    "axe": ((794, 1040, 956, 1230), False),
+    "hammer": ((974, 1044, 1116, 1224), False),
+    "basket": ((1134, 1030, 1288, 1200), False),
+}
+ICON_ERASE = {"hatface": (222.0, 118.0, 24.0), "envelope": (418.0, 113.0, 31.0)}  # 数字角标（圆心、半径）：先补成纸再抠
 
 # 输出图上的九宫格边框（左、上、右、下，输出像素）和格子位置（0~1，相对 ui_bar.png）
 BOARD_BORDER = (26, 40, 74, 62)              # 右、下含投影；右下角卷起的纸角整个在角块里，不会被拉伸
 
 
-def paper_mask(rgb):
+def paper_mask(rgb, shadow_is_paper=True):
     """和纸差不多颜色、并且连着图边的像素 = 背景。投影（偏灰的暗纸色）也算背景。"""
     h, w, _ = rgb.shape
     f = rgb.astype(np.float32)
@@ -62,7 +87,7 @@ def paper_mask(rgb):
     val = hsv[..., 2] / 255.0
     pv = paper.max() / 255.0
     shadowish = (sat < 0.30) & (val > 0.45) & (val < pv + 0.02)
-    cand = ((dist < 34) | shadowish).astype(np.uint8)
+    cand = ((dist < 34) | (shadowish & shadow_is_paper)).astype(np.uint8)  # 〔2026-12-12 Claude 改〕可以不认投影（雪云）
     n, labels = cv2.connectedComponents(cand, connectivity=4)
     edge = set(np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))) - {0}
     bg = np.isin(labels, list(edge))
@@ -99,13 +124,14 @@ def cut(rgb, box):
     return np.ascontiguousarray(rgb[y0:y1, x0:x1])
 
 
-def to_rgba(rgb, scale=SCALE, extra_bg=None):
-    bg = paper_mask(rgb)
+def to_rgba(rgb, scale=SCALE, extra_bg=None, keep_all=False, shadow_is_paper=True):
+    bg = paper_mask(rgb, shadow_is_paper)
     if extra_bg is not None:  # 〔2026-12-12 Claude 改〕不连着图边、但也是纸的地方（齿轮中间的孔）
         bg = bg | extra_bg
     alpha = np.where(bg, 0, 255).astype(np.uint8)
     alpha = cv2.erode(alpha, np.ones((2, 2), np.uint8))       # 去掉一圈纸色毛边
-    alpha = keep_main(alpha)
+    if not keep_all:  # 〔2026-12-12 Claude 改〕天气图标的雨点、光芒是分开的小块，不能只留最大那块
+        alpha = keep_main(alpha)
     im = Image.fromarray(rgb).convert("RGBA")
     im.putalpha(Image.fromarray(alpha).filter(ImageFilter.GaussianBlur(0.7)))
     if scale != 1:
@@ -214,6 +240,60 @@ def gear(kit):
     return to_rgba(rgb, extra_bg=hole)
 
 
+def disk(h, w, cx, cy, r):  # 〔2026-12-12 Claude 新建〕
+    yy, xx = np.mgrid[0:h, 0:w]
+    return (xx - cx) ** 2 + (yy - cy) ** 2 <= r * r
+
+
+def daydial(kit):
+    """〔2026-12-12 Claude 新建〕日夜转盘：整张原样抠出来，不擦指针、不裁（用户：直接等比例缩小）。"""
+    return to_rgba(cut(kit, DIAL_BOX), scale=1)
+
+
+def icons(kit):
+    """〔2026-12-12 Claude 新建〕图上其余道具：数字角标先补成纸，再按原图大小抠。"""
+    src = kit.copy()
+    for name, (cx, cy, r) in ICON_ERASE.items():
+        h, w, _ = src.shape
+        m = disk(h, w, cx, cy, r + 2)
+        src = inpaint(src, m.astype(np.uint8), 6)
+    out = {}
+    for name, (box, keep_all) in ICONS.items():
+        rgb = cut(src, box)
+        if name == "w_blizzard":
+            out["icon_" + name + ".png"] = color_to_alpha(rgb)
+            continue
+        extra = enclosed_paper(rgb) if name == "basket" else None  # 提手圈里夹着的一块纸
+        # 雪云的暗部是浅灰，会被当成投影抠掉：这一个不认投影
+        im = to_rgba(rgb, scale=1, keep_all=keep_all, extra_bg=extra, shadow_is_paper=name != "w_snow")
+        out["icon_" + name + ".png"] = im
+    return out
+
+
+def enclosed_paper(rgb):
+    """〔2026-12-12 Claude 新建〕被图标圈在里面、和纸一个颜色的一大块（篮子提手圈里）。"""
+    f = rgb.astype(np.float32)
+    paper = np.median(np.concatenate([f[0], f[-1], f[:, 0], f[:, -1]]), axis=0)
+    near = (np.sqrt(((f - paper) ** 2).sum(axis=2)) < 28).astype(np.uint8)
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(near, connectivity=4)
+    out = np.zeros(near.shape, bool)
+    for i in range(1, n):
+        if stats[i, cv2.CC_STAT_AREA] >= 120:
+            out |= lab == i
+    return out
+
+
+def color_to_alpha(rgb):
+    """〔2026-12-12 Claude 新建〕又细又浅的笔画（暴风雪的风线）：按和纸色差多少算透明度，颜色反算回去，浅线不会被抠没。"""
+    f = rgb.astype(np.float32)
+    paper = np.median(np.concatenate([f[0], f[-1], f[:, 0], f[:, -1]]), axis=0)
+    a = np.clip((paper - f).max(axis=2) / 110.0, 0, 1)
+    a[a < 0.12] = 0
+    c = np.clip((f - paper * (1 - a[..., None])) / np.maximum(a[..., None], 1e-3), 0, 255)
+    im = Image.fromarray(np.dstack([c, a * 255]).astype(np.uint8), "RGBA")
+    return add_shadow(im)
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
@@ -231,6 +311,8 @@ def main():
         "ui_bag.png": to_rgba(cut(kit, BAG_BOX)),
         "ui_book.png": to_rgba(cut(kit, BOOK_BOX)),
     }
+    outs["ui_daydial.png"] = daydial(kit)   # 〔2026-12-12 Claude 新建〕
+    outs.update(icons(kit))
     for name, im in outs.items():
         im.save(os.path.join(out_dir, name))
         print("wrote", name, im.size)

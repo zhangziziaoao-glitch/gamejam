@@ -45,7 +45,7 @@ public static class GreyboxSceneBuilder
     private const float FrameShiftPx = 96f;
     private static readonly string[] WindowLayers = { "view_window_far", "view_window_ground", "view_window_drift", "view_window_sill", "view_window_light", "view_shadow" };
     private static readonly string[] UiFiles = { "ui_board", "ui_bar", "ui_badge", "ui_scroll",
-        "ui_thermometer", "ui_snow_heavy", "ui_snow_light", "ui_bag", "ui_gear", "ui_book" }; // 〔2026-12-12 Claude 改〕加界面道具图（ART_BIBLE 8.1）
+        "ui_thermometer", "ui_snow_heavy", "ui_snow_light", "ui_bag", "ui_gear", "ui_book", "ui_daydial" }; // 〔2026-12-12 Claude 改〕加界面道具图（ART_BIBLE 8.1）
 
     private static RoomData _room;
     private static float _ppu;
@@ -1009,6 +1009,7 @@ public static class GreyboxSceneBuilder
         kit.snowLight = AssetDatabase.LoadAssetAtPath<Texture2D>(UiDir + "/ui_snow_light.png");
         kit.bag = AssetDatabase.LoadAssetAtPath<Texture2D>(UiDir + "/ui_bag.png");
         kit.gear = AssetDatabase.LoadAssetAtPath<Texture2D>(UiDir + "/ui_gear.png");
+        kit.daydial = AssetDatabase.LoadAssetAtPath<Texture2D>(UiDir + "/ui_daydial.png"); // 〔2026-12-12 Claude 新建〕
         if (kit.board == null || kit.bar == null || kit.badge == null)
             Debug.LogWarning("T05a: " + UiDir + " 里缺界面图（ui_board / ui_bar / ui_badge），按钮会是纯色块。先拉 main（图在 main 上），或跑 python3 tools/art/cut_ui.py <ui_kit_v1.jpg>");
 
