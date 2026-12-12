@@ -7,7 +7,6 @@ namespace GameJam.Game
     /// 每帧最后（LateUpdate）按猫在干什么选一张图：
     ///   - 走路：按走的方向用 上 / 下 / 侧面 的 6 帧，帧率跟走速；
     ///   - 站着：同一方向的 4 帧待机；
-    ///   - 体温低于 30°、站着不动一会儿：蹲下抱住自己（睡觉第 1 帧），再加上 GreyboxController 的打哆嗦和发青；
     ///   - 摇树：摇树 4 帧（上 / 侧面）；走到窗口、壁炉跟前：伸爪 3 帧，接着镜头推进第一视角；
     ///   - 睡觉：跳上床、蜷成一团（睡觉 3 帧），第二天早上反过来起身、跳下床。
     /// 左右朝向还是 GreyboxController 设 flipX。没有这些帧时搭场景脚本不加这个组件，房间里仍是占位猫。
@@ -37,12 +36,6 @@ namespace GameJam.Game
         [Tooltip("走路帧率；搭场景脚本按走速重算：一个循环（6 帧）走 2 个猫身高")]
         public float walkFps = 12f;
         public float idleFps = 4f;
-        [Tooltip("体温低于这个（×10，300 = 30.0°）时，站着不动一会儿就蹲下抱住自己")]
-        public int coldBody = 300;
-        [Tooltip("站着不动多久才蹲下（秒）")]
-        public float coldCurlDelay = 1.2f;
-        [Tooltip("调试：不管体温，当成冷（实机看蹲下抱住自己的样子）")]
-        public bool forceCold;
         [Tooltip("睡在床上的位置：床那块点击区外接框里的比例（0,0 = 左下，1,1 = 右上）。默认在被子中间、头靠枕头")]
         public Vector2 bedSpot = new Vector2(0.62f, 0.5f);
 
@@ -77,7 +70,6 @@ namespace GameJam.Game
         private float _actSeconds;
         private float _walkT;
         private float _idleT;
-        private float _stillT;
         private Vector2 _lastPos;
         private Vector2 _vel;
 
@@ -111,7 +103,6 @@ namespace GameJam.Game
             _act = act;
             _actT = 0f;
             _actSeconds = Mathf.Max(0.1f, seconds);
-            _stillT = 0f;
         }
 
         /// <summary>床上睡觉的那一点（世界坐标）：床点击区外接框里按 bedSpot 取。没有点击区就用站位。</summary>
@@ -216,33 +207,23 @@ namespace GameJam.Game
             {
                 Sprite[] f = Facing == Face.Up ? upShake : sideShake;
                 s = Pick(f, Mathf.FloorToInt(_actT / _actSeconds * 8f)); // 晃两个来回
-                _stillT = 0f;
             }
             else if (_act == Act.Reach)
             {
                 Sprite[] f = Facing == Face.Up ? upReach : sideReach;
                 int n = f != null ? f.Length : 1;
                 s = Pick(f, Mathf.Min(n - 1, Mathf.FloorToInt(_actT / (_actSeconds * 0.6f) * n))); // 伸到头停住
-                _stillT = 0f;
             }
             else if (moving)
             {
                 _walkT += dt * walkFps;
                 s = Pick(Facing == Face.Up ? upWalk : Facing == Face.Down ? downWalk : sideWalk, Mathf.FloorToInt(_walkT));
-                _stillT = 0f;
             }
             else
             {
                 _walkT = 0f;
-                _stillT += dt;
-                int body = controller != null && controller.Session != null ? controller.Session.State.BodyTemperature : 550;
-                if ((body < coldBody || forceCold) && _stillT > coldCurlDelay && sideSleep != null && sideSleep.Length > 0)
-                    s = sideSleep[0]; // 冷：蹲下抱住自己
-                else
-                {
-                    _idleT += dt * idleFps;
-                    s = Pick(Facing == Face.Up ? upIdle : Facing == Face.Down ? downIdle : sideIdle, Mathf.FloorToInt(_idleT));
-                }
+                _idleT += dt * idleFps;
+                s = Pick(Facing == Face.Up ? upIdle : Facing == Face.Down ? downIdle : sideIdle, Mathf.FloorToInt(_idleT));
             }
             if (s != null)
                 target.sprite = s;
@@ -257,7 +238,7 @@ namespace GameJam.Game
                 if (_modeT < HopSeconds)
                 {
                     Hop(p, _modeT / HopSeconds);
-                    s = Pick(sideWalk, 1);
+                    s = Pick(sideWalk, 2); // 补帧后下标 2 才是原来的走帧 1
                 }
                 else
                 {
@@ -285,13 +266,12 @@ namespace GameJam.Game
                 else if (_modeT < uncurl + HopSeconds)
                 {
                     Hop(p, (_modeT - uncurl) / HopSeconds);
-                    s = Pick(sideWalk, 1);
+                    s = Pick(sideWalk, 2); // 补帧后下标 2 才是原来的走帧 1
                 }
                 else
                 {
                     Place(p, _to);
                     Facing = Face.Down;
-                    _stillT = 0f;
                     Cancel();
                     s = Pick(downIdle, 0);
                 }
