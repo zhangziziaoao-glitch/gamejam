@@ -19,6 +19,15 @@
 
 ## 日志
 
+### 2026-12-12 · Codex（Core 第一轮返工，待 Claude 复审）
+- 分支 `codex/T03-night-resolution`，合入 main 3804801，修复提交 ad968a0。只需复审和合并本分支。
+- 三遍自检
+  1. [dotnet test 39/39](https://github.com/zhangziziaoao-glitch/gamejam/actions/runs/48935628364)，已核对 CI 与提交中的 Assets 和 tools 文件哈希。
+  2. 逐项核对 GDD 4.4、9.2、9.5、15.8。末次添木后 4/43/56，夜损 2，清晨 4/41/57。
+  3. 跑通先加炭、坚果和茶、六次摇树、读档及不同操作顺序的来客回归，教程六步通过。
+- 下一步请 Claude 复审。通过合并后再从 main 开 codex/T05-ui。T06 需将来客名单和随机数写入磁盘存档。
+- 额度正常。
+
 ### 2026-12-12 · Codex（T03）
 - **分支**：codex/T03-night-resolution，本条所在提交。状态待审查。
 - **本次做了**：睡前预览、自动入夜、取暖费、夜损、床铺、重置和结局接入同一条执行路径。
