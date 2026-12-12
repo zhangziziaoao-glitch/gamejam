@@ -5,14 +5,6 @@ using UnityEngine.Rendering.Universal;
 
 namespace GameJam.Game
 {
-    /// <summary>
-    /// 白盒用的添柴命令。Core 的白天行动规则要到 T02 才实现，
-    /// 这里只是为了拿到 Core 返回的禁用原因和结果预览。
-    /// </summary>
-    public sealed class AddWoodCommand : IGameCommand
-    {
-    }
-
     public enum TimeOfDay
     {
         Day,
@@ -59,7 +51,6 @@ namespace GameJam.Game
         [Header("数值")]
         public float moveSpeed = 22f;
         public int maxFire = 12;
-        public int woodFireGain = 4;
         [Range(0f, 0.4f)] public float fireIntensityMax = 0.4f;
         [Range(0f, 12f)] public float fireRadiusMax = 9.6f;
         public TimeOfDay time = TimeOfDay.Day;
@@ -180,17 +171,21 @@ namespace GameJam.Game
                 animator.Stop();
         }
 
+        // 〔2026-12-12 Claude 改：T02 合并了，换成 Core 正式的添柴命令；灯光跟着 Core 的火走（woodFireGain 已删，火由 Core 算），调试滑块仍可单独拖〕
         public void AddWood()
         {
-            AddWoodCommand command = new AddWoodCommand();
+            DayCommand command = new DayCommand(DayAction.Fuel, ItemId.Wood);
             CheckResult check = Session.Check(command);
-            Session.Execute(command);
-
-            CoreMessage = check.Ok ? "ok" : check.ReasonKey;
             LastPreview = check.Preview;
+            if (!check.Ok)
+            {
+                CoreMessage = check.ReasonKey;
+                return;
+            }
 
-            // 白盒自己的火势只驱动灯光；Core 的火要等 T02 的规则。
-            SetFire(Fire + woodFireGain);
+            Session.Execute(command);
+            CoreMessage = "ok";
+            SetFire(Session.State.Fire);
         }
 
         public void SetFire(int value)
@@ -545,8 +540,8 @@ namespace GameJam.Game
             y += 28f;
 
             string core = _cjk
-                ? "Core 命令「添柴」：" + CoreMessage + "（规则 T02 起实现）"
-                : "Core add-wood: " + CoreMessage + " (rules land in T02)";
+                ? "Core 添柴：" + CoreMessage // 〔2026-12-12 Claude 改〕
+                : "Core add-wood: " + CoreMessage;
             GUI.Label(new Rect(x, y, w, 24f), core, style);
             y += 24f;
 
