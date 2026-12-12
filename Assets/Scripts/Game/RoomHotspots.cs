@@ -12,7 +12,9 @@ namespace GameJam.Game
     {
         None,
         Window,
-        Fireplace
+        Fireplace,
+        Tree, // 〔2026-12-12 Claude 新建〕小茶树：屋里直接摇，不切画面（RoomActions）
+        Bed   // 〔2026-12-12 Claude 新建〕床：弹「睡下吗」小卡片（RoomActions）
     }
 
     /// <summary>一个交互点的数据，由搭场景菜单按 room_main.json 的 hotspots 填。〔2026-12-12 Claude 新建〕</summary>

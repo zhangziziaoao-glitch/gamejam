@@ -20,7 +20,7 @@ namespace GameJam.Core
         }
     }
 
-    // 〔2026-12-12 Codex 改〕P0 has ordinary visitors only.
+    // 〔2026-12-12 Claude 改〕开窗：2 位普通客人 + 室温已达标的特殊客人（GDD 9.2）。
     public sealed class OpenWindowCommand : IGameCommand { }
 
     public sealed class TradeCommand : IGameCommand
@@ -66,7 +66,7 @@ namespace GameJam.Core
         public IReadOnlyList<GuestId> Visitors { get; internal set; } = Array.Empty<GuestId>();
         public NightPreview Night { get; internal set; }
         public bool EndsDay => Night != null;
-        // T07 supplies special guests and the confirmation prompt.
+        // 〔2026-12-12 Claude 改〕开窗预览：下一位还没达标的特殊客人、还差几度；来得及升到就要二次确认（GDD 9.2）。
         public GuestId? NextGuest { get; internal set; }
         public int? DegreesNeeded { get; internal set; }
         public bool RequiresConfirmation { get; internal set; }
@@ -187,8 +187,20 @@ namespace GameJam.Core
             preview.NightLoss = loss;
             preview.NightBodyChange = bodyChange;
             preview.Ending = result.Ending;
-            preview.Visitors = command is OpenWindowCommand
-                ? result.TodayOrdinaryGuests.AsReadOnly() : result.TodayVisitors.AsReadOnly();
+            // 〔2026-12-12 Claude 改〕开窗的预览：开得了就是开窗后的来客；开不了（第一天还锁着）也照样告诉玩家「现在开窗会来谁」。
+            if (command is OpenWindowCommand)
+            {
+                preview.Visitors = ok || State.WindowOpened ? result.TodayVisitors.AsReadOnly() : VisitorsIfOpened(State);
+                var upcoming = State.WindowOpened ? null : NextSpecialAbove(State.RoomTemperature);
+                if (upcoming != null)
+                {
+                    int degrees = upcoming.RequiredTemperature - State.RoomTemperature;
+                    preview.NextGuest = upcoming.Id;
+                    preview.DegreesNeeded = degrees;
+                    preview.RequiresConfirmation = ok && degrees <= State.ActionsRemaining * Config.MaxRoomTemperatureStep;
+                }
+            }
+            else preview.Visitors = result.TodayVisitors.AsReadOnly();
             preview.CrystalChange = result.Crystals - State.Crystals;
             var check = new CheckResult(ok, reason, preview, costs);
             if (!ok || !commit) return new ExecResult(check, Array.Empty<LogEntry>());
@@ -218,10 +230,55 @@ namespace GameJam.Core
             if (state.WindowOpened) return "window.open";
             if (!automatic && state.Day == 1 && state.MealsCookedToday < 2 &&
                 Config.ActionsPerDay - state.ActionsRemaining < 6) return "window.tutorial";
-            state.TodayVisitors.AddRange(state.TodayOrdinaryGuests);
+            state.TodayVisitors.AddRange(VisitorsIfOpened(state)); // 〔2026-12-12 Claude 改〕加上达标的特殊客人
             state.WindowOpened = true;
             log.Add(new LogEntry(automatic ? "window.auto" : "window.opened"));
             return null;
+        }
+
+        // 〔2026-12-12 Claude 新建〕GDD 9.2：2 位普通客人，再加室温 ≥ 需求的特殊客人，按需求从高到低，最多 2 位。
+        public IReadOnlyList<GuestId> VisitorsIfOpened(GameState state)
+        {
+            var list = new List<GuestId>(state.TodayOrdinaryGuests);
+            foreach (var guest in SpecialsAtOrBelow(state.RoomTemperature)) list.Add(guest.Id);
+            return list.AsReadOnly();
+        }
+
+        // 〔2026-12-12 Claude 新建〕室温已达标的特殊客人，需求从高到低，最多 MaxSpecialVisitors 位。
+        public List<GuestDef> SpecialsAtOrBelow(int roomTemperature)
+        {
+            var list = new List<GuestDef>();
+            foreach (var guest in Config.Guests)
+                if (guest.IsSpecial && guest.RequiredTemperature <= roomTemperature) list.Add(guest);
+            list.Sort((a, b) => b.RequiredTemperature.CompareTo(a.RequiredTemperature));
+            if (list.Count > MaxSpecialVisitors) list.RemoveRange(MaxSpecialVisitors, list.Count - MaxSpecialVisitors);
+            return list;
+        }
+
+        // 〔2026-12-12 Claude 新建〕需求比当前室温高、最低的那位特殊客人；都够了返回 null。
+        public GuestDef NextSpecialAbove(int roomTemperature)
+        {
+            GuestDef best = null;
+            foreach (var guest in Config.Guests)
+                if (guest.IsSpecial && guest.RequiredTemperature > roomTemperature &&
+                    (best == null || guest.RequiredTemperature < best.RequiredTemperature)) best = guest;
+            return best;
+        }
+
+        public const int MaxSpecialVisitors = 2;  // 〔2026-12-12 Claude 新建〕GDD 9.2
+        public const int SpecialLeaveMargin = 2;  // 〔2026-12-12 Claude 新建〕GDD 9.2：室温跌破「需求 − 2」特殊客人离开
+
+        // 〔2026-12-12 Claude 新建〕开窗后室温往下掉，特殊客人冷得受不了就走了（普通客人保底不走）。
+        private void SpecialsLeave(GameState state, List<LogEntry> log)
+        {
+            if (!state.WindowOpened) return;
+            for (int i = state.TodayVisitors.Count - 1; i >= 0; i--)
+            {
+                var guest = FindGuest(state.TodayVisitors[i]);
+                if (!guest.IsSpecial || state.RoomTemperature >= guest.RequiredTemperature - SpecialLeaveMargin) continue;
+                state.TodayVisitors.RemoveAt(i);
+                log.Add(new LogEntry("guest.left." + guest.Id));
+            }
         }
 
         private string Trade(GameState state, TradeCommand command, List<LogEntry> log)
@@ -492,6 +549,7 @@ namespace GameJam.Core
                 body += Config.FuelBodyGainWhenWarm;
             if (body <= Config.LongWinterThreshold) return "body.tooCold";
             state.BodyTemperature = Math.Min(body, Config.MaxBodyTemperature);
+            SpecialsLeave(state, log); // 〔2026-12-12 Claude 改〕
             AdvanceTutorial(state, command);
             log.Add(new LogEntry("day." + command.Action));
             if (state.ActionsRemaining == 0)

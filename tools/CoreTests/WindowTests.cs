@@ -1,4 +1,5 @@
 // 〔2026-12-12 Codex 改〕
+using System.Linq;
 using NUnit.Framework;
 using GameJam.Core;
 
@@ -14,14 +15,16 @@ public class WindowTests
         game.State.ActionsRemaining--;
         var check = game.Check(open);
         Assert.IsFalse(check.CostsAction);
+        // 〔2026-12-12 Claude 改〕开局室温 40：红狐（40）和兔子（20）达标跟着来；下一位猫头鹰差 10°，只剩 2 次行动来不及，不弹确认。
         Assert.IsFalse(check.Preview.RequiresConfirmation);
-        Assert.IsNull(check.Preview.NextGuest);
+        Assert.AreEqual(GuestId.Owl, check.Preview.NextGuest);
+        Assert.AreEqual(10, check.Preview.DegreesNeeded);
         DayTests.Apply(game, open);
         CollectionAssert.AreEqual(check.Preview.Visitors, game.State.TodayVisitors);
-        Assert.AreEqual(2, game.State.TodayVisitors.Count);
+        Assert.AreEqual(4, game.State.TodayVisitors.Count);
         CollectionAssert.AllItemsAreUnique(game.State.TodayVisitors);
-        foreach (var guest in game.Config.Guests)
-            if (guest.IsSpecial) CollectionAssert.DoesNotContain(game.State.TodayVisitors, guest.Id);
+        CollectionAssert.AreEqual(game.State.TodayOrdinaryGuests, game.State.TodayVisitors.GetRange(0, 2));
+        CollectionAssert.AreEqual(new[] { GuestId.RedFox, GuestId.Rabbit }, game.State.TodayVisitors.GetRange(2, 2));
         Assert.IsFalse(game.Check(open).Ok);
     }
 
@@ -46,17 +49,21 @@ public class WindowTests
         var game = GameSession.NewGame(12);
         var other = GameSession.NewGame(12);
         var open = new OpenWindowCommand();
-        var dawn = game.Check(open).Preview.Visitors;
-        Assert.AreEqual(2, dawn.Count);
+        // 〔2026-12-12 Claude 改〕预览里前 2 位是普通客人，摇树不会换人；后面的特殊客人随室温变（火是 0，室温一路往下掉）。
+        var dawn = game.State.TodayOrdinaryGuests.ToArray();
+        Assert.AreEqual(4, game.Check(open).Preview.Visitors.Count);
         for (int i = 0; i < 6; i++)
         {
             Assert.IsFalse(game.Check(open).Ok);
             DayTests.Apply(game, new DayCommand(DayAction.Shake));
-            CollectionAssert.AreEqual(dawn, game.Check(open).Preview.Visitors);
+            var preview = game.Check(open).Preview.Visitors;
+            CollectionAssert.AreEqual(dawn, new[] { preview[0], preview[1] });
         }
+        Assert.AreEqual(22, game.State.RoomTemperature);
+        CollectionAssert.AreEqual(dawn, game.State.TodayOrdinaryGuests);
         game = GameSession.Restore(game.State);
         DayTests.Apply(game, open);
-        CollectionAssert.AreEqual(other.State.TodayOrdinaryGuests, game.State.TodayVisitors);
+        CollectionAssert.AreEqual(new[] { dawn[0], dawn[1], GuestId.Rabbit }, game.State.TodayVisitors);
         DayTests.Apply(game, new SleepCommand());
         DayTests.Apply(other, new SleepCommand());
         Assert.AreEqual(10, other.State.Crystals);
@@ -92,6 +99,33 @@ public class WindowTests
         Assert.AreEqual(16 - 2 * price, game.State.Crystals);
         Assert.AreEqual(8, game.State.ActionsRemaining);
         Assert.IsFalse(game.Check(new TradeCommand(GuestId.Bear, ItemId.Meat, true)).Ok);
+    }
+
+    // 〔2026-12-12 Claude 新建〕GDD 4.4 第 5 步：室温 52 开窗 → 猫头鹰（50）+ 红狐（40），兔子挤不进（最多 2 位特殊）。
+    [Test]
+    public void SpecialsJoinByRoomTemperatureAndLeaveWhenCold()
+    {
+        var game = GameSession.NewGame(5);
+        game.State.Day = 2;
+        game.State.RoomTemperature = 52;
+        var open = new OpenWindowCommand();
+        var check = game.Check(open);
+        Assert.AreEqual(GuestId.Wolf, check.Preview.NextGuest);
+        Assert.AreEqual(8, check.Preview.DegreesNeeded);
+        Assert.IsTrue(check.Preview.RequiresConfirmation); // 8 次行动、每次 +3，来得及
+        game.State.ActionsRemaining = 2;
+        Assert.IsFalse(game.Check(open).Preview.RequiresConfirmation);
+        DayTests.Apply(game, open);
+        CollectionAssert.AreEqual(new[] { GuestId.Owl, GuestId.RedFox }, game.State.TodayVisitors.GetRange(2, 2));
+        // 火是 0，摇一次树室温 52 → 49：还在猫头鹰的 50 − 2 之上；再摇一次 46，猫头鹰走了，红狐留下。
+        DayTests.Apply(game, new DayCommand(DayAction.Shake));
+        Assert.Contains(GuestId.Owl, game.State.TodayVisitors);
+        game.State.ActionsRemaining = 2;
+        DayTests.Apply(game, new DayCommand(DayAction.Shake));
+        Assert.AreEqual(46, game.State.RoomTemperature);
+        CollectionAssert.DoesNotContain(game.State.TodayVisitors, GuestId.Owl);
+        Assert.Contains(GuestId.RedFox, game.State.TodayVisitors);
+        Assert.AreEqual("trade.absent", game.Check(new TradeCommand(GuestId.Owl, ItemId.Tea, true)).ReasonKey);
     }
 
     [TestCase(-1,0)]
