@@ -48,6 +48,8 @@
 | `State.Cells[i]` | `State.Inventory[物品]`；第 i 格（0~13，`UiKit.BagSlotRect` 的顺序）就是 `(ItemId)i`：0~7 生的，8~13 熟的（和 main 的 `DayHud` 一样） |
 | `State.Exchanged` | `State.ExchangedToday`（客人集合） |
 
+〔2026-12-13 Claude 新建〕沃克巴蒂验收时报的 4 个问题（温度计只到 60 画不出白狐 65°、客人卡「卖出的冰晶」被划线挡住、窗台卡片一行字看不见 + 一个空白按钮、交易按钮压温度计）**都不在 main 上**（main 的温度计管子画到约 76°，65° 的头像画得出来；main 没有「卖出」这行字），是 WinterUI 合进来以后的界面。搬 WinterUI 时顺手修：温度计用 main 的 `DayHud.DrawThermometer`；卡片那几处照 main 的 `UiKit.Text` 颜色写，空按钮删掉；交易按钮跟 #52 一起挪。
+
 **顺序（沃克巴蒂）**：先 **A + C**——第 2 部分（只动 main 的房间代码，不碰 WinterUI）+ 验收 Claude 交出来的（#59、#61、#64 的 Core、#65），一条一推；再照上面的表把 WinterUI 搬到 main 上，搬完先截 4 张（主界面、床第一视角、壁炉背包、窗台以物易物）给 Claude，之后才动第 3 部分。
 
 ## 第 1 部分：验收 main 上已经做好的（先做，不写代码）
