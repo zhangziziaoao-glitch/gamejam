@@ -34,6 +34,12 @@ namespace GameJam.Game
         public Texture2D note;
         [Tooltip("ui_bell.png：窗台上的餐铃（用户给的铜铃图）；没有时 WindowSill 运行时画一只〔2026-12-13 Claude 新建〕")]
         public Texture2D bell;
+        [Tooltip("〔2026-12-13 Claude 新建〕全游戏的字：Assets/Art/Fonts/MaShanZheng-Regular.ttf（马善政毛笔楷书，OFL 开源可商用，用户定）。没挂就用系统字")]
+        public Font uiFont;
+        [Tooltip("icon_heart / icon_flame / icon_crystal.png：体温、炉火、冰晶牌上的小图标〔2026-12-13 Claude 新建〕")]
+        public Texture2D iconHeart;
+        public Texture2D iconFlame;
+        public Texture2D iconCrystal;
         [Tooltip("ui_gear.png：齿轮（设置按钮用）")]
         public Texture2D gear;
         [Tooltip("ui_daydial.png：日夜转盘，挂在屏幕正上方〔2026-12-12 Claude 新建〕")]
@@ -296,6 +302,9 @@ namespace GameJam.Game
         {
             get
             {
+                // 〔2026-12-13 Claude 改〕用户定的毛笔字（UI_CHANGES 第 14 条）优先
+                if (Current != null && Current.uiFont != null)
+                    return Current.uiFont;
                 if (_font == null)
                     _font = Font.CreateDynamicFontFromOSFont(new string[] { "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC" }, 22);
                 return _font;
@@ -310,7 +319,9 @@ namespace GameJam.Game
             st.normal.textColor = color;
             st.wordWrap = false;
             st.clipping = TextClipping.Overflow;
-            st.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
+            // 〔2026-12-13 Claude 改〕毛笔字本身就粗，再加粗会糊成一团：用它时不加粗
+            bool brush = Current != null && Current.uiFont != null;
+            st.fontStyle = bold && !brush ? FontStyle.Bold : FontStyle.Normal;
             if (Font != null)
                 st.font = Font;
             return st;

@@ -288,7 +288,16 @@ namespace GameJam.Game
                 Vector2 p = (1f - e) * (1f - e) * f.from + 2f * (1f - e) * e * mid + e * e * f.to;
                 float sz = (14f + 6f * Mathf.Sin(t * Mathf.PI)) * s;
                 UiKit.Glow(new Rect(p.x - sz, p.y - sz, sz * 2f, sz * 2f), UiKit.FrostBlue, 0.7f);
-                UiKit.Dot(new Rect(p.x - sz * 0.5f, p.y - sz * 0.5f, sz, sz), new Color(0.92f, 0.97f, 1f));
+                Texture2D ic = UiKit.Current != null ? UiKit.Current.iconCrystal : null;
+                if (ic != null) // 〔2026-12-13 Claude 改〕飞的冰晶用用户给的冰晶图，边飞边转
+                {
+                    Matrix4x4 keep = GUI.matrix;
+                    GUIUtility.RotateAroundPivot(t * 240f + i * 37f, p);
+                    GUI.DrawTexture(new Rect(p.x - sz * 0.75f, p.y - sz * 0.75f, sz * 1.5f, sz * 1.5f), ic, ScaleMode.ScaleToFit);
+                    GUI.matrix = keep;
+                }
+                else
+                    UiKit.Dot(new Rect(p.x - sz * 0.5f, p.y - sz * 0.5f, sz, sz), new Color(0.92f, 0.97f, 1f));
             }
         }
 
@@ -656,16 +665,18 @@ namespace GameJam.Game
 
             bool cold = st.BodyTemperature < 300;
             float shiver = cold ? Mathf.Sin(Time.time * 40f) * 1.5f * s : 0f;
+            // 〔2026-12-13 Claude 改〕字换成用户给的小图标（心 = 体温、火苗 = 炉火、冰晶），没图时还写字
+            UiKit kit = UiKit.Current;
             Rect bp = UiKit.Board(_bodyRect, 0.36f * s);
-            GUI.Label(new Rect(bp.x + shiver, bp.y, bp.width, bp.height), "体温 " + GameText.Body(Mathf.RoundToInt(_shownBody)),
-                UiKit.Text(Mathf.RoundToInt(20f * s), cold ? new Color(0.25f, 0.42f, 0.66f) : UiKit.Ink, TextAnchor.MiddleCenter, true));
+            StatLabel(new Rect(bp.x + shiver, bp.y, bp.width, bp.height), kit != null ? kit.iconHeart : null, "体温 ",
+                GameText.Body(Mathf.RoundToInt(_shownBody)), cold ? new Color(0.25f, 0.42f, 0.66f) : UiKit.Ink, s);
             Rect fp = UiKit.Board(_fireRect, 0.36f * s);
             bool burning = st.Fire >= game.Config.MinimumBurningFire;
-            GUI.Label(fp, "火 " + st.Fire, UiKit.Text(Mathf.RoundToInt(20f * s), burning ? UiKit.Ink : UiKit.InkRed, TextAnchor.MiddleCenter, true));
+            StatLabel(fp, kit != null ? kit.iconFlame : null, "火 ", st.Fire.ToString(), burning ? UiKit.Ink : UiKit.InkRed, s);
             float cpk = 1f + 0.14f * _crystalPulse; // 冰晶落进去时牌子鼓一下
             Rect cpr = new Rect(_crystalRect.center.x - _crystalRect.width * cpk * 0.5f, _crystalRect.center.y - _crystalRect.height * cpk * 0.5f, _crystalRect.width * cpk, _crystalRect.height * cpk);
             Rect cp = UiKit.Board(cpr, 0.36f * s);
-            GUI.Label(cp, "冰晶 " + Mathf.RoundToInt(_shownCrystals), UiKit.Text(Mathf.RoundToInt(20f * s), UiKit.Ink, TextAnchor.MiddleCenter, true));
+            StatLabel(cp, kit != null ? kit.iconCrystal : null, "冰晶 ", Mathf.RoundToInt(_shownCrystals).ToString(), UiKit.Ink, s);
 
             Vector2 m = Event.current.mousePosition;
             if (_bodyRect.Contains(m))
@@ -674,6 +685,24 @@ namespace GameJam.Game
                 Tip("炉火 " + st.Fire + " / " + game.Config.MaxFire + "：每做一件事少 1。火越旺，屋里越往高处暖（每次最多 3°）。", s);
             else if (_crystalRect.Contains(m))
                 Tip("冰晶是客人付的钱。屋里比客人要的更暖，夜里他们还会留下取暖费。", s);
+        }
+
+        /// <summary>〔2026-12-13 Claude 新建〕状态牌里一行：左边小图标、右边数字；没图标时写「名字 数字」。</summary>
+        private static void StatLabel(Rect paper, Texture2D icon, string name, string value, Color color, float s)
+        {
+            GUIStyle st = UiKit.Text(Mathf.RoundToInt(22f * s), color, TextAnchor.MiddleCenter, true);
+            if (icon == null)
+            {
+                GUI.Label(paper, name + value, st);
+                return;
+            }
+            float ih = Mathf.Min(paper.height * 0.82f, 34f * s);
+            float iw = ih * icon.width / Mathf.Max(1f, icon.height);
+            float tw = st.CalcSize(new GUIContent(value)).x;
+            float gap = 6f * s;
+            float x = paper.center.x - (iw + gap + tw) * 0.5f;
+            GUI.DrawTexture(new Rect(x, paper.center.y - ih * 0.5f, iw, ih), icon, ScaleMode.ScaleToFit);
+            GUI.Label(new Rect(x + iw + gap, paper.y, tw + 4f * s, paper.height), value, UiKit.Text(st.fontSize, color, TextAnchor.MiddleLeft, true));
         }
 
         // ---------- 温度计 + 特殊客人 ----------

@@ -97,7 +97,11 @@
 | 12 | 冰晶图标（现在格子里写的是字） | 同上，和 `icon_crystal.png` 用同一张 |
 | 30 | 窗口中间雪地 | 见第 2 部分 |
 
+## 字体、图标（〔2026-12-13 Claude 改〕用户已定，main 已接好）
+
+- #14 字体：马善政毛笔楷书，`Assets/Art/Fonts/MaShanZheng-Regular.ttf`，main 的 `UiKit.Font` 已经用它。WinterUI 里凡是自己设字体（`GUIStyle.font`、`Font.CreateDynamicFontFromOSFont`、`TMP` 字体）的地方，全部改成用 `UiKit.Font`；字号太大太小（毛笔字比雅黑看着小一点）逐个调，截图给 Claude 看。
+- #12 冰晶图标：`icon_crystal.png`（火苗 `icon_flame.png`、体温 `icon_heart.png`）。WinterUI 里写着「冰晶」两个字的格子、价钱旁边，换成这个图标。
+
 ## 还要用户定
 
-- #14 字体：用哪款（要能商用）。定了以后放进 `Assets/Art/Fonts/`，`UiKit` 里统一换。
 - #28 如果 WinterUI 里烤好的东西不进背包：要不要改成「烤完先放进背包」。
