@@ -344,6 +344,7 @@ namespace GameJam.Game
                     UiKit.Dot(new Rect(px - r * 0.5f, py - r * 0.5f, r, r), new Color(0.95f, 0.93f, 0.90f, 0.28f * _steam));
                 }
             }
+            if (UiKit.Modal) return; // 〔2026-12-12 Codex 改〕#54 保留炉火，隐藏操作栏
             DrawCooked(s); // 〔2026-12-12 Claude 新建〕
 
             DrawFireBadge(game, st, cfg, s);

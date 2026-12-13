@@ -178,7 +178,7 @@ namespace GameJam.Game
 
         private void OnState(GameState st)
         {
-            bool night = st.Day > _lastDay || (st.Ending != Ending.None && _lastEnding == Ending.None);
+            bool night = (st.Day > _lastDay && _lastEnding != Ending.Spring) || (st.Ending != Ending.None && _lastEnding == Ending.None);
             if (night)
             {
                 BeginDiary(st, null);
@@ -387,7 +387,7 @@ namespace GameJam.Game
             else
             {
                 GuestDef next = game.NextSpecialAbove(morning.RoomTemperature);
-                if (morning.Day >= cfg.DaysToSurvive)
+                if (!morning.Endless && morning.Day >= cfg.DaysToSurvive)
                     AddLine("明天是最后一天了，再撑一下。", UiKit.Ink);
                 // 〔2026-12-13 Claude 新建〕GDD 数值总表第 11 条：寒潮当天提示（预报按好感 / 风铃分精度，等 WinterUI 的来客板做）
                 int wave = game.ColdWaveIndex(morning.Day);
@@ -450,7 +450,10 @@ namespace GameJam.Game
         private void TurnPage()
         {
             if (_diaryEnding && controller != null)
-                controller.NewGame();
+            {
+                _endingAt=Time.unscaledTime;
+                return;
+            }
             GameSession s = Session;
             if (s != null)
                 _goal = s.NextSpecialAbove(s.State.RoomTemperature);
@@ -485,7 +488,7 @@ namespace GameJam.Game
 
             // 屋里右键物品栏：生吃（不花火柴）
             bool room = hotspots == null || hotspots.Open == RoomHotspot.None;
-            if (room && _phase == Phase.None && (_bagOpen || !UiKit.Modal) && (Input.GetKeyDown(KeyCode.B) || Input.GetKeyDown(KeyCode.Tab) || (_bagOpen && Input.GetKeyDown(KeyCode.Escape)))) ToggleBag();
+            if ((room || hotspots.Settled) && _phase == Phase.None && (_bagOpen || !UiKit.Modal) && (Input.GetKeyDown(KeyCode.B) || Input.GetKeyDown(KeyCode.Tab) || (_bagOpen && Input.GetKeyDown(KeyCode.Escape)))) ToggleBag();
         }
 
         /// <summary>〔2026-12-13 Claude 新建〕吃背包里一样东西：熟的发 EatCooked，生的发 EatRaw。都不用火柴。</summary>
@@ -611,9 +614,9 @@ namespace GameJam.Game
                 {
                     DrawDayDial(game, st, s); // 〔2026-12-12 Claude 新建〕
                     DrawNote(game, st, s);
-                    DrawBag(s); // 〔2026-12-12 Claude 改〕物品栏收在挎包里，点开才出来
-                    if (_bagOpen) PackPage(st);
                 }
+                if (_phase==Phase.None && (room || hotspots.Settled)) DrawBag(s);
+                if (_bagOpen) PackPage(st);
             }
 
             DrawDiary(s);
@@ -640,7 +643,7 @@ namespace GameJam.Game
             GUI.Label(new Rect(paper.x + 8f * s, paper.y, 200f * s, 40f * s), "第 " + st.Day + " 天",
                 UiKit.Text(Mathf.RoundToInt(30f * s), UiKit.Ink, TextAnchor.MiddleLeft, true));
             int left = Mathf.Max(0, cfg.DaysToSurvive - st.Day);
-            GUI.Label(new Rect(paper.x, paper.y + 4f * s, paper.width - 6f * s, 36f * s), left > 0 ? "再撑 " + left + " 天开春" : "最后一天",
+            GUI.Label(new Rect(paper.x, paper.y + 4f * s, paper.width - 6f * s, 36f * s), st.Endless ? "无尽挑战 · 第 " + st.Day + " 天" : left > 0 ? "再撑 " + left + " 天开春" : "最后一天",
                 UiKit.Text(Mathf.RoundToInt(17f * s), UiKit.InkSoft, TextAnchor.MiddleRight));
 
             // 8 根火柴：还没用的立着（红头），用掉的烧黑了；刚用掉的那根呲地亮一下、冒一缕烟
@@ -747,7 +750,7 @@ namespace GameJam.Game
             GUI.Label(new Rect(d.x - 40f * k, d.y - 34f * k, 80f * k, 68f * k), st.Day.ToString(), UiKit.Text(Mathf.RoundToInt(54f * k), ink, TextAnchor.MiddleCenter, true));
             Vector2 t = P(HudCalTian.x, HudCalTian.y);
             GUI.Label(new Rect(t.x - 16f * k, t.y - 16f * k, 32f * k, 32f * k), "天", UiKit.Text(Mathf.RoundToInt(24f * k), ink, TextAnchor.MiddleCenter, true));
-            string sub = left > 0 ? "再撑 " + left + " 天开春" : "最后一天";
+            string sub = st.Endless ? "无尽挑战 · 第 " + st.Day + " 天" : left > 0 ? "再撑 " + left + " 天开春" : "最后一天";
             GUIStyle subSt = UiKit.Text(Mathf.RoundToInt(16f * k), inkSoft, TextAnchor.MiddleCenter);
             float maxW = HudCalRect.width * k * 0.92f;
             while (subSt.fontSize > 8 && subSt.CalcSize(new GUIContent(sub)).x > maxW)   // 「再撑 10 天开春」放不下就缩一号
@@ -820,7 +823,7 @@ namespace GameJam.Game
 
             Vector2 m = Event.current.mousePosition;
             if (cal.Contains(m))
-                Tip("冬至后第 " + st.Day + " 天。" + (left > 0 ? "再撑 " + left + " 天就开春了。" : "熬过今晚就开春了。"), s);
+                Tip("冬至后第 " + st.Day + " 天。" + (st.Endless ? "无尽挑战 · 第 " + st.Day + " 天" : left > 0 ? "再撑 " + left + " 天就开春了。" : "熬过今晚就开春了。"), s);
             else if (matches.Contains(m))
                 Tip("火柴 = 今天还能做几件事。添柴、摇树、烤东西各用 1 根；生吃、交易、开窗不用。用完就天黑了。", s);
             else if (_bodyRect.Contains(m))
@@ -1343,109 +1346,133 @@ namespace GameJam.Game
         }
         Texture2D _leather;
         int _held = -1, _trash = -1;
+        // 〔2026-12-12 Codex 改〕#54/#67 共用 WinterUI 的设计坐标和 main 的物品编号。
+        Texture2D _emptySlot;
+        int _selected=-1;
+        bool _moving;
         void PackPage(GameState st)
         {
             float u=Mathf.Min(Screen.width/1280f,Screen.height/720f);
-            float x=Screen.width/2f, y=Screen.height/2f;
-            Rect R(float a,float b,float w,float h)=>new Rect(x+a*u,y+b*u,w*u,h*u);
-            int font=Mathf.Max(12,Mathf.RoundToInt(22*u));
-            void Label(Rect r,string str)=>GUI.Label(r,str,UiKit.Text(font,UiKit.Ink,TextAnchor.MiddleCenter,true));
-            void LabelLocked(Rect r,string str)=>GUI.Label(r,str,UiKit.Text(font,UiKit.Warm,TextAnchor.MiddleCenter,true));
-            var all=new Rect(0,0,Screen.width,Screen.height);
-            UiKit.Block(all);
-            UiKit.Fill(all,new Color(.07f,.04f,.03f,.74f));
-            // 〔2026-12-12 Codex 改〕原稿 871×1049，格子按各自的缝线内缘定位。
-            if(!_leather) _leather=PrepareLeather(Resources.Load<Texture2D>("Winter/ui_bag_grid"));
-            var leather=R(-418,-335,435.5f,524.5f);
-            if(_leather) GUI.DrawTexture(leather,_leather);
-            else UiKit.Board(leather,u);
-            UiKit.Outlined(R(-272,-293,150,46),"背  包",UiKit.Text(font,UiKit.Warm,TextAnchor.MiddleCenter,true),UiKit.Shadow);
-            var bar=R(-423,201,448,100);
-            UiKit.Bar(bar);
-            UiKit.Board(R(5,-273,425,531),u);
-            Label(R(54,-202,325,45),"背包   "+(st.Cells.Length-Pack.Quick)+" / 9 格");
-            UiKit.Fill(R(66,-148,300,1),UiKit.InkSoft);
+            Rect R(float x,float y,float w,float h)=>new Rect(Screen.width*.5f+(x-640)*u,Screen.height*.5f+(y-360)*u,w*u,h*u);
+            int F(int n)=>Mathf.Max(10,Mathf.RoundToInt(n*u));
+            void Label(Rect r,string str,int n,Color tint,bool bold=true)=>
+                GUI.Label(r,str,UiKit.Text(F(n),tint,TextAnchor.MiddleCenter,bold));
             var ev=Event.current;
             var m=ev.mousePosition;
-            int hover=-1;
-            void Icon(Rect r,int v)
+            var all=new Rect(0,0,Screen.width,Screen.height);
+            UiKit.Block(all);
+            UiKit.Fill(all,new Color(.07f,.04f,.03f,.65f));
+            if(!_leather)_leather=PrepareLeather(Resources.Load<Texture2D>("Winter/ui_bag_grid"));
+            if(!_emptySlot)_emptySlot=Resources.Load<Texture2D>("Winter/EmptySlot");
+            var bag=R(213,25,435.5f,524.5f);
+            if(_leather)GUI.DrawTexture(bag,_leather);
+            else UiKit.Board(bag,u);
+            Label(R(365,74,137,44),"背  包",27,UiKit.Warm);
+            var bar=R(232,553,400,93);
+            UiKit.Bar(bar);
+            UiKit.Board(R(683,61,381,570),u);
+            if(UiKit.Current && UiKit.Current.iconCrystal)
+                GUI.DrawTexture(R(780,108,53,53),UiKit.Current.iconCrystal,ScaleMode.ScaleToFit);
+            Label(R(839,110,129,45),"冰晶    "+st.Crystals,23,UiKit.Ink);
+            Label(R(210,654,440,34),"拖动或点两格交换     /     右键食用",17,UiKit.Warm,false);
+
+            void Icon(Rect r,int v,bool hot)
             {
                 int k=v/100-1;
-                UiKit.Item(r,k<itemSprites.Length?itemSprites[k]:null,GameText.Item((ItemId)k),v%100);
+                var sprite=k<itemSprites.Length?itemSprites[k]:null;
+                float line=Mathf.Min(22*u,r.height*.32f);
+                var pic=new Rect(r.x+5*u,r.y+3*u,r.width-10*u,r.height-line-5*u);
+                if(sprite)
+                {
+                    if(hot)UiKit.OutlineSprite(pic,sprite,UiKit.Warm,.55f,3*u);
+                    UiKit.DrawSprite(pic,sprite,Color.white);
+                }
+                else Label(pic,GameText.Item((ItemId)k),13,UiKit.Ink);
+                Label(new Rect(r.x,r.yMax-line-2*u,r.width,line),"×"+v%100,15,UiKit.Ink);
             }
+            if(_selected>=st.Cells.Length || (_selected>=0 && st.Cells[_selected]==0))
+                _selected=_trash=_held=-1;
+            if(ev.type==EventType.MouseDrag && _held>=0)_moving=true;
+            int hover=-1;
             for(int i=0;i<Pack.Limit;i++)
             {
-                int j=i-5;
-                int col=j%3,row=j/3;
-                Rect r=i<Pack.Quick ? UiKit.SlotRect(bar,i) :
-                    R(-418+(col==0?84:col==1?174:275),-335+(row==0?135:row==1?255:374),
-                      col==0?74:81,row==2?96:100);
+                int j=i-Pack.Quick,col=j%3,row=j/3;
+                var r=i<Pack.Quick?UiKit.SlotRect(bar,i):
+                    R(213+(col==0?84:col==1?174:275),25+(row==0?135:row==1?255:374),col==0?74:81,row==2?96:100);
                 if(i>=st.Cells.Length)
                 {
                     UiKit.Fill(r,new Color(.15f,.09f,.1f,.77f));
-                    LabelLocked(r,i<st.Cells.Length+Pack.Row ? "+" : "锁");
+                    Label(r,"+",22,UiKit.Warm);
                     continue;
                 }
-                if(r.Contains(m))
-                {
-                    hover=i;
-                    UiKit.Fill(r,new Color(1,.69f,.23f,.28f));
-                }
-                float size=Mathf.Min(r.width,r.height);
-                r=new Rect(r.center.x-size/2,r.center.y-size/2,size,size);
-                if(st.Cells[i]!=0 && i!=_held) Icon(r,st.Cells[i]);
+                if(i<Pack.Quick && _emptySlot)GUI.DrawTexture(r,_emptySlot);
+                if(r.Contains(m))hover=i;
+                if(i==_selected)UiKit.Fill(r,new Color(1,.65f,.18f,.26f));
+                if(st.Cells[i]!=0 && (!_moving || i!=_held))Icon(r,st.Cells[i],hover==i || i==_selected);
             }
-            int info=_trash>=0?_trash:(_held>=0?_held:hover);
-            Label(R(40,-137,355,48),info>=0 && st.Cells[info]!=0?GameText.Item((ItemId)(st.Cells[info]/100-1))+"   × "+st.Cells[info]%100:"拖动换位 · 右键食用");
-            Rect crystal=R(62,-72,310,64);
-            UiKit.Fill(crystal,new Color(.29f,.49f,.57f,.18f));
-            if(UiKit.Current!=null && UiKit.Current.iconCrystal!=null)
-                GUI.DrawTexture(R(80,-68,56,56),UiKit.Current.iconCrystal,ScaleMode.ScaleToFit);
-            Label(R(130,-72,215,64),"冰晶    "+st.Crystals);
-            Rect bin=R(62,12,310,62);
-            if(_trash>=0)
+            int info=_trash>=0?_trash:_selected;
+            int value=info>=0?st.Cells[info]:0;
+            var id=(ItemId)(value/100-1);
+            Label(R(724,181,299,43),value==0?"背包    "+(st.Cells.Length-Pack.Quick)+" / 9":GameText.Item(id)+"    "+value%100+" / 10",23,UiKit.Ink);
+            Label(R(722,231,303,40),value==0?"每格最多存放 10 份":info<Pack.Quick?"随身携带":"存放在背包",18,UiKit.Ink,false);
+            bool Button(float y,string label,bool enabled)=>UiKit.Button(R(749,y,248,56),label,null,F(20),enabled);
+            bool oil=id==ItemId.LampOil;
+            bool edible=value!=0 && (oil || Session.Check(new DayCommand(ItemKinds.IsCooked(id)?DayAction.EatCooked:DayAction.EatRaw,id)).Ok);
+            if(Button(292,oil?"使用灯油":"食用一份",edible && _trash<0))
             {
-                if(UiKit.Button(bin,"确认丢弃整格？","",font))
-                {
-                    controller.Run(new PackCommand(PackAction.Discard,_trash));
-                    _trash=-1;
-                }
-                if(UiKit.Button(R(102,78,230,46),"取消","",font)) _trash=-1;
+                if(oil)controller.Run(new UseItemCommand(id));else Eat(controller,id,m);
+                _selected=-1;
             }
-            else
+            var bin=R(749,359,248,56);
+            if(Button(359,_trash>=0?"确认遗弃整格？":"垃圾桶 · 拖入丢弃",value!=0))
             {
-                bool max=st.Cells.Length>=Pack.Limit;
-                if(UiKit.Button(R(62,77,310,57),max?"已全部解锁":st.Crystals<Pack.Cost?"三格 12 冰晶 · 还差 "+(Pack.Cost-st.Crystals):"扩充三格 · 12 冰晶","",font,!max && st.Crystals>=Pack.Cost && _held<0))
-                    controller.Run(new PackCommand(PackAction.Expand));
-                UiKit.Fill(bin,bin.Contains(m)?UiKit.Warm:new Color(.57f,.17f,.09f,.16f));
-                Label(bin,"垃圾桶   ·   拖入丢弃");
+                if(_trash>=0){controller.Run(new PackCommand(PackAction.Discard,_trash));_selected=_trash=-1;}
+                else _trash=info;
             }
-            if(UiKit.Button(R(95,139,242,65),"收起背包   B","",font)){ToggleBag();return;}
-            if(ev.type==EventType.MouseDown && hover>=0 && st.Cells[hover]!=0)
+            bool max=st.Cells.Length==Pack.Limit;
+            if(_trash>=0){if(Button(439,"取消",true))_trash=-1;}
+            else if(Button(439,max?"背包已满级":"扩充 3 格 · 12 冰晶",!max && st.Crystals>=Pack.Cost))
+                controller.Run(new PackCommand(PackAction.Expand));
+            if(Button(507,"收起背包    B",true)){ToggleBag();return;}
+            if(ev.type==EventType.MouseDown && hover>=0)
             {
                 _trash=-1;
-                if(ev.button==0)_held=hover;
-                if(ev.button==1)
+                if(ev.button==1 && st.Cells[hover]!=0)
                 {
-                    var id=(ItemId)(st.Cells[hover]/100-1);
-                    if(id==ItemId.LampOil)controller.Run(new UseItemCommand(id));
-                    else Eat(controller,id,m);
+                    var item=(ItemId)(st.Cells[hover]/100-1);
+                    if(item==ItemId.LampOil)controller.Run(new UseItemCommand(item));else Eat(controller,item,m);
+                    _selected=-1;
+                }
+                else if(ev.button==0)
+                {
+                    if(_selected>=0 && _selected!=hover)
+                    {
+                        controller.Run(new PackCommand(PackAction.Swap,_selected,hover));
+                        _selected=-1;
+                    }
+                    else if(st.Cells[hover]!=0){_held=_selected=hover;_moving=false;}
                 }
                 ev.Use();
             }
             if(_held<0)return;
-            Icon(new Rect(m.x-40*u,m.y-40*u,80*u,80*u),st.Cells[_held]);
+            if(_moving)Icon(new Rect(m.x-40*u,m.y-40*u,80*u,80*u),st.Cells[_held],false);
             if(ev.rawType==EventType.MouseUp)
             {
                 if(bin.Contains(m))_trash=_held;
-                else if(hover>=0 && hover!=_held)controller.Run(new PackCommand(PackAction.Swap,_held,hover));
+                else if(hover>=0 && hover!=_held)
+                {
+                    controller.Run(new PackCommand(PackAction.Swap,_held,hover));
+                    _selected=-1;
+                }
                 _held=-1;
+                _moving=false;
             }
         }
+
         private void ToggleBag()
         {
             _bagOpen = !_bagOpen;
-            UiKit.Modal = _bagOpen; _held = _trash = -1;
+            UiKit.Modal = _bagOpen; _held = _trash = _selected = -1; _moving=false;
             UiKit.Play(_bagOpen ? UiKit.Sound.Pick : UiKit.Sound.Drop, 0.7f);
         }
 
@@ -1623,10 +1650,46 @@ namespace GameJam.Game
 
         // ---------- 日记的画法 ----------
 
+        // 〔2026-12-12 Codex 改〕#64 日记后进入分层结局。
+        float _endingAt=-1;
+        private void DrawEnding()
+        {
+            float t=Time.unscaledTime-_endingAt;
+            var st=Session.State;
+            bool spring=st.Ending==Ending.Spring;
+            RoomActions.PaintScreen(spring?"end_good":"end_bad",t);
+            if(t<2.2f)return;
+            float u=Mathf.Min(Screen.width/1280f,Screen.height/720f);
+            Rect R(float x,float y,float w,float h)=>new Rect(Screen.width/2+x*u,Screen.height-y*u,w*u,h*u);
+            var color=GUI.color;
+            GUI.color=new Color(1,1,1,Mathf.Clamp01((t-2.2f)*2));
+            int font=Mathf.RoundToInt(23*u);
+            UiKit.Outlined(R(-420,160,840,54),$"第 {st.Day} 天    ·    认识 {st.MetGuests.Count} 位客人    ·    冰晶 {st.Crystals}",UiKit.Text(font,Color.white,TextAnchor.MiddleCenter,true),UiKit.Ink);
+            if(spring && UiKit.Button(R(-268,99,258,66),"继续无尽挑战","",font))
+            {
+                if(controller.Run(new ContinueEndlessCommand()).Check.Ok)
+                {
+                    _endingAt=-1;
+                    _diaryEnding=false;
+                    TurnPage();
+                }
+            }
+            else if(UiKit.Button(R(spring?10:-129,99,258,66),"再来一次","",font))
+            {
+                _endingAt=-1;
+                _diaryEnding=false;
+                _phase=Phase.None;
+                controller.NewGame();
+                FindFirstObjectByType<RoomActions>().ShowTitle();
+            }
+            GUI.color=color;
+        }
+
         private void DrawDiary(float s)
         {
             if (_phase == Phase.None)
                 return;
+            if(_endingAt>=0){ DrawEnding(); return; }
             float dark;
             if (_phase == Phase.FadeOut)
             {
@@ -1668,7 +1731,7 @@ namespace GameJam.Game
             float bw = 280f * s, bh = 66f * s;
             Rect btn = new Rect(paper.center.x - bw * 0.5f, paper.yMax - bh - 2f * s, bw, bh);
             bool ready = _phase == Phase.Page && _phaseT > 0.3f + _diaryLines.Count * 0.18f;
-            if (UiKit.Button(btn, _diaryEnding ? "再来一次" : "翻开新的一天", null, Mathf.RoundToInt(24f * s), ready) && ready)
+            if (UiKit.Button(btn, _diaryEnding ? "继续" : "翻开新的一天", null, Mathf.RoundToInt(24f * s), ready) && ready)
                 TurnPage();
             GUI.color = prev;
         }

@@ -31,18 +31,148 @@ namespace GameJam.Game
         private float _cardT;
         // 〔2026-12-12 Codex 改〕仅开局允许继续，游戏中不能回滚。
         private GameSession _resume;
-        private void Start()
+        // 〔2026-12-12 Codex 改〕T06b 与 #64 共用仓库的分层画面。
+        [System.Serializable] class Bounds2 { public float x,y,w,h; }
+        [System.Serializable] class EndLayout { public Bounds2 title,sub; }
+        [System.Serializable] class Layout { public Bounds2 logo,play; public EndLayout good,bad; }
+        static readonly Dictionary<string,Texture2D> Art = new Dictionary<string,Texture2D>();
+        static Texture2D Image(string name)
         {
-            if (!SaveService.HasSave) return;
-            if (!SaveService.TryLoad(out _resume, out string reason))
+            if (!Art.TryGetValue(name,out var t) || !t) Art[name]=t=Resources.Load<Texture2D>("Winter/"+name);
+            return t;
+        }
+        static Layout titleLayout, endLayout;
+        static Layout ReadLayout(string name) =>
+            JsonUtility.FromJson<Layout>(Resources.Load<TextAsset>("Winter/screen_"+name+"_layout").text);
+
+        internal static bool PaintScreen(string kind,float time)
+        {
+            bool title=kind=="title";
+            float s=Mathf.Min(Screen.width/1920f,Screen.height/1080f);
+            float cover=Mathf.Max(Screen.width/1920f,Screen.height/1080f);
+            string prefix="screen_"+kind+"_";
+            Rect full=new Rect(0,0,Screen.width,Screen.height);
+            UiKit.Block(full);
+            UiKit.Fill(full,Color.black);
+            Color old=GUI.color;
+            GUI.color=new Color(1,1,1,Mathf.Clamp01(time/(title?.45f:1.2f)));
+            GUI.DrawTexture(new Rect(full.center.x-960*cover,full.center.y-540*cover,1920*cover,1080*cover),Image(prefix+"bg"));
+            bool Layer(Bounds2 b,string name,bool second)
             {
-                Debug.LogWarning(reason);
-                return;
+                float elapsed=time-(title?0:1.2f)-(second?.5f:0);
+                float fade=1-Mathf.Pow(1-Mathf.Clamp01(elapsed/.8f),3);
+                float wave=Mathf.Sin((time-(second?.8f:0))*Mathf.PI*.5f);
+                Rect r=new Rect(full.center.x+(b.x-960)*s,full.center.y+(b.y-540)*s,b.w*s,b.h*s);
+                Rect shadow=r;
+                shadow.center+=new Vector2(second?6:10,second?10:16)*s;
+                shadow=Zoom(shadow,.985f+.015f*wave);
+                GUI.color=new Color(1,1,1,fade*(.875f+.125f*wave));
+                GUI.DrawTexture(shadow,Image(prefix+name+"_shadow"));
+                r.y+=s*((second?4:6)*wave+20*(1-fade));
+                bool hover=name=="play" && r.Contains(Event.current.mousePosition);
+                if(hover)r=Zoom(r,1.04f);
+                GUI.color=new Color(1,1,1,fade);
+                GUI.DrawTexture(r,Image(prefix+name));
+                return hover && elapsed>.2f;
             }
-            if (_resume.State.Ending == Ending.None) UiKit.Modal = true;
-            else _resume = null;
+            bool hit=false;
+            if(title)
+            {
+                titleLayout ??= ReadLayout("title");
+                Layer(titleLayout.logo,"logo",false);
+                hit=Layer(titleLayout.play,"play",true);
+            }
+            else
+            {
+                endLayout ??= ReadLayout("end");
+                var layout=kind=="end_good"?endLayout.good:endLayout.bad;
+                Layer(layout.title,"title",false);
+                Layer(layout.sub,"sub",true);
+            }
+            GUI.color=old;
+            return hit;
+        }
+        static Rect Zoom(Rect r,float factor)
+        {
+            Vector2 c=r.center;
+            r.size*=factor;
+            r.center=c;
+            return r;
         }
 
+        bool titlePage, paused;
+        float titleAt, priorTime;
+        bool priorAudio;
+        public void ShowTitle()
+        {
+            titlePage=true;
+            titleAt=Time.unscaledTime;
+            UiKit.Modal=true;
+            _resume=null;
+            if(SaveService.HasSave && SaveService.TryLoad(out var saved,out _) && saved.State.Ending==Ending.None)
+                _resume=saved;
+        }
+        void PauseGame(bool on)
+        {
+            if(paused==on)return;
+            if(on){ priorTime=Time.timeScale; priorAudio=AudioListener.pause; }
+            paused=on;
+            Time.timeScale=on?0:priorTime;
+            AudioListener.pause=on||priorAudio;
+            UiKit.Modal=on||titlePage||_resume!=null;
+        }
+        bool Menu()
+        {
+            if(!titlePage && !paused && (UiKit.Modal || _resume!=null || Session==null || hotspots.Open!=RoomHotspot.None))return false;
+            GUI.depth=-65;
+            float s=Mathf.Min(Screen.width/1280f,Screen.height/720f);
+            var full=new Rect(0,0,Screen.width,Screen.height);
+            Rect R(float x,float y,float w,float h)=>new Rect(full.center.x+x*s,full.center.y+y*s,w*s,h*s);
+            int font=Mathf.RoundToInt(21*s);
+            if(titlePage && PaintScreen("title",Time.unscaledTime-titleAt) && !paused && Event.current.type==EventType.MouseUp && Event.current.button==0)
+            {
+                Event.current.Use();
+                titlePage=false;
+                if(_resume==null){controller.NewGame();UiKit.Modal=false;}
+                return true;
+            }
+            if(!paused)
+            {
+                var gear=new Rect(Screen.width-68*s,18*s,48*s,48*s);
+                UiKit.Block(gear);
+                if(UiKit.Current && UiKit.Current.gear)GUI.DrawTexture(gear,UiKit.Current.gear);
+                else GUI.Label(gear,"设置",UiKit.Text(font,Color.white,TextAnchor.MiddleCenter));
+                if(GUI.Button(gear,GUIContent.none,GUIStyle.none))PauseGame(true);
+                return titlePage||paused;
+            }
+            UiKit.Block(full);
+            UiKit.Fill(full,new Color(.04f,.03f,.06f,.68f));
+            UiKit.Board(R(-310,-260,620,520),s);
+            void Label(float y,string msg)=>GUI.Label(R(-250,y,500,49),msg,UiKit.Text(font,UiKit.Ink,TextAnchor.MiddleCenter,true));
+            var st=Session.State;
+            Label(-193,titlePage?"声音设置":$"第 {st.Day} 天   ·   认识 {st.MetGuests.Count} 位客人   ·   冰晶 {st.Crystals}");
+            Label(-135,"音量   "+Mathf.RoundToInt(AudioListener.volume*100)+"%");
+            float vol=GUI.HorizontalSlider(R(-185,-78,370,32),AudioListener.volume,0,1);
+            if(!Mathf.Approximately(vol,AudioListener.volume)){AudioListener.volume=vol;PlayerPrefs.SetFloat("Winter.Volume",vol);}
+            if(UiKit.Button(R(-177,-23,354,60),titlePage?"返回":"继续游戏","",font))PauseGame(false);
+            else if(!titlePage && UiKit.Button(R(-216,50,207,60),"重新开始","",font)){PauseGame(false);controller.NewGame();}
+            else if(!titlePage && UiKit.Button(R(9,50,207,60),"回主菜单","",font)){PauseGame(false);ShowTitle();}
+            else if(UiKit.Button(R(-115,125,230,60),"结束游戏","",font))
+            {
+                PauseGame(false);
+#if UNITY_EDITOR
+                UnityEditor.EditorApplication.isPlaying=false;
+#else
+                Application.Quit();
+#endif
+            }
+            return true;
+        }
+        private void Start()
+        {
+            AudioListener.volume=PlayerPrefs.GetFloat("Winter.Volume",1);
+            ShowTitle();
+        }
         // 〔2026-12-12 Claude 新建〕摇树时从枝头抖下来的雪（GUI 坐标，设计像素/秒）
         private struct Flake
         {
@@ -71,6 +201,8 @@ namespace GameJam.Game
         {
             if (hotspots != null)
                 hotspots.Interact -= OnInteract;
+            if(paused)PauseGame(false);
+            if(titlePage)UiKit.Modal=false;
             if (_card)
                 CloseCard();
         }
@@ -108,6 +240,12 @@ namespace GameJam.Game
 
         private void Update()
         {
+            if (paused || titlePage)
+            {
+                if(Input.GetKeyDown(KeyCode.Escape))PauseGame(!paused);
+                return;
+            }
+            if (!UiKit.Modal && hotspots.Open==RoomHotspot.None && Input.GetKeyDown(KeyCode.Escape)){PauseGame(true);return;}
             StepSnow(Time.deltaTime);
             if (_shakeT >= 0f)
             {
@@ -296,6 +434,7 @@ namespace GameJam.Game
 
         private void OnGUI()
         {
+            if(Menu())return;
             if (_resume != null)
             {
                 GUI.depth = -25;
@@ -311,7 +450,7 @@ namespace GameJam.Game
                 bool resume = UiKit.Button(new Rect(b.center.x-205*k, b.center.y, 195*k, 60*k), "继续", "", font);
                 if (resume || UiKit.Button(new Rect(b.center.x+10*k, b.center.y, 195*k, 60*k), "重新开始", "", font))
                 {
-                    if (resume) controller.ReplaceSession(_resume);
+                    if (resume) controller.ReplaceSession(_resume); else controller.NewGame();
                     _resume = null;
                     UiKit.Modal = false;
                 }
@@ -331,7 +470,10 @@ namespace GameJam.Game
             float a = Mathf.Clamp01(_cardT / 0.18f);
             Rect screen = new Rect(0f, 0f, Screen.width, Screen.height);
             UiKit.Block(screen);
-            UiKit.Fill(screen, new Color(0.04f, 0.03f, 0.05f, 0.55f * a));
+            GUI.color=new Color(1,1,1,a);
+            GUI.DrawTexture(Zoom(screen,1+.07f*(1-a)),Image("Bed"),ScaleMode.ScaleAndCrop);
+            GUI.color=Color.white;
+            UiKit.Fill(screen, new Color(0.04f, 0.03f, 0.05f, 0.24f * a));
 
             Color prev = GUI.color;
             GUI.color = new Color(1f, 1f, 1f, a);

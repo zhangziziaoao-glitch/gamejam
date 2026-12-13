@@ -914,7 +914,7 @@ namespace GameJam.Game
         private void OnGUI()
         {
             GameSession s = Session;
-            if (s == null || cam == null)
+            if (s == null || cam == null || UiKit.Modal) // 〔2026-12-12 Codex 改〕#54
                 return;
             GUI.depth = -5; // 在纸纹、调试面板上面，在 RoomHotspots 的按钮和黑场下面
 

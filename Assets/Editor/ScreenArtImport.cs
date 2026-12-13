@@ -99,7 +99,7 @@ public sealed class ScreenArtImport : AssetPostprocessor
         w = h = 0;
         if (string.IsNullOrEmpty(path) || path.StartsWith(SkipDir))
             return false;
-        bool inScreens = path.StartsWith(ScreensDir) || path.StartsWith(UiDir);   // 〔2026-12-12 Claude 改〕
+        bool inScreens = path.StartsWith(ScreensDir) || path.StartsWith(UiDir) || path.StartsWith("Assets/Resources/Winter/screen_");   // 〔2026-12-12 Claude 改〕
         if (!ReadSize(path, out w, out h))
             return inScreens;
         if (inScreens)
