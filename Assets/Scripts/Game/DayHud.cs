@@ -186,7 +186,7 @@ namespace GameJam.Game
             else
             {
                 int dr = st.RoomTemperature - _lastRoom;
-                if (dr != 0)
+                if (dr != 0 && ShowRoomThermometer)
                     UiKit.Float(GameText.Signed(dr) + "°", _mercuryTop + new Vector2(34f * UiKit.Scale, 0f), dr > 0 ? UiKit.FireOrange : UiKit.FrostBlue, 30f);
                 int db = st.BodyTemperature - _lastBody;
                 if (db != 0)
@@ -609,7 +609,7 @@ namespace GameJam.Game
                 if (cold > 0f)
                     UiKit.Vignette(new Color(0.80f, 0.90f, 1f), cold * (0.55f + 0.08f * Mathf.Sin(Time.time * 1.7f)));
                 DrawPlaque(game, st, s);
-                DrawThermometer(game, st, s);
+                if (ShowRoomThermometer) DrawThermometer(game, st, s);
                 if (room)
                 {
                     DrawDayDial(game, st, s); // 〔2026-12-12 Claude 新建〕
@@ -874,6 +874,9 @@ namespace GameJam.Game
         /// 特殊客人是钉在刻度右边的小圆纸片（挤在一起的钉到木框上），够暖了就亮；红线系在外婆建议的睡前室温上。
         /// 图没挂上（没跑搭场景）时还用原来的告示板画法。
         /// </summary>
+        // 〔2026-12-12 Codex 改〕#52 窗台整段不绘制温度计，也不注册点击区、风摆和客人提示。
+        private bool ShowRoomThermometer => hotspots == null || hotspots.Open != RoomHotspot.Window;
+
         private void DrawThermometer(GameSession game, GameState st, float s)
         {
             UiKit kit = UiKit.Current;
