@@ -34,19 +34,21 @@
 - **不合 `codex/winterui` 的 Core**：`Assets/Scripts/Core/**`、`tools/CoreTests/**` 一律取 main 的；`WinterRules.cs` 删掉。Codex 那套夜间数值（火灭 −45、没动就 −65、床减夜损……）作废，以 `GDD.md` 数值总表为准。
 - **只搬界面**：`WinterUI.cs`、`Assets/Resources/Winter/**` 的图、`DayHud` / `WindowSill` / `RoomActions` / `FireplaceView` / `UiKit` / `CatAnimator` / `RoomHotspots` / `GreyboxController` 里 WinterUI 多出来的界面，接到 main 的命令上。
 - 做法：从最新 main 拉 `wb/T06c-ui`（旧的那个合并提交不要了），`git checkout origin/codex/winterui -- <上面那些界面文件和图>`，再逐处把 `Pack.*` 换成下表；`.meta` 跟着图一起取，不手写。
-- **背包**：格子背包（#19 的 `Cells`、拖着换位置、扩格子）**不做了**，以 #60 为准：两排固定格（上排熟食 6、下排生的 8），每样东西固定在自己那格，不会满。WinterUI 的大背包图 `ui_bag_grid.png` 照用，格子按 `UiKit.BagSlotRect` 的顺序摆。
+- **背包**〔2026-12-13 Claude 改，用户：「背包系统本来是已经整好的，只需要合并整合，不用重新搞」「收尾阶段，房间里点背包要出来和买卖时一样的、能解锁格子的整页背包，不要下面那个框」〕：**WinterUI 的背包页整套保留**（皮背包九宫格 + 下面 5 格随身栏、拖动换位、垃圾桶、扩充 3 格 · 12 冰晶、右键吃）。房间里点挎包 / 按 B、Tab 打开的就是这一页；main 房间底下滑出来的两排框（`DayHud` 里 `_bagOpenT` 那段 `UiKit.Bag(_barRect)`）删掉。壁炉里拖去烤的那排、窗台 5 格栏不动。#60「两排固定格」在房间里作废，以这页为准。
+  - Core：把 `WinterRules.cs` 里**背包那一半**留下来接到 main：`State.Cells`、`Pack.Add / Sync / Valid`、`PackCommand` 的 `Swap`、`Discard`、`Expand`（`Eat` 也可以留，内部改成发 main 的 `EatRaw` / `EatCooked`）。改一处：main 的熟食和特殊道具在 `Inventory` 里（`ItemId` 8~18），`Sync` 要把 19 样都排进格子——格子编码用 `(int)ItemId + 1` 做 kind，`Pack.Cooked` / `Ingredient` 那套换算删掉；`Trade` 里 `cookedSlot` 那段不要（卖熟食走 main 的 `TradeCommand`）。`Exchange`、`SellCooked`、`Upgrade`、`Continue`、`Gift`、`CookedPrice` 和 Codex 改的夜间数值都不要，用下表 main 的。`Evaluate` 里那句「成功后 `Pack.Sync` 放不下就 `pack.full`」保留。存档 `Cells` 照 Codex 的读法（405ed7c 的旧档迁移测试一起带过来）。
+  - 测试：`WinterTests.cs` 带过来，改到 main 的命令上；`dotnet test` 全过再推。
 
 | WinterUI 原来调的 | main 上换成 |
 |---|---|
 | `PackCommand(Eat, 格)` | 生的 `DayCommand(EatRaw, 物品)`；熟的 `DayCommand(EatCooked, 物品)`（或直接 `DayHud.Eat(物品)`） |
 | `PackCommand(SellCooked, 格, 第几位客人)` / `CookedPrice` | `TradeCommand(客人, 熟食, false)`，价钱 `UnitCrystals(客人, 熟食, false)` |
 | `PackCommand(Exchange, 格, 第几位客人)` / `Pack.Gift` | **新** `ExchangeCommand(客人, 给的, 换的)`；列选项用 `ExchangeAllowed(客人, 给的, 换的)` |
-| `PackCommand(Discard, 格)` | **新** `DiscardCommand(物品, 个数)` |
+| `PackCommand(Discard, 格)` | 保留（背包页的垃圾桶，整格扔）；main 的 `DiscardCommand` 也能用 |
 | `PackCommand(Upgrade, 设施)` / `Pack.Price` | `UpgradeCommand(设施)`，价钱 `Config.UpgradeCosts[等级 − 1]` |
-| `PackCommand(Expand)` | 删（#60 不会满） |
-| `PackCommand(Swap, a, b)` | 删（每样东西固定一格） |
+| `PackCommand(Expand)` | 保留（扩充 3 格 · 12 冰晶，8 → 11 → 14） |
+| `PackCommand(Swap, a, b)` | 保留（拖动换位） |
 | `PackCommand(Continue)` | `ContinueEndlessCommand`（#64） |
-| `State.Cells[i]` | `State.Inventory[物品]`；第 i 格（0~13，`UiKit.BagSlotRect` 的顺序）就是 `(ItemId)i`：0~7 生的，8~13 熟的（和 main 的 `DayHud` 一样） |
+| `State.Cells[i]` | 保留；kind 改成 `(int)ItemId + 1`（19 样，含熟食、特殊道具），数量还是 `% 100` |
 | `State.Exchanged` | `State.ExchangedToday`（客人集合） |
 
 〔2026-12-13 Claude 新建〕沃克巴蒂验收时报的 4 个问题（温度计只到 60 画不出白狐 65°、客人卡「卖出的冰晶」被划线挡住、窗台卡片一行字看不见 + 一个空白按钮、交易按钮压温度计）**都不在 main 上**（main 的温度计管子画到约 76°，65° 的头像画得出来；main 没有「卖出」这行字），是 WinterUI 合进来以后的界面。搬 WinterUI 时顺手修：温度计用 main 的 `DayHud.DrawThermometer`；卡片那几处照 main 的 `UiKit.Text` 颜色写，空按钮删掉；交易按钮跟 #52 一起挪。
@@ -128,7 +130,7 @@
 动 `Assets/Scripts/Core/` 前先读 `docs/design/ARCHITECTURE.md`：Core 不能引用 UnityEngine；每改一处都要在 `tools/CoreTests/` 加测试，`dotnet test tools/CoreTests` 全过再提交。
 
 ### #19 格子背包 + #20 垃圾桶 + #21 背包升级
-〔2026-12-13 Claude 改〕**#19、#21 作废**（以 #60 两排固定格为准，不会满，不用扩）；**#20 垃圾桶 Core main 已做**：`DiscardCommand(物品, 个数)`，不用火柴。下面原方案留作参考，不用照做。
+〔2026-12-13 Claude 改〕用户定：**用 WinterUI 已经做好的背包页**（见第 0 部分「背包」），合并进来就行，下面原方案不用照做。
 - **配置**（`GameConfig`）：`SlotCap = 10`、`BarSlots = 5`、`BagBaseSlots = 3`、`BagSlotsPerLevel = 3`；背包等级 1–3，升 2 级 10 冰晶、升 3 级 20 冰晶（沿用 `UpgradeCosts`，用户定「数值不变」）。
 - **存法**（`Inventory`）：新增 `Slot { ItemId? Item; int Count; }`，两组格子 `Bar`（5 格）和 `Bag`（3 + 3×(等级−1) 格）。**`this[item]` 和 `Counts` 保留**，改成从格子里加总算出来，这样现有的界面、交易、做饭代码不用跟着改。
 - **放进来**（`Add`）：先补同种东西、没满 10 的格子（物品栏先、背包后），再放空格；放不下的数量返回给调用的地方。所有会多出东西的操作（摇树、买东西、以物易物、小树苗）先 `Check`：放不下就返回原因 `"bag.full"`（`GameText` / `UiText` 里加一句「背包满了」），不扣火柴、不扣冰晶。
