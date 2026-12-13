@@ -6,6 +6,22 @@ using static GameJam.Core.ItemId;
 
 public class DayTests
 {
+    // 〔2026-12-13 Claude 新建〕数值总表加了随机（特殊动物概率、寒潮日程）。老测试要的是固定结果：
+    // Sure = 达标的特殊动物一定来、没达标的一定不来、没有寒潮；Calm = 特殊动物都不来、没有寒潮。
+    public static GameConfig Sure()
+    {
+        var c = new GameConfig { SpecialChanceBelowTemperature = 0, ColdWaveMaxCount = 0 };
+        foreach (var id in new System.Collections.Generic.List<GuestId>(c.SpecialChances.Keys)) c.SpecialChances[id] = 100;
+        return c;
+    }
+
+    public static GameConfig Calm()
+    {
+        var c = Sure();
+        foreach (var id in new System.Collections.Generic.List<GuestId>(c.SpecialChances.Keys)) c.SpecialChances[id] = 0;
+        return c;
+    }
+
     public static void Apply(GameSession game, IGameCommand command)
     {
         var before = game.State;
@@ -139,7 +155,7 @@ public class DayTests
     [Test]
     public void LastActionQueuesWindowBeforeNight()
     {
-        var game = GameSession.NewGame(1);
+        var game = GameSession.NewGame(1, DayTests.Calm());
         game.State.ActionsRemaining = 1;
         // 〔2026-12-12 Codex 改〕
         var command = new DayCommand(Fuel);

@@ -45,6 +45,8 @@ namespace GameJam.Core
         public bool EventResolved { get; internal set; }
         public bool LampOilUsed { get; internal set; }
         public ItemId? Sapling { get; internal set; }
+        /// <summary>〔2026-12-13 Claude 新建〕整局的寒潮夜（第几天的晚上），开局排好，按先后是第 1/2/3 次。</summary>
+        public List<int> ColdWaveDays { get; private set; } = new List<int>();
         public int SaplingUses { get; internal set; }
 
         public GameState Snapshot()
@@ -58,6 +60,7 @@ namespace GameJam.Core
             copy.Purchases = new Dictionary<(GuestId, ItemId), int>(Purchases);
             copy.BudgetSpent = new Dictionary<GuestId, int>(BudgetSpent);
             copy.MetGuests = new HashSet<GuestId>(MetGuests);
+            copy.ColdWaveDays = new List<int>(ColdWaveDays); // 〔2026-12-13 Claude 新建〕
             return copy;
         }
 

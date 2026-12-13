@@ -27,6 +27,21 @@ namespace GameJam.Game
             return dot > 0 ? def.Name.Substring(0, dot) : def.Name;
         }
 
+        /// <summary>〔2026-12-13 Claude 新建〕GDD 数值总表第 9 条：特殊动物第一次来说的话（Core 日志 story.first.&lt;客人&gt;）。
+        /// 正式对话框（ui_dialog.png）由 WinterUI 做；main 先在窗台上飘这一句。</summary>
+        public static string FirstStory(GuestId id)
+        {
+            switch (id)
+            {
+                case GuestId.Rabbit: return "兔子怯生生站在窗外：「我听见你在里面烧火……我可以待一会儿吗？」";
+                case GuestId.RedFox: return "红狐摘下帽子行了个礼：「老主顾了，往后还请多照应。」";
+                case GuestId.Owl: return "猫头鹰落在窗台上：「这间屋子以前也是教室，我在这儿听过你念书。」";
+                case GuestId.Wolf: return "灰狼停在门口：「我闻到你炉火的味道了，很暖。」";
+                case GuestId.WhiteFox: return "白狐等到屋里够暖才肯留下：「远远的就闻到茶香了。」";
+                default: return null;
+            }
+        }
+
         public static bool IsFuel(ItemId id)
         {
             return id == ItemId.Wood || id == ItemId.Charcoal;
@@ -60,6 +75,9 @@ namespace GameJam.Game
                 case "fire.out": return "火灭了，先添柴才能烤";
                 case "recipe.invalid": return "这个不能烤";
                 case "fireplace.level": return "壁炉还要升级才能做这个";
+                case "upgrade.max": return "已经升到最高级了"; // 〔2026-12-13 Claude 新建〕
+                case "upgrade.funds": return "冰晶不够升级";
+                case "upgrade.invalid": return "这个不能升级";
                 case "food.invalid": return "这个不能直接吃";
                 case "body.tooCold": return "身子太冷了，做不动了，先吃点东西";
                 case "game.finished": return "冬天已经过去了";

@@ -144,6 +144,27 @@ namespace GameJam.Core
         public int[] SuggestedSleepTemperatures { get; } = { 40, 42, 44, 46, 48, 50, 52, 54, 56, 60 };
         public int[] ReferenceMorningTemperatures { get; } = { 37, 38, 39, 40, 41, 42, 43, 44, 45, 48 }; // 〔2026-12-13 Claude 改〕夜损 +1 后跟着改
         public int[] ColdWaveLossBonuses { get; } = { 2, 3, 4 };
+        // 〔2026-12-13 Claude 新建〕GDD 数值总表第 11 条寒潮：第 1/2/3 次寒潮夜体温 −2/−3/−4；第 3 天起每天 25%，
+        // 不连续两晚，一局最多 3 次，连续 3 天没有就第 4 天必来。开局一次排好整局。
+        public int[] ColdWaveBodyChanges { get; } = { -20, -30, -40 };
+        public int ColdWaveFirstDay { get; set; } = 3;
+        public int ColdWaveChance { get; set; } = 25;
+        public int ColdWaveMaxCount { get; set; } = 3;
+        public int ColdWavePityDays { get; set; } = 3;
+
+        // 〔2026-12-13 Claude 新建〕GDD 数值总表第 8 条：特殊动物不再必来。室温达到需求时按这张表的概率（%），没达到 10%。
+        public IDictionary<GuestId, int> SpecialChances { get; } = new Dictionary<GuestId, int>
+        {
+            { GuestId.Rabbit, 80 }, { GuestId.RedFox, 70 }, { GuestId.Owl, 70 }, { GuestId.Wolf, 65 }, { GuestId.WhiteFox, 60 }
+        };
+        public int SpecialChanceBelowTemperature { get; set; } = 10;
+
+        /// <summary>〔2026-12-13 Claude 新建〕GDD 数值总表第 9 条：特殊动物第一次来，剧情附带的冰晶。</summary>
+        public int FirstStoryCrystals { get; set; } = 1;
+
+        /// <summary>〔2026-12-13 Claude 新建〕GDD 数值总表第 6 条：第一天便签全做完，奖励 2 冰晶 + 1 木头。</summary>
+        public int TutorialRewardCrystals { get; set; } = 2;
+        public int TutorialRewardWood { get; set; } = 1;
 
         // 〔2026-12-13 Claude 改〕Prices(...) 里只剩物品，价钱见 BaseSellPrices。
         public IReadOnlyList<GuestDef> Guests { get; } = Array.AsReadOnly(new[]

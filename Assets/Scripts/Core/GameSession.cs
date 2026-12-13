@@ -44,6 +44,13 @@ namespace GameJam.Core
     // 〔2026-12-12 Codex 改〕
     public sealed class SleepCommand : IGameCommand { }
 
+    /// <summary>〔2026-12-13 Claude 新建〕升级设施：扣冰晶（UpgradeCosts，10 / 20），等级 +1，最高 3 级，不用火柴（GDD 数值总表第 7 条）。</summary>
+    public sealed class UpgradeCommand : IGameCommand
+    {
+        public FacilityId Facility { get; }
+        public UpgradeCommand(FacilityId facility) { Facility = facility; }
+    }
+
     // 〔2026-12-12 Codex 改〕Shared by sleeping and the last paid action.
     public sealed class NightPreview
     {
@@ -132,8 +139,32 @@ namespace GameJam.Core
             var game = new GameSession(seed, config ?? new GameConfig());
             game.State.GuestRandomState = game.State.RandomState ^ 0x9E3779B9u;
             game.DrawOrdinaryGuests(game.State);
+            game.State.ColdWaveDays.AddRange(game.ScheduleColdWaves(seed)); // 〔2026-12-13 Claude 新建〕
             return game;
         }
+
+        /// <summary>
+        /// 〔2026-12-13 Claude 新建〕GDD 数值总表第 11 条：开局排好整局寒潮。第 ColdWaveFirstDay 天起每天 ColdWaveChance%，
+        /// 寒潮第二天不来，最多 ColdWaveMaxCount 次；连续 ColdWavePityDays 天没来，下一天必来。
+        /// </summary>
+        public List<int> ScheduleColdWaves(uint seed)
+        {
+            var random = new GameRandom(seed ^ 0xC01DC01Du);
+            var days = new List<int>();
+            int gap = 0;
+            bool yesterday = false;
+            for (int day = Config.ColdWaveFirstDay; day <= Config.DaysToSurvive && days.Count < Config.ColdWaveMaxCount; day++)
+            {
+                bool wave = !yesterday && (gap >= Config.ColdWavePityDays || random.NextInt(100) < Config.ColdWaveChance);
+                if (wave) { days.Add(day); gap = 0; }
+                else gap++;
+                yesterday = wave;
+            }
+            return days;
+        }
+
+        /// <summary>〔2026-12-13 Claude 新建〕第 day 天晚上是第几次寒潮（0 起），不是寒潮夜返回 −1。界面的预报、「今晚寒潮」提示读这个。</summary>
+        public int ColdWaveIndex(int day) => State.ColdWaveDays.IndexOf(day);
 
         // 〔2026-12-12 Codex 改〕Only Execute publishes the evaluated snapshot.
         public static GameSession Restore(GameState saved, GameConfig config = null)
@@ -166,6 +197,7 @@ namespace GameJam.Core
             else if (command is DayCommand day) reason = ApplyDay(next, day, log);
             else if (command is OpenWindowCommand) reason = OpenWindow(next, log);
             else if (command is TradeCommand trade) reason = Trade(next, trade, log);
+            else if (command is UpgradeCommand upgrade) reason = Upgrade(next, upgrade, log); // 〔2026-12-13 Claude 新建〕
             else reason = UnsupportedCommand;
             // 〔2026-12-12 Codex 改〕Freeze the action values before settlement.
             bool ok = reason == null;
@@ -231,28 +263,79 @@ namespace GameJam.Core
             if (!automatic && state.Day == 1 && state.MealsCookedToday < 2 &&
                 Config.ActionsPerDay - state.ActionsRemaining < 6) return "window.tutorial";
             state.TodayVisitors.AddRange(VisitorsIfOpened(state)); // 〔2026-12-12 Claude 改〕加上达标的特殊客人
+            // 〔2026-12-13 Claude 新建〕GDD 数值总表第 9 条：特殊动物第一次来，讲一段话（界面按 story.first.<客人> 弹对话框），附带冰晶。
+            foreach (var id in state.TodayVisitors)
+            {
+                if (!FindGuest(id).IsSpecial || state.MetGuests.Contains(id)) continue;
+                state.Crystals = checked(state.Crystals + Config.FirstStoryCrystals);
+                log.Add(new LogEntry("story.first." + id));
+            }
             state.WindowOpened = true;
             log.Add(new LogEntry(automatic ? "window.auto" : "window.opened"));
             return null;
         }
 
         // 〔2026-12-12 Claude 新建〕GDD 9.2：2 位普通客人，再加室温 ≥ 需求的特殊客人，按需求从高到低，最多 2 位。
+        // 〔2026-12-13 Claude 改〕GDD 数值总表第 7、8 条：窗户 Lv2 50% 多 1 位普通客人，Lv3 70% 多 1 位、成了再 40% 多 1 位；
+        // 特殊动物按概率来。概率每天清早定好（用当天的 GuestRandomState），所以开窗前的预览和真开窗一样。
         public IReadOnlyList<GuestId> VisitorsIfOpened(GameState state)
         {
             var list = new List<GuestId>(state.TodayOrdinaryGuests);
-            foreach (var guest in SpecialsAtOrBelow(state.RoomTemperature)) list.Add(guest.Id);
+            list.AddRange(ExtraOrdinaryGuests(state));
+            foreach (var guest in SpecialsIfOpened(state, state.RoomTemperature)) list.Add(guest.Id);
             return list.AsReadOnly();
         }
 
-        // 〔2026-12-12 Claude 新建〕室温已达标的特殊客人，需求从高到低，最多 MaxSpecialVisitors 位。
-        public List<GuestDef> SpecialsAtOrBelow(int roomTemperature)
+        /// <summary>〔2026-12-13 Claude 新建〕今天的第 salt 个随机数（0~99），整天不变。</summary>
+        private static int DayRoll(GameState state, int salt)
+        {
+            var random = new GameRandom(state.GuestRandomState ^ ((uint)(salt + 1) * 0x9E3779B1u));
+            random.NextUInt();
+            return random.NextInt(100);
+        }
+
+        private List<GuestId> ExtraOrdinaryGuests(GameState state)
+        {
+            var extra = new List<GuestId>();
+            int level = state.FacilityLevels[FacilityId.Window];
+            int want = 0;
+            if (level == 2 && DayRoll(state, 100) < Config.WindowLevelTwoChance) want = 1;
+            if (level >= 3 && DayRoll(state, 100) < Config.WindowLevelThreeFirstChance)
+                want = DayRoll(state, 101) < Config.WindowLevelThreeSecondChance ? 2 : 1;
+            var pool = new List<GuestId>();
+            foreach (var guest in Config.Guests)
+                if (!guest.IsSpecial && !state.TodayOrdinaryGuests.Contains(guest.Id)) pool.Add(guest.Id);
+            for (int i = 0; i < want && pool.Count > 0; i++)
+            {
+                int index = DayRoll(state, 110 + i) % pool.Count;
+                extra.Add(pool[index]);
+                pool.RemoveAt(index);
+            }
+            return extra;
+        }
+
+        /// <summary>〔2026-12-13 Claude 新建〕室温是 roomTemperature 时开窗，今天会来的特殊动物（需求从高到低，最多 2 位）。</summary>
+        private List<GuestDef> SpecialsIfOpened(GameState state, int roomTemperature)
         {
             var list = new List<GuestDef>();
             foreach (var guest in Config.Guests)
-                if (guest.IsSpecial && guest.RequiredTemperature <= roomTemperature) list.Add(guest);
+            {
+                if (!guest.IsSpecial) continue;
+                int chance = roomTemperature >= guest.RequiredTemperature
+                    ? (Config.SpecialChances.TryGetValue(guest.Id, out int c) ? c : 100)
+                    : Config.SpecialChanceBelowTemperature;
+                if (DayRoll(state, (int)guest.Id) < chance) list.Add(guest);
+            }
             list.Sort((a, b) => b.RequiredTemperature.CompareTo(a.RequiredTemperature));
             if (list.Count > MaxSpecialVisitors) list.RemoveRange(MaxSpecialVisitors, list.Count - MaxSpecialVisitors);
             return list;
+        }
+
+        // 〔2026-12-12 Claude 新建〕室温已达标的特殊客人，需求从高到低，最多 MaxSpecialVisitors 位。
+        // 〔2026-12-13 Claude 改〕改成「室温是这么多时开窗，今天会来的特殊动物」（含概率），温度计上的小纸片读这个。
+        public List<GuestDef> SpecialsAtOrBelow(int roomTemperature)
+        {
+            return SpecialsIfOpened(State, roomTemperature);
         }
 
         // 〔2026-12-12 Claude 新建〕需求比当前室温高、最低的那位特殊客人；都够了返回 null。
@@ -456,7 +539,11 @@ namespace GameJam.Core
             }
             bool burning = state.Fire >= Config.MinimumBurningFire;
             int adjustment = burning ? Config.BurningNightLossAdjustment : Config.ExtinguishedNightLossAdjustment;
-            int requested = Math.Max(0, Config.BaseNightTemperatureLoss + state.Day + state.ColdWaveBonus + adjustment);
+            // 〔2026-12-13 Claude 改〕排好的寒潮夜：夜损再 +2/+3/+4，体温再 −2/−3/−4（GDD 数值总表第 2、11 条）。
+            int wave = state.ColdWaveDays.IndexOf(state.Day);
+            int waveLoss = wave >= 0 && wave < Config.ColdWaveLossBonuses.Length ? Config.ColdWaveLossBonuses[wave] : 0;
+            if (wave >= 0) log.Add(new LogEntry($"night.coldwave.{wave + 1}"));
+            int requested = Math.Max(0, Config.BaseNightTemperatureLoss + state.Day + state.ColdWaveBonus + waveLoss + adjustment);
             state.RoomTemperature = Math.Clamp(room - requested, Config.MinRoomTemperature, Config.MaxRoomTemperature);
             loss = room - state.RoomTemperature;
             log.Add(new LogEntry($"night.loss.{loss}"));
@@ -468,6 +555,7 @@ namespace GameJam.Core
                 delta += Config.ExtinguishedNightExtraBodyChange;
                 log.Add(new LogEntry("night.fire.out"));
             }
+            if (wave >= 0 && wave < Config.ColdWaveBodyChanges.Length) delta += Config.ColdWaveBodyChanges[wave];
             log.Add(new LogEntry($"night.body.{delta}"));
             int bonus = Config.BedBodyBonusByLevel[state.FacilityLevels[FacilityId.Bed] - 1];
             log.Add(new LogEntry($"night.bed.{bonus}"));
@@ -498,8 +586,22 @@ namespace GameJam.Core
             DrawOrdinaryGuests(state);
             state.ActionsRemaining = Config.ActionsPerDay;
             log.Add(new LogEntry($"day.start.{state.Day}"));
+            if (state.ColdWaveDays.Contains(state.Day)) log.Add(new LogEntry("coldwave.tonight")); // 〔2026-12-13 Claude 新建〕
             log.Add(new LogEntry("forecast.request"));
             log.Add(new LogEntry("save.request"));
+        }
+
+        // 〔2026-12-13 Claude 新建〕GDD 数值总表第 7 条升级：10 冰晶到 2 级、20 冰晶到 3 级。窗户升级从明天的客人起生效。
+        private string Upgrade(GameState state, UpgradeCommand command, List<LogEntry> log)
+        {
+            if (!state.FacilityLevels.TryGetValue(command.Facility, out int level)) return "upgrade.invalid";
+            if (level > Config.UpgradeCosts.Length) return "upgrade.max";
+            int cost = Config.UpgradeCosts[level - 1];
+            if (state.Crystals < cost) return "upgrade.funds";
+            state.Crystals -= cost;
+            state.FacilityLevels[command.Facility] = level + 1;
+            log.Add(new LogEntry($"upgrade.{command.Facility}.{level + 1}"));
+            return null;
         }
 
         private string ApplyDay(GameState state, DayCommand command, List<LogEntry> log)
@@ -571,7 +673,7 @@ namespace GameJam.Core
             if (body <= Config.LongWinterThreshold) return "body.tooCold";
             state.BodyTemperature = Math.Min(body, Config.MaxBodyTemperature);
             SpecialsLeave(state, log); // 〔2026-12-12 Claude 改〕
-            AdvanceTutorial(state, command);
+            AdvanceTutorial(state, command, log);
             log.Add(new LogEntry("day." + command.Action));
             if (state.ActionsRemaining == 0)
             {
@@ -580,7 +682,7 @@ namespace GameJam.Core
             return null;
         }
 
-        private static void AdvanceTutorial(GameState state, DayCommand command)
+        private void AdvanceTutorial(GameState state, DayCommand command, List<LogEntry> log)
         {
             if (state.Day != 1 || state.TutorialStep >= 6) return;
             int step = state.TutorialStep;
@@ -589,6 +691,13 @@ namespace GameJam.Core
                 : step < 4 ? command.Action == DayAction.Shake
                 : command.Action == DayAction.Cook && command.Item == ItemId.Fruit;
             if (matches) state.TutorialStep++;
+            // 〔2026-12-13 Claude 新建〕GDD 数值总表第 6 条：便签全做完奖励 2 冰晶 + 1 木头。
+            if (matches && state.TutorialStep == 6)
+            {
+                state.Crystals = checked(state.Crystals + Config.TutorialRewardCrystals);
+                state.Inventory.Add(ItemId.Wood, Config.TutorialRewardWood);
+                log.Add(new LogEntry("tutorial.reward"));
+            }
         }
 
         private void Shake(GameState state, List<LogEntry> log)

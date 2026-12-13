@@ -86,7 +86,7 @@ public class SaveTests
     [Test]
     public void ReloadKeepsVisitorsUntilTheyActuallyLeave()
     {
-        var game = GameSession.NewGame(5);
+        var game = GameSession.NewGame(5, DayTests.Sure());
         game.State.Day = 2;
         game.State.RoomTemperature = 52;
         Assert.IsTrue(game.Execute(new OpenWindowCommand()).Check.Ok);
@@ -135,6 +135,20 @@ public class SaveTests
         Assert.IsFalse(data.TryRestore(out _, out _));
         data.Inventory = new int[Enum.GetValues(typeof(ItemId)).Length + 1];
         Assert.IsFalse(data.TryRestore(out _, out _));
+    }
+
+    // 〔2026-12-13 Claude 新建〕寒潮日程跟着存档走；旧档没有就补排，同一份档每次读出来一样。
+    [Test]
+    public void ColdWaveScheduleSurvivesSave()
+    {
+        var game = GameSession.NewGame(21);
+        var data = SaveData.From(game.State);
+        Assert.IsTrue(data.TryRestore(out var loaded, out _));
+        CollectionAssert.AreEqual(game.State.ColdWaveDays, loaded.State.ColdWaveDays);
+        data.ColdWaveDays = null;
+        Assert.IsTrue(data.TryRestore(out var a, out _));
+        Assert.IsTrue(data.TryRestore(out var b, out _));
+        CollectionAssert.AreEqual(a.State.ColdWaveDays, b.State.ColdWaveDays);
     }
 
     [Test]

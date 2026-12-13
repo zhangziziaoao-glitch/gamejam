@@ -366,6 +366,10 @@ namespace GameJam.Game
                 AddLine(string.Join("、", names.ToArray()) + "来过，夜里留下 " + fees + " 颗冰晶取暖费。", UiKit.Ink);
             else
                 AddLine(string.Join("、", names.ToArray()) + "来过。屋里不够暖，没人留下取暖费。", UiKit.InkSoft);
+            if (r != null) // 〔2026-12-13 Claude 新建〕GDD 数值总表第 11 条
+                foreach (LogEntry e in r.Log)
+                    if (e.Key.StartsWith("night.coldwave."))
+                        AddLine("昨夜寒潮，屋里冷得格外快。", UiKit.InkRed);
             AddLine("夜里冷了 " + loss + "°，早上屋里 " + morning.RoomTemperature + "°。", loss > 0 ? UiKit.Ink : UiKit.InkSoft);
             string feel = bodyChange > 0 ? "，睡得很暖和。" : bodyChange < 0 ? "，冷得一夜没睡好。" : "。";
             AddLine("体温 " + GameText.Body(bedBody) + " → " + GameText.Body(morning.BodyTemperature) + feel, bodyChange < 0 ? UiKit.InkRed : UiKit.Ink);
@@ -384,8 +388,12 @@ namespace GameJam.Game
                 GuestDef next = game.NextSpecialAbove(morning.RoomTemperature);
                 if (morning.Day >= cfg.DaysToSurvive)
                     AddLine("明天是最后一天了，再撑一下。", UiKit.Ink);
-                if (next != null)
-                    AddLine("明天把屋子烧到 " + next.RequiredTemperature + "°，" + GameText.Short(next) + "也会来。", UiKit.Ink);
+                // 〔2026-12-13 Claude 新建〕GDD 数值总表第 11 条：寒潮当天提示（预报按好感 / 风铃分精度，等 WinterUI 的来客板做）
+                int wave = game.ColdWaveIndex(morning.Day);
+                if (wave >= 0 && wave < cfg.ColdWaveLossBonuses.Length)
+                    AddLine("今晚寒潮，室温会额外多流失 " + cfg.ColdWaveLossBonuses[wave] + " 度。", UiKit.InkRed);
+                if (next != null) // 〔2026-12-13 Claude 改〕特殊动物按概率来，不再说「一定会来」
+                    AddLine("明天把屋子烧到 " + next.RequiredTemperature + "°，" + GameText.Short(next) + "也许会来。", UiKit.Ink);
                 else
                     AddLine("屋子够暖，明天谁都请得来。", UiKit.Ink);
             }

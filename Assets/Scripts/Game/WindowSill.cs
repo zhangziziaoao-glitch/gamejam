@@ -1119,7 +1119,25 @@ namespace GameJam.Game
                 UiKit.Play(UiKit.Sound.Refuse, 0.9f);
             }
             else
+            {
                 Gust(); // 〔2026-12-12 Claude 改〕推开窗：冷风灌进来
+                ShowFirstStory(r); // 〔2026-12-13 Claude 新建〕
+            }
+        }
+
+        /// <summary>〔2026-12-13 Claude 新建〕GDD 数值总表第 9 条：特殊动物第一次来，窗台上方飘它说的话（正式对话框等 WinterUI）。</summary>
+        private void ShowFirstStory(ExecResult r)
+        {
+            foreach (LogEntry e in r.Log)
+            {
+                GuestId id;
+                if (!e.Key.StartsWith("story.first.") || !System.Enum.TryParse(e.Key.Substring("story.first.".Length), out id))
+                    continue;
+                string line = GameText.FirstStory(id);
+                if (line != null)
+                    Toast(line + "（+" + Session.Config.FirstStoryCrystals + " 冰晶）", UiKit.Warm, new Vector2(Screen.width * 0.5f, Screen.height * 0.30f));
+                break;
+            }
         }
 
         // ---------- 〔2026-12-12 Claude 新建〕敲窗、冷风 ----------

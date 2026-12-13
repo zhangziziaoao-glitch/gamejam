@@ -19,7 +19,7 @@ public class NightTests
     [TestCase(10,60,48)]
     public void Curve(int day, int room, int morning)
     {
-        var game = GameSession.NewGame(1);
+        var game = GameSession.NewGame(1, DayTests.Calm());
         game.State.Day = day;
         game.State.Fire = 2;
         game.State.RoomTemperature = room;
@@ -34,7 +34,7 @@ public class NightTests
     [Test]
     public void TutorialThroughDawn()
     {
-        var game = GameSession.NewGame(1);
+        var game = GameSession.NewGame(1, DayTests.Calm());
         foreach (var cmd in new IGameCommand[] { new DayCommand(Fuel), new DayCommand(Fuel, Charcoal),
             new DayCommand(Shake), new DayCommand(Shake), new DayCommand(Cook,Fruit), new DayCommand(Cook,Fruit),
             new DayCommand(EatCooked,CookedFruit), new DayCommand(EatCooked,CookedFruit), // 〔2026-12-13 Claude 改〕UI #28 烤好的要自己吃
@@ -43,7 +43,7 @@ public class NightTests
         foreach (var guest in game.State.TodayVisitors) fees += game.HeatingFee(guest, 52);
         DayTests.Apply(game, new SleepCommand());
         var state = game.State;
-        Assert.AreEqual((2,8,6,49,560,10+fees), // 〔2026-12-13 Claude 改〕夜损 +1
+        Assert.AreEqual((2,8,6,49,560,12+fees), // 〔2026-12-13 Claude 改〕夜损 +1；教程奖励 +2 冰晶
             (state.Day,state.ActionsRemaining,state.Fire,state.RoomTemperature,state.BodyTemperature,state.Crystals));
         Assert.IsFalse(state.WindowOpened);
         Assert.IsEmpty(state.TodayVisitors);
@@ -75,7 +75,7 @@ public class NightTests
     [Test]
     public void SleepingWithoutFireReachesLongWinterAroundNightNine()
     {
-        var game = GameSession.NewGame(1);
+        var game = GameSession.NewGame(1, DayTests.Calm());
         int nights = 0;
         while (game.State.Ending == Ending.None)
         {
@@ -84,6 +84,45 @@ public class NightTests
         }
         Assert.AreEqual(Ending.LongWinter, game.State.Ending);
         Assert.That(nights, Is.InRange(9, 10));
+    }
+
+    // 〔2026-12-13 Claude 新建〕GDD 数值总表第 11 条：寒潮第 3 天起、不连续、最多 3 次、连续 3 天没来第 4 天必来；寒潮夜多扣。
+    [Test]
+    public void ColdWaveScheduleFollowsRules()
+    {
+        int total = 0;
+        for (uint seed = 1; seed <= 1000; seed++)
+        {
+            var days = GameSession.NewGame(seed).State.ColdWaveDays;
+            Assert.LessOrEqual(days.Count, 3);
+            total += days.Count;
+            int last = 2, prev = -10;
+            foreach (int d in days)
+            {
+                Assert.GreaterOrEqual(d, 3);
+                Assert.Greater(d - prev, 1);
+                Assert.LessOrEqual(d - last - 1, 3);
+                prev = last = d;
+            }
+            if (days.Count < 3) Assert.LessOrEqual(10 - last, 3);
+        }
+        Assert.Greater(total, 2000);
+    }
+
+    [Test]
+    public void ColdWaveNightCostsMore()
+    {
+        var calm = GameSession.NewGame(1, DayTests.Calm());
+        var cold = GameSession.NewGame(1, DayTests.Calm());
+        foreach (var g in new[] { calm, cold }) { g.State.Day = 4; g.State.Fire = 2; g.State.RoomTemperature = 45; }
+        cold.State.ColdWaveDays.Clear();
+        cold.State.ColdWaveDays.AddRange(new[] { 4, 8 });
+        DayTests.Apply(calm, new SleepCommand());
+        DayTests.Apply(cold, new SleepCommand());
+        Assert.AreEqual(calm.State.RoomTemperature - 2, cold.State.RoomTemperature);
+        Assert.AreEqual(calm.State.BodyTemperature - 20, cold.State.BodyTemperature);
+        Assert.AreEqual(1, cold.ColdWaveIndex(8));
+        Assert.AreEqual(-1, cold.ColdWaveIndex(5));
     }
 
     [Test]

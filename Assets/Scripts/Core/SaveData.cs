@@ -37,6 +37,7 @@ namespace GameJam.Core
         public GuestValue[] Affinity, BudgetSpent;
         public Purchase[] Purchases;
         public GuestId[] TodayVisitors, TodayOrdinaryGuests, MetGuests;
+        public int[] ColdWaveDays; // 〔2026-12-13 Claude 新建〕旧档没有：读的时候按随机数重排一次
 
         public static SaveData From(GameState state) => new SaveData
         {
@@ -68,6 +69,7 @@ namespace GameJam.Core
                 { guest = x.Key.Item1, item = x.Key.Item2, count = x.Value }).ToArray(),
             MetGuests = state.MetGuests.OrderBy(x => x).ToArray(),
             TodayVisitors = state.TodayVisitors.ToArray(),
+            ColdWaveDays = state.ColdWaveDays.ToArray(),
             TodayOrdinaryGuests = state.TodayOrdinaryGuests.ToArray()
         };
 
@@ -135,6 +137,9 @@ namespace GameJam.Core
             state.TodayVisitors.AddRange(TodayVisitors);
             state.TodayOrdinaryGuests.AddRange(TodayOrdinaryGuests);
             session = GameSession.Restore(state, config);
+            // 〔2026-12-13 Claude 新建〕寒潮日程：旧档没有就补排一次（排法固定，同一份档每次读出来一样）
+            if (ColdWaveDays != null) session.State.ColdWaveDays.AddRange(ColdWaveDays);
+            else session.State.ColdWaveDays.AddRange(session.ScheduleColdWaves(RandomState));
             reasonKey = null;
             return true;
         }

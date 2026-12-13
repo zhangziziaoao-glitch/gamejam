@@ -8,7 +8,7 @@ public class WindowTests
     [Test]
     public void LockedUntilTutorialAndStablePreview()
     {
-        var game = GameSession.NewGame(31);
+        var game = GameSession.NewGame(31, DayTests.Sure());
         var open = new OpenWindowCommand();
         game.State.ActionsRemaining = 3;
         Assert.AreEqual("window.tutorial", game.Check(open).ReasonKey);
@@ -46,8 +46,8 @@ public class WindowTests
     [Test]
     public void SixShakesUnlockAndDoNotRerollVisitors()
     {
-        var game = GameSession.NewGame(12);
-        var other = GameSession.NewGame(12);
+        var game = GameSession.NewGame(12, DayTests.Sure());
+        var other = GameSession.NewGame(12, DayTests.Sure());
         var open = new OpenWindowCommand();
         // 〔2026-12-12 Claude 改〕预览里前 2 位是普通客人，摇树不会换人；后面的特殊客人随室温变（火是 0，室温一路往下掉）。
         var dawn = game.State.TodayOrdinaryGuests.ToArray();
@@ -61,7 +61,7 @@ public class WindowTests
         }
         Assert.AreEqual(22, game.State.RoomTemperature);
         CollectionAssert.AreEqual(dawn, game.State.TodayOrdinaryGuests);
-        game = GameSession.Restore(game.State);
+        game = GameSession.Restore(game.State, game.Config); // 〔2026-12-13 Claude 改〕带上同一套配置
         DayTests.Apply(game, open);
         CollectionAssert.AreEqual(new[] { dawn[0], dawn[1], GuestId.Rabbit }, game.State.TodayVisitors);
         DayTests.Apply(game, new SleepCommand());
@@ -106,7 +106,7 @@ public class WindowTests
     [Test]
     public void SpecialsJoinByRoomTemperatureAndLeaveWhenCold()
     {
-        var game = GameSession.NewGame(5);
+        var game = GameSession.NewGame(5, DayTests.Sure());
         game.State.Day = 2;
         game.State.RoomTemperature = 52;
         var open = new OpenWindowCommand();
@@ -127,6 +127,86 @@ public class WindowTests
         CollectionAssert.DoesNotContain(game.State.TodayVisitors, GuestId.Owl);
         Assert.Contains(GuestId.RedFox, game.State.TodayVisitors);
         Assert.AreEqual("trade.absent", game.Check(new TradeCommand(GuestId.Owl, ItemId.Tea, true)).ReasonKey);
+    }
+
+    // 〔2026-12-13 Claude 新建〕GDD 数值总表第 8 条：特殊动物按概率来，预览和真开窗一样；500 局里兔子达标约 80%、没达标约 10%。
+    [Test]
+    public void SpecialsComeByChanceAndPreviewMatches()
+    {
+        int reached = 0, below = 0;
+        for (uint seed = 1; seed <= 500; seed++)
+        {
+            var game = GameSession.NewGame(seed);
+            game.State.Day = 2;
+            game.State.RoomTemperature = 25;
+            var open = new OpenWindowCommand();
+            var preview = game.Check(open).Preview.Visitors;
+            DayTests.Apply(game, open);
+            CollectionAssert.AreEqual(preview, game.State.TodayVisitors);
+            Assert.LessOrEqual(game.State.TodayVisitors.Count(id => game.Config.Guests.First(g => g.Id == id).IsSpecial), 2);
+            if (game.State.TodayVisitors.Contains(GuestId.Rabbit)) reached++;
+            if (game.State.TodayVisitors.Contains(GuestId.WhiteFox)) below++;
+        }
+        Assert.That(reached, Is.InRange(360, 440));
+        Assert.That(below, Is.InRange(25, 80));
+    }
+
+    // 〔2026-12-13 Claude 新建〕GDD 数值总表第 9 条：特殊动物第一次来写 story.first.<客人>、给 1 冰晶；来过以后不再有。
+    [Test]
+    public void FirstSpecialVisitTellsStoryOnce()
+    {
+        var game = GameSession.NewGame(9, DayTests.Sure());
+        game.State.Day = 2;
+        game.State.RoomTemperature = 20;
+        int before = game.State.Crystals;
+        var result = game.Execute(new OpenWindowCommand());
+        Assert.IsTrue(result.Log.Any(e => e.Key == "story.first.Rabbit"));
+        Assert.AreEqual(before + 1, game.State.Crystals);
+        DayTests.Apply(game, new SleepCommand());
+        game.State.RoomTemperature = 20;
+        result = game.Execute(new OpenWindowCommand());
+        Assert.IsTrue(result.Check.Ok);
+        Assert.IsFalse(result.Log.Any(e => e.Key.StartsWith("story.first.")));
+    }
+
+    // 〔2026-12-13 Claude 新建〕GDD 数值总表第 7 条：窗户 Lv2 50% 多 1 位普通客人，Lv3 70% 多 1 位、再 40% 多 1 位。
+    [Test]
+    public void WindowLevelAddsOrdinaryGuests()
+    {
+        int[] two = new int[3], three = new int[3];
+        for (uint seed = 1; seed <= 400; seed++)
+        {
+            foreach (int level in new[] { 2, 3 })
+            {
+                var game = GameSession.NewGame(seed, DayTests.Calm());
+                game.State.Day = 2;
+                game.State.FacilityLevels[FacilityId.Window] = level;
+                var visitors = game.Check(new OpenWindowCommand()).Preview.Visitors;
+                CollectionAssert.AllItemsAreUnique(visitors);
+                (level == 2 ? two : three)[visitors.Count - 2]++;
+            }
+        }
+        Assert.AreEqual(0, two[2]);
+        Assert.That(two[1], Is.InRange(160, 240));
+        Assert.That(three[0], Is.InRange(90, 150));
+        Assert.That(three[2], Is.InRange(80, 145));
+    }
+
+    // 〔2026-12-13 Claude 新建〕GDD 数值总表第 7 条：升级 10 / 20 冰晶，最高 3 级，不用火柴。
+    [Test]
+    public void UpgradeCostsCrystalsAndCapsAtThree()
+    {
+        var game = GameSession.NewGame(1);
+        game.State.Crystals = 30;
+        var up = new UpgradeCommand(FacilityId.Bed);
+        Assert.IsFalse(game.Check(up).CostsAction);
+        DayTests.Apply(game, up);
+        Assert.AreEqual((2, 20), (game.State.FacilityLevels[FacilityId.Bed], game.State.Crystals));
+        DayTests.Apply(game, up);
+        Assert.AreEqual((3, 0), (game.State.FacilityLevels[FacilityId.Bed], game.State.Crystals));
+        Assert.AreEqual("upgrade.max", game.Check(up).ReasonKey);
+        Assert.AreEqual("upgrade.funds", game.Check(new UpgradeCommand(FacilityId.Tree)).ReasonKey);
+        Assert.AreEqual(8, game.State.ActionsRemaining);
     }
 
     [TestCase(-1,0)]

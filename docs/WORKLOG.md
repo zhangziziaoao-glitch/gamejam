@@ -19,6 +19,12 @@
 
 ## 日志
 
+### 2026-12-13 · Claude（#55 第 5~9、11 条 + 教程奖励）
+- **本次做了**：`UpgradeCommand`（main 原来没有升级命令）；窗户 Lv2/Lv3 多来普通客人；特殊动物按概率来（每天清早定好，预览和真开窗一致）；特殊动物第一次来 `story.first.<客人>` +1 冰晶、窗台飘它那句话；寒潮开局排好整局（存档里存，旧档补排），寒潮夜多扣，日记写「今晚寒潮」「昨夜寒潮」；教程做完 +2 冰晶 +1 木头。第 5 条、第 7 条里壁炉/床/树的数核对过和 main 一样。老测试用固定配置 `DayTests.Sure()` / `Calm()`（特殊动物必来 / 不来、无寒潮），新加 7 个测试；87 个全过，编译通过。
+- **分支 / 最后提交**：`main`
+- **下一步**：沃克巴蒂按 T06c 第 6 部分验收；Claude 接着写第 3 条交易随机剧情、第 10 条五件特殊道具，再做 #61、#59。
+- **坑和注意事项**：第 9 条「+1 好感或 +1 冰晶」：main 没有涨好感的地方，先给 +1 冰晶（`FirstStoryCrystals`），要换成好感跟 Claude 说。WinterUI 若有自己的升级 / 寒潮 / 好感 Core，合并时以 main 的命令和存档字段为准。
+
 ### 2026-12-13 · Claude（#55 第 1、2 条：夜间结算）
 - **本次做了**：夜损 5 + 天数；夜间体温按睡前室温五档 + 火灭再 −1（`GameConfig.NightBodyChanges`、`ExtinguishedNightExtraBodyChange`，删了 `Warm/Cool/ExtinguishedNightBodyChange`）；参考曲线 `ReferenceNightLosses` / `ReferenceMorningTemperatures` 跟着改；火灭写日志 `night.fire.out`，`DayHud` 日记改读它。改了 5 个旧测试的期望，新加分档 9 例 + 「只睡觉不烧火」一局；80 个全过，编译通过。
 - **分支 / 最后提交**：`main`
