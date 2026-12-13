@@ -126,7 +126,7 @@
 5. **第 8 条特殊动物概率**、**第 9 条首次出现剧情**、**第 3 条交易随机剧情**（对话框：木牌底 + 毛笔字，点一下继续）。
 6. **第 10 条五件特殊道具** + 背包「食材 / 特殊」两页。
 7. **第 6 条教程**：外婆便签的任务和数字照表改；教程奖励 2 冰晶 + 1 木头。
-**图已经有了**（〔2026-12-13 Claude 新建〕UI #56）：对话框 `Assets/Art/UI/ui_dialog.png`（用 `UiKit.Nine(rect, tex, new Vector4(40, 40, 40, 40), k)` 画，字用 `UiKit.Font`，左边可以放说话客人的小头像，右下角一个小三角「点一下继续」）；五件道具 `Assets/Art/Items/special_handwarmer`（暖手炉）、`special_shutter`（护窗板）、`special_premiumtea`（高级茶）、`special_windchime`（风铃）、`special_lampoil`（夜灯油）。前两张是新文件：在 Unity 里点一下 Refresh 生成 `.meta` 后一起提交；后三张是原地换图，`.meta` 不变。
+**图已经有了**（〔2026-12-13 Claude 新建〕UI #56）：对话框 `Assets/Art/UI/ui_dialog.png`（用 `UiKit.Nine(rect, tex, new Vector4(40, 40, 40, 40), k)` 画，字用 `UiKit.Font`，左边可以放说话客人的小头像，右下角一个小三角「点一下继续」；〔2026-12-13 Claude 改〕UI #63：**位置在物品栏正上方一点**——底边 = 物品栏顶边往上 16（×`UiKit.Scale`），水平居中、宽不超过物品栏；不能压住物品栏、餐铃、温度计、右边交易窗口，截图验）；五件道具 `Assets/Art/Items/special_handwarmer`（暖手炉）、`special_shutter`（护窗板）、`special_premiumtea`（高级茶）、`special_windchime`（风铃）、`special_lampoil`（夜灯油）。前两张是新文件：在 Unity 里点一下 Refresh 生成 `.meta` 后一起提交；后三张是原地换图，`.meta` 不变。
 改完一条，把 GDD 后面对应的小节也改成一样的数，并在那里标 `〔2026-12-13 沃克巴蒂 改〕`。拿不准的（例如「回复 +3」是 +3 还是 +3.0 度）先问 Claude。
 
 ## 第 5 部分：缺图的（〔2026-12-13 Claude 新建〕）
