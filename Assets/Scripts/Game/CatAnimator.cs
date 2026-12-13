@@ -39,6 +39,18 @@ namespace GameJam.Game
         [Tooltip("睡在床上的位置：床那块点击区外接框里的比例（0,0 = 左下，1,1 = 右上）。默认在被子中间、头靠枕头")]
         public Vector2 bedSpot = new Vector2(0.62f, 0.5f);
 
+        [Header("影子（UI #24）")]
+        [Tooltip("脚下那块影子的贴图：Assets/Art/Views/view_shadow.png（窗台货物底下那张）。没挂就不画影子")]
+        public Sprite shadowSprite;
+        [Tooltip("影子宽 = 猫身宽 × 这个数；高 = 猫身高 × 另一个数〔2026-12-13 沃克巴蒂 新建〕")]
+        public float shadowWidthOfCat = 0.8f;
+        public float shadowHeightOfCat = 0.25f;
+        [Tooltip("影子颜色：贴图 view_shadow.png 本身已经是深棕 + 羽化的半透明椭圆，这里只用白色乘它的透明度（和窗台货物脚下的影子一样）。再压一层深棕会暗到落在木地板上看不出来")]
+        [System.NonSerialized] // 不读场景里存的值：之前存的是压暗的深棕 (0.12,0.08,0.05,0.35)，乘上贴图后落在木地板上完全看不见
+        public Color shadowColor = new Color(1f, 1f, 1f, 0.9f);
+        [Tooltip("睡觉 / 蜷成一团时影子缩小到这个比例；跳起来时再按高度变小变淡")]
+        public float shadowSleepScale = 0.7f;
+
         public Face Facing { get; private set; }
 
         /// <summary>正在跳上床 / 起身跳下床：这时候不处理房间里的点击。</summary>
@@ -78,11 +90,78 @@ namespace GameJam.Game
             get { return controller != null ? controller.player : transform; }
         }
 
+        // 〔2026-12-13 沃克巴蒂 新建〕UI #24：脚下的影子。跟着猫走，排序在猫下面、地板上面。
+        private SpriteRenderer _shadow;
+        private float _shadowBaseW;
+        private float _shadowBaseH;
+        private Vector3 _shadowRest; // 猫站在地上时影子所在的位置（猫的脚下）
+
         private void Awake()
         {
             if (target != null)
                 _baseOrder = target.sortingOrder;
             _lastPos = Player.position;
+            BuildShadow();
+        }
+
+        /// <summary>〔2026-12-13 沃克巴蒂 新建〕UI #24：在猫脚下建一个子物体画椭圆影子。没挂贴图就什么都不做。</summary>
+        private void BuildShadow()
+        {
+            if (shadowSprite == null || target == null)
+                return;
+            GameObject go = new GameObject("CatShadow");
+            go.transform.SetParent(Player, false);
+            _shadow = go.AddComponent<SpriteRenderer>();
+            _shadow.sprite = shadowSprite;
+            _shadow.color = shadowColor;
+            // 猫按脚底线排序，影子排在猫的紧下面一层：地板上面、猫下面
+            _shadow.sortingLayerID = target.sortingLayerID;
+            _shadow.sortingOrder = target.sortingOrder - 1;
+            // 影子大小：宽 = 猫身宽 × 0.8，高 = 猫身高 × 0.25（都用世界单位，再换成本地缩放）
+            Bounds b = target.bounds;
+            _shadowBaseW = b.size.x * shadowWidthOfCat;
+            _shadowBaseH = b.size.y * shadowHeightOfCat;
+            Vector2 unit = shadowSprite.bounds.size;
+            Vector3 parentScale = Player.lossyScale;
+            go.transform.localScale = new Vector3(
+                _shadowBaseW / (unit.x * Mathf.Max(0.0001f, parentScale.x)),
+                _shadowBaseH / (unit.y * Mathf.Max(0.0001f, parentScale.y)), 1f);
+            // 贴在脚底：猫的精灵原点在脚底附近，影子中心放在脚底线上
+            _shadowRest = go.transform.localPosition;
+        }
+
+        /// <summary>〔2026-12-13 沃克巴蒂 新建〕UI #24：每帧把影子摆到猫脚下；睡觉缩小、跳起来变小变淡。</summary>
+        private void UpdateShadow()
+        {
+            if (_shadow == null || target == null)
+                return;
+            float scale = 1f;
+            float alpha = shadowColor.a;
+            if (_mode == Mode.Lying || _mode == Mode.LieDown || _mode == Mode.GetUp)
+            {
+                // 躺着 / 蜷成一团：影子小一点；跳起来那一下再按离地高度变小变淡
+                scale = shadowSleepScale;
+                float lift = Mathf.Max(0f, Player.position.y - _to.y);
+                float k = Mathf.Clamp01(lift / Mathf.Max(0.0001f, target.bounds.size.y * 0.22f));
+                scale *= Mathf.Lerp(1f, 0.55f, k);
+                alpha *= Mathf.Lerp(1f, 0.45f, k);
+            }
+            Vector3 parentScale = Player.lossyScale;
+            Vector2 unit = shadowSprite.bounds.size;
+            _shadow.transform.localScale = new Vector3(
+                _shadowBaseW * scale / (unit.x * Mathf.Max(0.0001f, parentScale.x)),
+                _shadowBaseH * scale / (unit.y * Mathf.Max(0.0001f, parentScale.y)), 1f);
+            Color c = shadowColor;
+            c.a = alpha;
+            _shadow.color = c;
+            _shadow.sortingOrder = target.sortingOrder - 1;
+            // 影子的位置：猫跳起来时留在地上（跟着 _to 那一层），不跟着猫一起抬高
+            if (_mode == Mode.LieDown || _mode == Mode.GetUp)
+            {
+                Vector3 ground = Player.position;
+                ground.y = Mathf.Min(Player.position.y, _to.y);
+                _shadow.transform.position = new Vector3(ground.x, ground.y, Player.position.z);
+            }
         }
 
         /// <summary>转向某一点（站到交互点跟前时面朝物件）：上下差得多就朝上 / 朝下，否则侧面。</summary>
@@ -177,6 +256,7 @@ namespace GameJam.Game
             if (_mode != Mode.Normal)
             {
                 StepBed(dt, p);
+                UpdateShadow(); // 〔2026-12-13 沃克巴蒂 新建〕UI #24
                 return;
             }
 
@@ -227,6 +307,7 @@ namespace GameJam.Game
             }
             if (s != null)
                 target.sprite = s;
+            UpdateShadow(); // 〔2026-12-13 沃克巴蒂 新建〕UI #24
         }
 
         private void StepBed(float dt, Transform p)
@@ -278,6 +359,7 @@ namespace GameJam.Game
             }
             if (s != null)
                 target.sprite = s;
+            UpdateShadow(); // 〔2026-12-13 沃克巴蒂 新建〕UI #24
         }
 
         /// <summary>从 _from 跳到 _to：中间抬高一点，面朝要去的那边。</summary>

@@ -903,6 +903,8 @@ public static class GreyboxSceneBuilder
             catAnim.upWalk = LoadCatFrames("up_walk", CatCleanWalk);
             catAnim.upReach = LoadCatFrames("up_reach");
             catAnim.upShake = LoadCatFrames("up_shake");
+            // 〔2026-12-13 沃克巴蒂 新建〕UI #24：猫脚下的影子，用窗台货物底下那张 view_shadow.png
+            catAnim.shadowSprite = AssetDatabase.LoadAssetAtPath<Sprite>(ViewDir + "/view_shadow.png");
             if (catAnim.downIdle.Length > 0)
                 playerRenderer.sprite = catAnim.downIdle[0]; // 开局面朝玩家
         }
