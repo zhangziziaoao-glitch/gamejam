@@ -304,8 +304,19 @@ namespace GameJam.Game
                 w.delay = !preview && i == _front ? 0.15f : 0.5f + 0.7f * entering;
                 entering++;
             }
+            // 〔2026-12-13 Claude 改〕用户：「动物客人出场全部统一为从右侧滑动出现，包括第一次点击出场」——
+            // 开窗时原来站在雪地里的那位走到窗口前，也先挪到右边窗柱后面再滑进来（不从左边雪地斜穿过来）
+            if (!preview && _front >= 0 && _front < _walkers.Count && !_walkers[_front].fresh && oldFront != FrontGuest)
+                EnterFromRight(_walkers[_front], 0.15f);
             if (oldFront != FrontGuest)
                 _goodsFade = 0f;
+        }
+
+        /// <summary>〔2026-12-13 Claude 新建〕让这位从右边窗柱后面滑到窗口前（所有走到窗口前的客人都这样进来）。</summary>
+        private void EnterFromRight(Walker w, float delay)
+        {
+            w.pos = new Vector3(enterX + frontSlot.z * 0.3f, frontSlot.y, frontSlot.z);
+            w.delay = delay;
         }
 
         /// <summary>第 i 位在排队的人里排第几（窗口前那位不算）。</summary>
@@ -334,6 +345,7 @@ namespace GameJam.Game
                 return;
             _front = i;
             Retarget();
+            EnterFromRight(_walkers[i], 0.05f); // 〔2026-12-13 Claude 改〕点排队的客人：他也从右边滑进来，不从雪地里斜穿
             _goodsFade = 0f;
             UiKit.Play(UiKit.Sound.Select, 0.7f);
         }

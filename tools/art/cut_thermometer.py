@@ -61,7 +61,13 @@ def build():
     dist = np.abs(c - PAPER).max(axis=2)
     mx, mn = c.max(axis=2), c.min(axis=2)
     sat = (mx - mn) / np.maximum(mx, 1)
-    body = ((sat > 0.28) & (mx < 235)) | (mx < 90)            # 木头和墨线
+    # 〔2026-12-13 Claude 改〕用户试玩：「温度计没扣干净」——右边那条排线投影（细墨线 + 白纸）被当成了框。
+    # 墨线只要粗的（框的轮廓线），细的排线开运算去掉；投影不再从原图抠，改成按框的形状自己生成一块柔和的暗影
+    dark = ndimage.binary_opening(mx < 90, iterations=2)
+    body = ((sat > 0.28) & (mx < 235)) | dark                 # 木头和粗墨线
+    # 排线投影只在框的右边：右半边再做一次开运算，把一根根细排线整条去掉（左半边框边有淡色高光，开运算会咬坏，不动）
+    half = body.shape[1] // 2
+    body[:, half:] = ndimage.binary_opening(body, iterations=3)[:, half:]
     body = ndimage.binary_closing(body, iterations=4)
     body = ndimage.binary_fill_holes(body)
     body = ndimage.binary_opening(body, iterations=2)
@@ -69,9 +75,22 @@ def build():
     if n > 1:
         sizes = ndimage.sum(np.ones_like(lab), lab, range(1, n + 1))
         body = lab == (int(np.argmax(sizes)) + 1)
+    # 〔2026-12-13 Claude 改〕右边每一行：框的黑轮廓线以外一律不要（剩下的白渣都是投影纸）
+    for y in range(body.shape[0]):
+        xs = np.nonzero(dark[y, half:] & body[y, half:])[0]
+        if len(xs):
+            body[y, half + xs.max() + 2:] = False
+    band = body & ~ndimage.binary_erosion(body, iterations=14)  # 右边外沿一圈里发白的纸渣也去掉
+    pale = (mx > 150) & (sat < 0.4)
+    band[:, :half] = False
+    body &= ~ndimage.binary_dilation(band & pale, iterations=1)
+    body = ndimage.binary_opening(body, iterations=1)
+    lab, n = ndimage.label(body)                              # 按行裁完会剩几粒孤岛，只留最大那块
+    if n > 1:
+        body = lab == (int(np.argmax(ndimage.sum(np.ones_like(lab), lab, range(1, n + 1)))) + 1)
+    body = ndimage.binary_fill_holes(ndimage.binary_closing(body, iterations=2))   # 裁出来的针眼小洞补上
     soft = ndimage.gaussian_filter(ndimage.binary_erosion(body, iterations=1).astype(np.float64), 1.0)
-    lum = c.mean(axis=2)
-    shade = np.clip((PAPER.mean() - lum) / 90.0, 0.0, 0.55) * (dist > 8)   # 投影：比纸暗多少就多不透明
+    shade = ndimage.gaussian_filter(ndimage.shift(body.astype(np.float64), (10, 8), order=0), 6.0) * 0.45   # 〔2026-12-13 Claude 改〕往右下的柔影
     alpha = np.maximum(soft, shade * (1.0 - soft))
     rgb = np.where(body[..., None], c, np.array([40.0, 28.0, 22.0]))   # 框外半透明的地方用深色，不带出纸色白边
     out = np.dstack([np.clip(rgb, 0, 255), alpha * 255.0]).round().astype(np.uint8)

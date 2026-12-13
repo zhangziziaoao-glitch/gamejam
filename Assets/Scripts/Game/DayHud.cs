@@ -683,6 +683,9 @@ namespace GameJam.Game
         private const float ThermoBulbY = 815.5f, ThermoHeadX = 257f;
         private const float ThermoNailX = 182f, ThermoNailY = 99f;        // 顶上那颗钉子（晃的时候绕着它转）
         private const float ThermoNumberY = 884f;                         // 红泡下面那块空白，写现在几度
+        private const float ThermoSmallH = 240f, ThermoBigH = 620f;       // 〔2026-12-13 Claude 新建〕缩小、放大时的高（1080 高的屏幕上）
+        private bool _thermoBig;
+        private float _thermoOpenT;
         private static readonly Color MercuryRed = new Color(0.86f, 0.12f, 0.09f, 1f);   // 和图里画好的红泡一个颜色
         private static readonly Color MercuryLight = new Color(1f, 0.55f, 0.45f, 0.8f);
         private static Vector3[] _frostSpots;
@@ -701,8 +704,22 @@ namespace GameJam.Game
                 DrawThermometerBoard(game, st, s);
                 return;
             }
-            float k = 620f * s / ThermoH;
-            Rect img = new Rect(14f * s, 196f * s, ThermoW * k, ThermoH * k);
+            // 〔2026-12-13 Claude 改〕用户：「室温温度计常驻缩小状态，点击后放大，再次点击缩小，在左上角（体温下面）」。
+            // 平时缩成 240 高挂在体温牌下面，点一下 0.25 秒长到 620，再点缩回去；字号跟着一起缩放
+            _thermoOpenT = Mathf.MoveTowards(_thermoOpenT, _thermoBig ? 1f : 0f, Time.unscaledDeltaTime / 0.25f);
+            float te = _thermoOpenT * _thermoOpenT * (3f - 2f * _thermoOpenT);
+            float k = Mathf.Lerp(ThermoSmallH, ThermoBigH, te) * s / ThermoH;
+            float fk = k / (ThermoBigH * s / ThermoH);   // 字号比例：放大时 1
+            Rect img = new Rect(14f * s, 198f * s, ThermoW * k, ThermoH * k);
+            Event ev = Event.current;
+            if (ev.type == EventType.MouseDown && ev.button == 0 && img.Contains(ev.mousePosition))
+            {
+                _thermoBig = !_thermoBig;
+                UiKit.Play(UiKit.Sound.Tap, 0.5f, _thermoBig ? 1.15f : 0.95f);
+                ev.Use();
+            }
+            if (!_thermoBig && _thermoOpenT < 0.01f && img.Contains(ev.mousePosition))
+                UiKit.Glow(new Rect(img.x - 10f * s, img.y - 10f * s, img.width + 20f * s, img.height + 20f * s), UiKit.Warm, 0.35f);   // 鼠标放上去微微发亮：能点
             Vector2 nail = new Vector2(img.x + ThermoNailX * k, img.y + ThermoNailY * k);
             float since = Time.time - UiKit.GustAt;
             float swing = since >= 0f && since < 3f ? 5f * Mathf.Exp(-since * 1.5f) * Mathf.Sin(since * 8f) : 0f;
@@ -730,7 +747,7 @@ namespace GameJam.Game
                 DrawThermoFrost(img, k, Mathf.Clamp01(frost));
 
             GUI.Label(new Rect(img.x + 100f * k, img.y + (ThermoNumberY - 26f) * k, 172f * k, 52f * k), Mathf.RoundToInt(_shownRoom) + "°",
-                UiKit.Text(Mathf.RoundToInt(24f * s), UiKit.Ink, TextAnchor.MiddleCenter, true));
+                UiKit.Text(Mathf.RoundToInt(Mathf.Max(12f, 24f * s * fk)), UiKit.Ink, TextAnchor.MiddleCenter, true));
 
             // 外婆建议的睡前室温：一根红线系在玻璃管上，结头垂两根线头
             int want = RoomActions.SuggestedSleep(game.Config, st.Day);
@@ -782,7 +799,7 @@ namespace GameJam.Game
                 if (sp != null)
                     UiKit.DrawSpritePart(new Rect(head.x + head.width * 0.11f, head.y + head.height * 0.08f, head.width * 0.78f, head.height * 0.78f), sp, new Rect(0.12f, 0.52f, 0.76f, 0.48f), tint);
                 else
-                    GUI.Label(head, GameText.Short(g).Substring(0, 1), UiKit.Text(Mathf.RoundToInt(16f * s), UiKit.Ink, TextAnchor.MiddleCenter, true));
+                    GUI.Label(head, GameText.Short(g).Substring(0, 1), UiKit.Text(Mathf.RoundToInt(Mathf.Max(9f, 16f * s * fk)), UiKit.Ink, TextAnchor.MiddleCenter, true));
                 UiKit.Dot(new Rect(head.center.x - 4f * k, head.y - 1f * k, 8f * k, 8f * k), new Color(0.35f, 0.33f, 0.32f, 1f)); // 钉子
                 if (head.Contains(m))
                     tip = GuestTip(g, st, here, reached, joining);
