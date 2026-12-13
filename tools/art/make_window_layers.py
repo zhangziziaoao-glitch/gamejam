@@ -42,7 +42,7 @@ FOREST_BASE_SRC = 266               # 原图里林子脚下那一行：往下是
 GROUND_FADE = 22                    # 雪地层顶边渐隐多少像素
 
 DRIFT_Y = 236                       # 雪堆顶边大概在画面哪一行（排队客人的胸口以下藏在后面）
-DRIFT_SRC = (300, 330, 586, 420)    # 雪堆的雪取原图窗外近处这块雪地
+DRIFT_SRC = (300, 330, 580, 420)    # 雪堆的雪取原图窗外近处这块雪地〔2026-12-13 Claude 改：586 → 580，原来右边 3 列是窗框的黑边，铺开成一根根黑桩〕
 
 SILL_TOP = 369                      # 台面后沿在画面哪一行（盖住原来窗台木板的前脸）
 VANISH_X = 413                      # 透视中心（窗洞正中）
@@ -118,7 +118,8 @@ def drift(bg):
     t = yy - MARGIN - top[None, :]                             # 顶边往下多少像素
     u = (xx * 0.9) % sw
     v = np.clip(t * 0.8 + 8, 0, sh_ - 1)
-    tex = cv2.remap(src, u.astype(np.float32), v.astype(np.float32), cv2.INTER_LINEAR)
+    # 〔2026-12-13 Claude 改〕BORDER_WRAP：铺到接缝处插值取回第一列，原来默认取黑色，雪堆上一道黑竖线（用户：「黑的这个竖线」）
+    tex = cv2.remap(src, u.astype(np.float32), v.astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_WRAP)
     # 体积：顶上一圈亮边；亮边下面一道蓝灰的影子（雪包往下弯过去），再往下慢慢转蓝灰
     rim = np.clip(1 - t / 5, 0, 1)[..., None]
     band = (np.exp(-((t - 12) / 7) ** 2))[..., None]
