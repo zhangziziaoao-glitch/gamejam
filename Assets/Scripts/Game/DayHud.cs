@@ -230,6 +230,9 @@ namespace GameJam.Game
                     _fuelsToday++;
                 else if (e.Key == "day.Shake")
                     _shakesToday++;
+                // 〔2026-12-12 Codex 改〕只在实际寒潮结算播放，预览、预报和日记重绘均不触发。
+                else if (e.Key.StartsWith("night.coldwave."))
+                    UiKit.Play(UiKit.Sound.ColdWave, 0.8f);
             }
             // StateChanged 先到，日记已经按粗略的数开了；这里用日志（取暖费、炉火灭没灭）和夜里预览重写成准确的
             if (r.Check.Preview != null && r.Check.Preview.Night != null && _phase != Phase.None)

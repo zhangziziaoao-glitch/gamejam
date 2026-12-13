@@ -88,7 +88,8 @@ namespace GameJam.Game
             Knock, // 〔2026-12-12 Claude 新建〕
             Gust,
             Wipe,
-            Bell // 〔2026-12-13 Claude 新建〕窗台上的餐铃（没有音效文件，运行时合成一声「叮」）
+            Bell, // 〔2026-12-13 Claude 新建〕窗台上的餐铃（没有音效文件，运行时合成一声「叮」）
+            TreeShake, TeaBoil, ColdWave
         }
 
         /// <summary>
@@ -124,6 +125,21 @@ namespace GameJam.Game
         }
 
         private AudioSource _source;
+        // 〔2026-12-12 Codex 改〕长音效独立播放，避免按钮变调或连续操作叠响。
+        private AudioSource _tea, _tree, _coldWave;
+
+        private void PlayEffect(ref AudioSource track, AudioClip clip, float volume)
+        {
+            if (!track)
+            {
+                track = _source.gameObject.AddComponent<AudioSource>();
+                track.playOnAwake = false;
+                track.spatialBlend = 0f;
+            }
+            track.clip = clip;
+            track.volume = volume;
+            track.Play();
+        }
 
         public static UiKit Current { get; private set; }
 
@@ -205,6 +221,12 @@ namespace GameJam.Game
             AudioClip clip = kit.Clip(sound);
             if (clip == null)
                 return;
+            switch (sound)
+            {
+                case Sound.TreeShake: kit.PlayEffect(ref kit._tree, clip, volume); return;
+                case Sound.TeaBoil: kit.PlayEffect(ref kit._tea, clip, volume); return;
+                case Sound.ColdWave: kit.PlayEffect(ref kit._coldWave, clip, volume); return;
+            }
             kit._source.pitch = pitch;
             kit._source.PlayOneShot(clip, volume);
         }
@@ -223,6 +245,9 @@ namespace GameJam.Game
                 case Sound.Drop: return drop;
                 case Sound.Knock: return knock;
                 case Sound.Gust: return gust;
+                case Sound.ColdWave: return Resources.Load<AudioClip>("Winter/cold_wave");
+                case Sound.TreeShake: return Resources.Load<AudioClip>("Winter/tree_shake");
+                case Sound.TeaBoil: return Resources.Load<AudioClip>("Winter/tea_boil");
                 case Sound.Wipe: return wipe;
                 case Sound.Bell: return BellClip();
                 default: return null;

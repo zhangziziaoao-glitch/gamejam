@@ -192,8 +192,14 @@ namespace GameJam.Game
             }
             else
             {
-                UiKit.Play(UiKit.Sound.Wood, 0.6f, 1.4f);
-                UiKit.Play(UiKit.Sound.Coin, 0.35f, 0.7f);
+                // 〔2026-12-12 Codex 改〕只替换煮茶成功的声音。
+                if (item == ItemId.Tea)
+                    UiKit.Play(UiKit.Sound.TeaBoil, 0.55f);
+                else
+                {
+                    UiKit.Play(UiKit.Sound.Wood, 0.6f, 1.4f);
+                    UiKit.Play(UiKit.Sound.Coin, 0.35f, 0.7f);
+                }
                 _steam = 1f;
                 _steamAt = item == ItemId.Tea ? new Vector2(ImgRect(kettle).center.x, ImgRect(kettle).y) : new Vector2(fb.center.x, fb.y);
                 // 〔2026-12-13 Claude 改〕UI #28：烤好的进背包上排；第一天第一次烤完提示怎么吃

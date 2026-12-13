@@ -160,8 +160,15 @@ namespace GameJam.Game
                 fireSource.Play();
             if (windSource != null && windSource.clip != null)
                 windSource.Play();
-            if (bgmSource != null && bgmSource.clip != null)
-                bgmSource.Play();
+            // 〔2026-12-12 Codex 改〕全程复用场景音乐轨，切换视角不重播。
+            if (bgmSource != null)
+            {
+                var music = Resources.Load<AudioClip>("Winter/winter_music");
+                if (music) bgmSource.clip = music;
+                bgmSource.loop = true;
+                bgmSource.ignoreListenerPause = true;
+                if (bgmSource.clip && !bgmSource.isPlaying) bgmSource.Play();
+            }
         }
 
         private void OnDestroy()

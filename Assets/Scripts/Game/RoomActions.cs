@@ -232,7 +232,7 @@ namespace GameJam.Game
             }
             _shakeT = 0f;
             _shakeDone = false;
-            UiKit.Play(UiKit.Sound.Select, 0.7f, 0.75f); // 树枝沙沙一下
+            UiKit.Play(UiKit.Sound.TreeShake, 0.7f); // 〔2026-12-12 Codex 改〕摇树
             if (controller.cat != null)
                 controller.cat.Play(CatAnimator.Act.Shake, shakeSeconds); // 〔2026-12-12 Claude 新建〕猫抱住树摇
             SpawnSnow(); // 〔2026-12-12 Claude 新建〕枝头的雪抖下来

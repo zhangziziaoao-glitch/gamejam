@@ -200,6 +200,7 @@ namespace GameJam.Game
         {
             _dragging = false;
             _pressed = false;
+            _dialog.Clear();
             _confirmOpen = false; // 〔2026-12-12 Claude 新建〕
         }
 
@@ -222,6 +223,17 @@ namespace GameJam.Game
                 return;
             if (UiKit.Modal)
                 return;
+            if (_dialog.Count != 0)
+            {
+                bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+                if (Input.GetKeyDown(KeyCode.LeftBracket) || Input.GetKeyDown(KeyCode.RightBracket) ||
+                    Input.GetKeyDown(KeyCode.LeftParen) || Input.GetKeyDown(KeyCode.RightParen) ||
+                    (shift && (Input.GetKeyDown(KeyCode.Alpha9) || Input.GetKeyDown(KeyCode.Alpha0))))
+                    _dialog.Clear();
+                else if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return))
+                    _dialog.Dequeue();
+                return;
+            }
             HandleMouse(s);
         }
 
@@ -592,7 +604,7 @@ namespace GameJam.Game
             {
                 SpriteRenderer r = goods[i];
                 SpriteRenderer sh = i < shadows.Length ? shadows[i] : null;
-                bool on = i < _shown.Count;
+                bool on = _dialog.Count == 0 && i < _shown.Count;
                 Sprite sp = on ? ItemSprite(_shown[i]) : null;
                 bool lifted = on && _dragging && _dragBuy && _dragItem == _shown[i];
                 if (r != null)
@@ -807,8 +819,10 @@ namespace GameJam.Game
             {
                 int change = r.Check.Preview.CrystalChange;
                 string what = cmd.Quantity > 1 ? ItemNames[(int)cmd.Item] + " ×" + cmd.Quantity + "  " : "";
-                string story = TradeStoryLine(s, r, def); // 〔2026-12-13 Claude 新建〕GDD 数值总表第 3 条随机剧情，接在价钱下面
-                Toast(what + (change >= 0 ? "+" : "") + change + " 冰晶" + (story != null ? "\n" + story : ""), change >= 0 ? UiKit.Warm : new Color(0.85f, 0.92f, 1f), gui);
+                string story = TradeStoryLine(s, r, def); // 〔2026-12-13 Claude 新建〕GDD 数值总表第 3 条随机剧情，成交金额放在纸框标题
+                string receipt=what+(change>=0?"+":"")+change+" 冰晶";
+                if(story!=null) _dialog.Enqueue((ShortName(def)+"   "+receipt,story));
+                else Toast(receipt,change>=0?UiKit.Warm:new Color(.85f,.92f,1),gui);
                 // 〔2026-12-12 Claude 改〕「叮」改由飞进冰晶牌的冰晶一颗颗响（DayHud）；这里只是东西落下
                 UiKit.Play(UiKit.Sound.Drop, 0.7f, change >= 0 ? 1.15f : 0.95f);
             }
@@ -819,7 +833,7 @@ namespace GameJam.Game
             }
         }
 
-        /// <summary>〔2026-12-13 Claude 新建〕成交日志里有 story.trade.* 就换成一句话；没有返回 null。正式对话框（ui_dialog.png）等 WinterUI。</summary>
+        /// <summary>〔2026-12-13 Claude 新建〕成交日志里有 story.trade.* 就换成一句话；没有返回 null。交给窗台对话框显示。</summary>
         private static string TradeStoryLine(GameSession s, ExecResult r, GuestDef def)
         {
             foreach (LogEntry e in r.Log)
@@ -922,6 +936,13 @@ namespace GameJam.Game
             float sc = UiKit.Scale;
             Vector2 mouse = Event.current.mousePosition;
 
+            if (_dialog.Count > 0)
+            {
+                DrawBar(s,sc,new Vector2(-100,-100));
+                DrawGust(sc);
+                DrawDialogue(sc);
+                return;
+            }
             if (!state.WindowOpened)
             {
                 DrawWaitingNames(s, sc, mouse);
@@ -1192,7 +1213,31 @@ namespace GameJam.Game
             }
         }
 
-        /// <summary>〔2026-12-13 Claude 新建〕GDD 数值总表第 9 条：特殊动物第一次来，窗台上方飘它说的话（正式对话框等 WinterUI）。</summary>
+        // 首次来访和成交剧情共用队列。
+        // 〔2026-12-12 Codex 改〕#56 #63 文本队列与已结算的交易、奖励分离。
+        readonly Queue<(string speaker,string body)> _dialog = new Queue<(string,string)>();
+        Texture2D _dialogPaper;
+        void DrawDialogue(float sc)
+        {
+            var line = _dialog.Peek();
+            Rect bar = UiKit.BarRect();
+            var style = UiKit.Text(Mathf.RoundToInt(22*sc),UiKit.Ink,TextAnchor.MiddleLeft);
+            style.wordWrap = true;
+            float pad=30*sc, width=bar.width-2*pad;
+            float h=Mathf.Max(55*sc,style.CalcHeight(new GUIContent(line.body),width));
+            var box=new Rect(bar.x,bar.y-h-114*sc,bar.width,h+98*sc);
+            UiKit.Block(box);
+            if (!_dialogPaper) _dialogPaper=Resources.Load<Texture2D>("Winter/ui_dialog");
+            if (_dialogPaper) UiKit.Nine(box,_dialogPaper,new Vector4(40,40,40,40),sc);
+            else UiKit.Board(box,sc);
+            GUI.Label(new Rect(box.x+pad,box.y+12*sc,width,32*sc),line.speaker,
+                UiKit.Text(Mathf.RoundToInt(21*sc),UiKit.InkRed,TextAnchor.MiddleLeft,true));
+            GUI.Label(new Rect(box.x+pad,box.y+46*sc,width,h),line.body,style);
+            GUI.Label(new Rect(box.x+pad,box.yMax-43*sc,width,29*sc),"点击或空格继续    [ ] 跳过",
+                UiKit.Text(Mathf.RoundToInt(17*sc),UiKit.InkSoft,TextAnchor.MiddleRight));
+            if (GUI.Button(box,GUIContent.none,GUIStyle.none)) _dialog.Dequeue();
+        }
+
         private void ShowFirstStory(ExecResult r)
         {
             foreach (LogEntry e in r.Log)
@@ -1202,8 +1247,8 @@ namespace GameJam.Game
                     continue;
                 string line = GameText.FirstStory(id);
                 if (line != null)
-                    Toast(line + "（+" + Session.Config.FirstStoryCrystals + " 冰晶）", UiKit.Warm, new Vector2(Screen.width * 0.5f, Screen.height * 0.30f));
-                break;
+                    _dialog.Enqueue((ShortName(Def(Session,id))+"   +"+Session.Config.FirstStoryCrystals+" 冰晶",line));
+
             }
         }
 
