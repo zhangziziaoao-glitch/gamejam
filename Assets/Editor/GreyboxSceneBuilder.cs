@@ -584,10 +584,16 @@ public static class GreyboxSceneBuilder
     }
 
     /// <summary>〔2026-12-12 Claude 新建〕正式猫精灵的一组帧：Characters/player_cat_&lt;name&gt;_00.png 起，读到缺号为止。</summary>
-    private static Sprite[] LoadCatFrames(string name)
+    /// <remarks>
+    /// 〔2026-12-13 Claude 改〕用户：「猫走动的时候有虚影残影」。查了：走路 12 帧里后 6 帧（06~11）、待机 8 帧里后 4 帧（04~07）
+    /// 都是相邻两帧半透明叠在一起生成的过渡帧（和前后两帧的差一样大、半透明像素多 3~8 倍），一播就是重影。
+    /// 只读前面清楚的那几帧（max），帧率由调用处减半，走一步的节奏不变。文件留着不删。
+    /// </remarks>
+    private const int CatCleanWalk = 6, CatCleanIdle = 4;   // 〔2026-12-13 Claude 新建〕走路、待机只用前面不带叠影的帧
+    private static Sprite[] LoadCatFrames(string name, int max = 16)
     {
         List<Sprite> frames = new List<Sprite>();
-        for (int i = 0; i < 16; i++)
+        for (int i = 0; i < max; i++)
         {
             Sprite sp = AssetDatabase.LoadAssetAtPath<Sprite>(CharDir + "/player_cat_" + name + "_" + i.ToString("D2") + ".png");
             if (sp == null)
@@ -770,7 +776,7 @@ public static class GreyboxSceneBuilder
         Sprite insideSprite = AssetDatabase.LoadAssetAtPath<Sprite>(RoomDir + "/" + InsideFile());
         Sprite[] walkFrames = LoadFrames("cat_side_walk_", 5);
         // 〔2026-12-12 Claude 新建〕正式猫精灵（T15 第二阶段）：齐了就用它，缺了还用上面的占位猫
-        Sprite[] catSideWalk = LoadCatFrames("side_walk");
+        Sprite[] catSideWalk = LoadCatFrames("side_walk", CatCleanWalk);
         bool realCat = catSideWalk.Length > 0;
         if (outsideSprite == null || insideSprite == null || _block == null || _soft == null || walkFrames[0] == null)
         {
@@ -873,15 +879,15 @@ public static class GreyboxSceneBuilder
         {
             catAnim = playerGo.AddComponent<CatAnimator>();
             catAnim.target = playerRenderer;
-            catAnim.downIdle = LoadCatFrames("down_idle");
-            catAnim.downWalk = LoadCatFrames("down_walk");
-            catAnim.sideIdle = LoadCatFrames("side_idle");
+            catAnim.downIdle = LoadCatFrames("down_idle", CatCleanIdle);
+            catAnim.downWalk = LoadCatFrames("down_walk", CatCleanWalk);
+            catAnim.sideIdle = LoadCatFrames("side_idle", CatCleanIdle);
             catAnim.sideWalk = catSideWalk;
             catAnim.sideReach = LoadCatFrames("side_reach");
             catAnim.sideShake = LoadCatFrames("side_shake");
             catAnim.sideSleep = LoadCatFrames("side_sleep");
-            catAnim.upIdle = LoadCatFrames("up_idle");
-            catAnim.upWalk = LoadCatFrames("up_walk");
+            catAnim.upIdle = LoadCatFrames("up_idle", CatCleanIdle);
+            catAnim.upWalk = LoadCatFrames("up_walk", CatCleanWalk);
             catAnim.upReach = LoadCatFrames("up_reach");
             catAnim.upShake = LoadCatFrames("up_shake");
             if (catAnim.downIdle.Length > 0)
@@ -950,7 +956,11 @@ public static class GreyboxSceneBuilder
         if (animator != null)
             animator.fps = Mathf.Clamp(walkFrames.Length * controller.moveSpeed / (StrideCatHeights * _catH), 10f, 20f);
         if (catAnim != null)
-            catAnim.walkFps = Mathf.Clamp(catSideWalk.Length * controller.moveSpeed / (StrideCatHeights * _catH), 10f, 20f);
+        {
+            // 〔2026-12-13 Claude 改〕走路只剩 6 帧，帧率跟着减半（下限 10 → 5），一个循环走的距离不变；待机 4 帧放慢到 2 帧/秒（原来 8 帧 4 帧/秒）
+            catAnim.walkFps = Mathf.Clamp(catSideWalk.Length * controller.moveSpeed / (StrideCatHeights * _catH), 5f, 20f);
+            catAnim.idleFps = 2f;
+        }
 
         controller.fireSource = MakeLoop(controllerGo, "Assets/Audio/fire_loop.wav", 0f);
         controller.windSource = MakeLoop(controllerGo, "Assets/Audio/wind_loop.wav", 0.5f);

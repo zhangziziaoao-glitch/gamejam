@@ -19,6 +19,10 @@
 
 ## 日志
 
+### 2026-12-13 · Claude（猫走路重影）
+- **本次做了**：用户说猫走动有虚影残影。逐帧量了清晰度：`player_cat_*_walk_06~11`、`*_idle_04~07` 是相邻两帧半透明叠出来的过渡帧（清晰度只有前面的一半、半透明像素多 3~8 倍），一播就重影。`GreyboxSceneBuilder` 走路只读前 6 帧、待机前 4 帧，走路帧率随帧数减半（下限 10 → 5），待机 2 帧/秒。贴图文件没删。UI_CHANGES 51，T06c 第 1 部分加了验收。
+- **下一步**：沃克巴蒂 Build Room 后录一段猫走路。
+
 ### 2026-12-13 · Claude（用户试玩反馈：轮廓高光、拱形炉光、铃靠边、冰晶图标；WinterUI 必须马上提交）
 - **本次做了**：
   - 新着色器 `Assets/Art/SilhouetteGlow.shader` + `UiKit.OutlineTexture / OutlineSprite / ItemInner / ArchGlow`：高亮改成沿图外轮廓一圈（用户：「和齿轮一样，不要正方形的光」「淡淡的描边」）。用在：餐铃、窗台能卖的物品、物品进包那一下、挎包。搭场景自动挂 `UiKit.silhouette`；没挂时退回原来的柔光。
