@@ -118,6 +118,7 @@ namespace GameJam.Game
 
         private void OnDisable()
         {
+            if (_leather) { Destroy(_leather); _leather=null; }
             if (_bagOpen) { _bagOpen=false; UiKit.Modal=false; _held=_trash=-1; }
             if (controller != null)
             {
@@ -1285,6 +1286,62 @@ namespace GameJam.Game
         }
 
         // 〔2026-12-12 Codex 改〕#67
+        static Texture2D PrepareLeather(Texture2D original)
+        {
+            if(!original)return null;
+            int w=original.width,h=original.height;
+            var tmp=RenderTexture.GetTemporary(w,h,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+            var prev=RenderTexture.active;
+            var tex=new Texture2D(w,h,TextureFormat.RGBA32,true);
+            try{
+                Graphics.Blit(original,tmp);RenderTexture.active=tmp;
+                tex.ReadPixels(new Rect(0,0,w,h),0,0,false);
+            }finally{RenderTexture.active=prev;RenderTexture.ReleaseTemporary(tmp);}
+            var pixels=tex.GetPixels32();
+            // 〔2026-12-12 Codex 改〕纸边有一根细墨线，先按邻域区分皮革和纸张，再回填轮廓。
+            var outside=new bool[pixels.Length];
+            var queue=new System.Collections.Generic.Queue<int>();
+            bool Paper(int i){
+                var c=pixels[i];
+                return c.a<32 || (c.r>143 && c.g>119 && c.b>86 && c.g*100>c.r*74);
+            }
+            bool Border(int i){
+                if(Paper(i))return true;
+                int x=i%w,y=i/w;
+                if(y<h*.021f)return true;
+                if(x<5||x>=w-5||y<5||y>=h-5)return false;
+                return (Paper(i-4)&&Paper(i+4)) || (Paper(i-4*w)&&Paper(i+4*w));
+            }
+            void Push(int i){
+
+                if(outside[i])return;
+                if(!Border(i))return;
+                outside[i]=true;queue.Enqueue(i);
+            }
+            for(int i=0;i<w;i++){Push(i);Push(i+w*(h-1));}
+            for(int i=0;i<h;i++){Push(i*w);Push(i*w+w-1);}
+            while(queue.Count>0){
+                int i=queue.Dequeue();
+                if(i%w>0)Push(i-1);
+                if(i%w<w-1)Push(i+1);
+                if(i>=w)Push(i-w);
+                if(i+w<pixels.Length)Push(i+w);
+            }
+            for(int i=0;i<pixels.Length;i++){
+                if(!outside[i])continue;
+                pixels[i]=new Color32(52,31,22,0);
+            }
+            {
+                for(int y=1;y<h-1;y++)for(int x=1;x<w-1;x++){
+                    int i=y*w+x;
+                    if(!outside[i] && (outside[i-1]||outside[i+1]||outside[i-w]||outside[i+w]))
+                        pixels[i]=new Color32(47,26,20,200);
+                }
+            }
+            tex.wrapMode=TextureWrapMode.Clamp;
+            tex.SetPixels32(pixels);tex.Apply(true,true);return tex;
+        }
+        Texture2D _leather;
         int _held = -1, _trash = -1;
         void PackPage(GameState st)
         {
@@ -1296,9 +1353,17 @@ namespace GameJam.Game
             var all=new Rect(0,0,Screen.width,Screen.height);
             UiKit.Block(all);
             UiKit.Fill(all,new Color(.07f,.04f,.03f,.74f));
-            UiKit.Board(R(-490,-330,980,660),u);
-            Label(R(-285,-267,290,45),"背  包   ·   九格");
-            Label(R(-395,110,140,52),"随身栏");
+            // 〔2026-12-12 Codex 改〕原稿 871×1049，格子按各自的缝线内缘定位。
+            if(!_leather) _leather=PrepareLeather(Resources.Load<Texture2D>("Winter/ui_bag_grid"));
+            var leather=R(-418,-335,435.5f,524.5f);
+            if(_leather) GUI.DrawTexture(leather,_leather);
+            else UiKit.Board(leather,u);
+            UiKit.Outlined(R(-272,-293,150,46),"背  包",UiKit.Text(font,UiKit.Warm,TextAnchor.MiddleCenter,true),UiKit.Shadow);
+            var bar=R(-423,201,448,100);
+            UiKit.Bar(bar);
+            UiKit.Board(R(5,-273,425,531),u);
+            Label(R(54,-202,325,45),"随 身 物 资");
+            UiKit.Fill(R(66,-148,300,1),UiKit.InkSoft);
             var ev=Event.current;
             var m=ev.mousePosition;
             int hover=-1;
@@ -1310,21 +1375,27 @@ namespace GameJam.Game
             for(int i=0;i<Pack.Limit;i++)
             {
                 int j=i-5;
-                Rect r=i<5?R(-247+i*100,94,94,94):R(-280+j%3*96,-211+j/3*96,90,90);
-
-                if(r.Contains(m)) hover=i;
-                UiKit.Fill(r,hover==i?UiKit.Warm:new Color(.33f,.18f,.09f,.17f));
-
+                int col=j%3,row=j/3;
+                Rect r=i<Pack.Quick ? UiKit.SlotRect(bar,i) :
+                    R(-418+(col==0?84:col==1?174:275),-335+(row==0?135:row==1?255:374),
+                      col==0?74:81,row==2?96:100);
+                if(r.Contains(m))
+                {
+                    hover=i;
+                    UiKit.Fill(r,new Color(1,.69f,.23f,.28f));
+                }
+                float size=Mathf.Min(r.width,r.height);
+                r=new Rect(r.center.x-size/2,r.center.y-size/2,size,size);
                 if(st.Cells[i]!=0 && i!=_held) Icon(r,st.Cells[i]);
             }
             int info=_trash>=0?_trash:(_held>=0?_held:hover);
-            Label(R(22,-198,355,48),info>=0 && st.Cells[info]!=0?GameText.Item((ItemId)(st.Cells[info]/100-1))+"   × "+st.Cells[info]%100:"拖动换位 · 右键食用");
-            Rect crystal=R(42,-135,310,64);
+            Label(R(40,-137,355,48),info>=0 && st.Cells[info]!=0?GameText.Item((ItemId)(st.Cells[info]/100-1))+"   × "+st.Cells[info]%100:"拖动换位 · 右键食用");
+            Rect crystal=R(62,-72,310,64);
             UiKit.Fill(crystal,new Color(.29f,.49f,.57f,.18f));
             if(UiKit.Current!=null && UiKit.Current.iconCrystal!=null)
-                GUI.DrawTexture(R(62,-131,56,56),UiKit.Current.iconCrystal,ScaleMode.ScaleToFit);
-            Label(R(110,-135,215,64),"冰晶    "+st.Crystals);
-            Rect bin=R(42,-50,310,68);
+                GUI.DrawTexture(R(80,-68,56,56),UiKit.Current.iconCrystal,ScaleMode.ScaleToFit);
+            Label(R(130,-72,215,64),"冰晶    "+st.Crystals);
+            Rect bin=R(62,12,310,62);
             if(_trash>=0)
             {
                 if(UiKit.Button(bin,"确认丢弃整格？","",font))
@@ -1332,14 +1403,14 @@ namespace GameJam.Game
                     controller.Run(new PackCommand(PackAction.Discard,_trash));
                     _trash=-1;
                 }
-                if(UiKit.Button(R(80,22,230,50),"取消","",font)) _trash=-1;
+                if(UiKit.Button(R(102,78,230,46),"取消","",font)) _trash=-1;
             }
             else
             {
                 UiKit.Fill(bin,bin.Contains(m)?UiKit.Warm:new Color(.57f,.17f,.09f,.16f));
                 Label(bin,"垃圾桶   ·   拖入丢弃");
             }
-            if(UiKit.Button(R(-121,204,242,65),"收起背包   B","",font)){ToggleBag();return;}
+            if(UiKit.Button(R(95,139,242,65),"收起背包   B","",font)){ToggleBag();return;}
             if(ev.type==EventType.MouseDown && hover>=0 && st.Cells[hover]!=0)
             {
                 _trash=-1;
