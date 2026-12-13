@@ -62,6 +62,19 @@ namespace GameJam.Game
         private float _bagBounce;
         private bool _bagOpen;                        // 〔2026-12-12 Claude 新建〕物品栏从挎包里拿出来了没有
         private Rect _bagRect;
+
+        // 〔2026-12-13 沃克巴蒂 新建〕屋里右键点设施：升级面板。WinterUI 原来有「右键设施升级」，搬到 main 时按裁定改成发 UpgradeCommand
+        private bool _upgradeOpen;
+        private FacilityId _upgradeFacility;
+        private static readonly string[] UpgradePlaces = { "壁炉", "床铺", "茶树", "窗口" };
+        // 每一级升上去能多什么（按 main 的 Core：GameConfig 的 Recipes / CookingFireCostByLevel / BedBodyBonusByLevel / TreeBodyChangesByLevel / Window*Chance）
+        private static readonly string[][] UpgradeBenefits =
+        {
+            new[] { "烤东西耗火 2 → 1 根，解锁蘑菇、鱼和肉", "解锁煮茶；烤东西少耗 1.0° 体温" },
+            new[] { "夜里醒来体温 +1.0°", "夜里醒来体温再 +1.0°（共 +2.0°）" },
+            new[] { "摇树体温消耗 3.0° → 2.0°", "摇树体温消耗 2.0° → 1.0°" },
+            new[] { "每天多来 1 位普通客人（一半的机会）", "多来 1 位的机会 70%，其中 40% 再多 1 位" },
+        };
         private int _noteDay = -1;
         private readonly bool[] _noteDone = new bool[8];
         private readonly float[] _strikeAt = new float[8];
@@ -492,6 +505,57 @@ namespace GameJam.Game
             // 屋里右键物品栏：生吃（不花火柴）
             bool room = hotspots == null || hotspots.Open == RoomHotspot.None;
             if ((room || hotspots.Settled) && _phase == Phase.None && (_bagOpen || !UiKit.Modal) && (Input.GetKeyDown(KeyCode.B) || Input.GetKeyDown(KeyCode.Tab) || (_bagOpen && Input.GetKeyDown(KeyCode.Escape)))) ToggleBag();
+
+            // 〔2026-12-13 沃克巴蒂 新建〕屋里右键点设施：升级面板（WinterUI 的「右键设施升级」，按裁定改发 main 的 UpgradeCommand）
+            if (_upgradeOpen)
+            {
+                if (Input.GetKeyDown(KeyCode.Escape))
+                    CloseUpgrade();
+            }
+            else if (_phase == Phase.None && room && !UiKit.Modal && !_bagOpen && Input.GetMouseButtonDown(1)
+                && controller != null && controller.cam != null && hotspots != null
+                && !UiKit.OverUiScreen(Input.mousePosition))
+            {
+                Vector2 gui = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
+                if (!(_barRect.width > 0f && _barRect.Contains(gui)))
+                {
+                    Vector2 world = controller.cam.ScreenToWorldPoint(Input.mousePosition);
+                    for (int i = 0; i < hotspots.spots.Count; i++)
+                    {
+                        RoomHotspotDef def = hotspots.spots[i];
+                        if (def == null || def.clickArea == null || !def.clickArea.OverlapPoint(world))
+                            continue;
+                        if (TryFacility(def.id, out FacilityId facility))
+                        {
+                            _upgradeFacility = facility;
+                            _upgradeOpen = true;
+                            UiKit.Modal = true;
+                            UiKit.Play(UiKit.Sound.Select, 0.8f);
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+
+        /// <summary>〔2026-12-13 沃克巴蒂 新建〕房间里能升级的四个交互点 → Core 的 FacilityId。</summary>
+        private static bool TryFacility(RoomHotspot id, out FacilityId facility)
+        {
+            switch (id)
+            {
+                case RoomHotspot.Fireplace: facility = FacilityId.Fireplace; return true;
+                case RoomHotspot.Bed: facility = FacilityId.Bed; return true;
+                case RoomHotspot.Tree: facility = FacilityId.Tree; return true;
+                case RoomHotspot.Window: facility = FacilityId.Window; return true;
+                default: facility = FacilityId.Fireplace; return false;
+            }
+        }
+
+        private void CloseUpgrade()
+        {
+            _upgradeOpen = false;
+            UiKit.Modal = false;
+            UiKit.Play(UiKit.Sound.Drop, 0.7f);
         }
 
         /// <summary>〔2026-12-13 Claude 新建〕吃背包里一样东西：熟的发 EatCooked，生的发 EatRaw。都不用火柴。</summary>
@@ -620,6 +684,7 @@ namespace GameJam.Game
                 }
                 if (_phase==Phase.None && (room || hotspots.Settled)) DrawBag(s);
                 if (_bagOpen) PackPage(st);
+                if (_upgradeOpen && _phase == Phase.None) UpgradePage(game, st); // 〔2026-12-13 沃克巴蒂 新建〕右键设施升级
             }
 
             DrawDiary(s);
@@ -1480,6 +1545,51 @@ namespace GameJam.Game
             _bagOpen = !_bagOpen;
             UiKit.Modal = _bagOpen; _held = _trash = _selected = -1; _moving=false;
             UiKit.Play(_bagOpen ? UiKit.Sound.Pick : UiKit.Sound.Drop, 0.7f);
+        }
+
+        /// <summary>
+        /// 〔2026-12-13 沃克巴蒂 新建〕右键设施弹出来的升级面板。Core 是 main 的 UpgradeCommand（10 / 20 冰晶，最高 3 级，不用火柴）。
+        /// 效果文案照 main 的 GameConfig 写：壁炉看 Recipes / CookingFireCostByLevel，床看 BedBodyBonusByLevel，
+        /// 茶树看 TreeBodyChangesByLevel，窗口看 Window*Chance。
+        /// </summary>
+        void UpgradePage(GameSession game, GameState st)
+        {
+            float u = Mathf.Min(Screen.width / 1280f, Screen.height / 720f);
+            Rect R(float x, float y, float w, float h) => new Rect(Screen.width * .5f + (x - 640) * u, Screen.height * .5f + (y - 360) * u, w * u, h * u);
+            int F(int n) => Mathf.Max(10, Mathf.RoundToInt(n * u));
+            void Label(Rect r, string str, int n, Color tint, bool bold = true) =>
+                GUI.Label(r, str, UiKit.Text(F(n), tint, TextAnchor.MiddleCenter, bold));
+
+            Rect all = new Rect(0, 0, Screen.width, Screen.height);
+            UiKit.Block(all);
+            UiKit.Fill(all, new Color(.07f, .04f, .03f, .65f));
+            UiKit.Board(R(317, 180, 646, 360), u);
+
+            GameConfig cfg = game.Config;
+            int idx = (int)_upgradeFacility;
+            int level = st.FacilityLevels.TryGetValue(_upgradeFacility, out int lv) ? lv : 1;
+            int max = cfg.UpgradeCosts.Length + 1; // 3 级
+            bool can = level < max;
+            int price = can ? cfg.UpgradeCosts[level - 1] : 0;
+            string place = idx < UpgradePlaces.Length ? UpgradePlaces[idx] : _upgradeFacility.ToString();
+
+            Label(R(360, 232, 560, 42), place + "    Lv." + level + "    ·    冰晶 " + st.Crystals, 26, UiKit.Ink);
+            Label(R(350, 300, 580, 55), can && idx < UpgradeBenefits.Length ? UpgradeBenefits[idx][level - 1] : "已达最高等级", 22, UiKit.Ink);
+
+            if (UiKit.Button(R(382, 403, 250, 56), can ? "升级  ·  " + price + " 冰晶" : "已满级", null, F(20), can))
+            {
+                ExecResult r = controller.Run(new UpgradeCommand(_upgradeFacility));
+                UiKit.Play(r.Check.Ok ? UiKit.Sound.Pick : UiKit.Sound.Refuse, 0.8f);
+                if (r.Check.Ok)
+                {
+                    UiKit.Float("❄  " + place + "  Lv." + (level + 1) + "     −" + price + " 冰晶", R(640, 180, 0, 0).center, UiKit.Warm, 24f);
+                    CloseUpgrade();
+                    return;
+                }
+                UiKit.Float(GameText.Reason(r.Check.ReasonKey), R(640, 360, 0, 0).center, new Color(1f, 0.66f, 0.56f), 24f);
+            }
+            if (UiKit.Button(R(653, 403, 233, 56), "返回", null, F(20), true))
+                CloseUpgrade();
         }
 
         /// <summary>
