@@ -912,10 +912,13 @@ namespace GameJam.Game
         /// </summary>
         private void DrawBell(GameSession s, float sc, Vector2 mouse)
         {
-            float size = 112f * sc;
+            // 〔2026-12-13 Claude 改〕用户给了铜铃图（ui_bell.png）：按图的宽高比摆，底边落在台面上
+            Texture2D tex = UiKit.Current != null && UiKit.Current.bell != null ? UiKit.Current.bell : BellTex();
+            float size = 130f * sc;
+            float bh = size * tex.height / Mathf.Max(1f, tex.width);
             Vector2 left = ToGui(new Vector3(openingLeft + 0.35f, goodsY, 0f));
             float bottom = Mathf.Min(left.y, UiKit.BarRect().y - 8f * sc);
-            _bellRect = new Rect(left.x, bottom - size, size, size);
+            _bellRect = new Rect(left.x, bottom - bh, size, bh);
             bool waiting = false;
             for (int i = 0; i < _walkers.Count; i++)
                 waiting |= !_walkers[i].gone && i != _front;
@@ -932,14 +935,13 @@ namespace GameJam.Game
             float wobble = since >= 0f && since < 1.2f ? 6f * Mathf.Exp(-since * 4f) * Mathf.Sin(since * 30f) : 0f;
             bool hint = _front < 0 && waiting;
             if (hover || hint)
-                UiKit.Glow(new Rect(_bellRect.x - 18f * sc, _bellRect.y - 10f * sc, size + 36f * sc, size + 24f * sc), UiKit.Warm,
+                UiKit.Glow(new Rect(_bellRect.x - 18f * sc, _bellRect.y - 10f * sc, size + 36f * sc, bh + 24f * sc), UiKit.Warm,
                     hover ? 0.6f : 0.35f + 0.2f * Mathf.Sin(Time.time * 3f));
-            Rect r = new Rect(_bellRect.x, _bellRect.y + press * 8f * sc, size, size - press * 8f * sc);
+            Rect r = new Rect(_bellRect.x, _bellRect.y + press * 8f * sc, size, bh - press * 8f * sc);
             Matrix4x4 prev = GUI.matrix;
             if (Mathf.Abs(wobble) > 0.01f)
                 GUIUtility.RotateAroundPivot(wobble, new Vector2(r.center.x, r.yMax));
-            Texture2D tex = UiKit.Current != null && UiKit.Current.bell != null ? UiKit.Current.bell : BellTex();
-            GUI.DrawTexture(r, tex, ScaleMode.ScaleToFit);
+            GUI.DrawTexture(r, tex, ScaleMode.StretchToFill);
             GUI.matrix = prev;
             if (hover || hint)
             {
