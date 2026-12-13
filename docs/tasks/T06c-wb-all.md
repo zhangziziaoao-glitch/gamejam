@@ -85,10 +85,17 @@
 - **存档**（`SaveData`）：存两组格子和背包等级；读旧存档（只有 `Counts`）时按物品栏先、背包后、每格 10 个装进去，装不下的丢掉并写一条日志。
 - **界面**：WinterUI 的背包换成格子（用 `ui_bag_grid.png`），能拖着换位置、拖到垃圾桶上松手就扔（先弹一句「扔掉 3 个蘑菇？」确认）。
 
-### #28 烤熟的也能卖
-- 先看 WinterUI：烤好的东西是不是已经能放进背包（`cooked_*.png` 的图已经有了）。
-  - **已经能**：只需要在客人收的东西（`GuestDef.Buys`）里加上熟的，价钱 = 生的价 × 1.4 四舍五入、至少比生的贵 1（例：果子 3 → 4，鱼 4 → 6，肉 6 → 8）。
-  - **还不能**（main 现在是烤完当场吃掉）：停下来，在 WORKLOG 写一句，问用户要不要改成「烤完先放进背包，想吃再吃」——这会改玩法，不能自己定。
+### #28 烤熟的也能卖（〔2026-12-13 Claude 改〕用户已定：「烤完先放进背包，想吃再吃」）
+先看 WinterUI：烤好的东西如果已经能进背包，只做第 4 步。不能的话（main 现在是烤完当场吃掉），照下面改 Core：
+1. **加物品**：`ItemId` 末尾加 `CookedFruit, CookedNut, CookedMushroom, CookedFish, CookedMeat, CookedTea`（只能加在最后，前面的编号不能动，旧存档才读得出来）。
+2. **烤**（`DayAction.Cook`）：前面照旧（要有火、炉子等级够、扣生的、扣火、算「烤东西花力气」的体温 `cost`、`MealsCookedToday++`、用 1 根火柴），但**不再加** `CookedBodyGains`：改成 `body -= cost`，背包里 `Add(熟的, 1)`。背包满了（#19 做完以后）返回 `bag.full`，什么都不扣。
+3. **吃**：新加 `DayAction.EatCooked`，和 `EatRaw` 一样**不用火柴**：扣 1 个熟的，体温 + `CookedBodyGains[生的]`（热茶 + `TeaBodyGain`），上限 `MaxBodyTemperature`，日志 `cooked.<物品>`。旧的 `RawBodyGains` 不动。
+4. **卖**：客人收的东西（`GuestDef.Buys`）加上熟的，价钱 = 生的 × 1.4 四舍五入、至少比生的贵 1（果子 3 → 4，鱼 4 → 6，肉 6 → 8）。
+5. **存档**：`SaveData` 读的时候 `Inventory` 长度比现在短（旧档 8 格）就在后面补 0，别判坏档；`version` 不用改。
+6. **新手教程**：第一天「在壁炉里烤两次果子」（`DayHud` 便签任务）、`AdvanceTutorial`、开窗前要烤两次（`MealsCookedToday < 2`）都不用改；烤完第一次时弹一句提示「烤好的果子在包里，点一下就吃」（`UiKit.Float` 或外婆便签都行）。
+7. **界面**：熟的用 `Assets/Art/Items/cooked_*.png`（拖动时 `cooked_*_drag.png`）；在背包里点熟的 = 吃（发 `EatCooked`），和点生的吃一样的手感。
+8. **测试**：`tools/CoreTests` 加：烤完背包多 1 个熟的、体温只扣力气；吃熟的不扣火柴、体温加对；旧 8 格存档能读；熟的卖价对。`dotnet test` 全过再提交。
+做完截一张背包里有熟果子、一张卖给客人的，写进 WORKLOG。
 
 ## 第 5 部分：缺图的（〔2026-12-13 Claude 新建〕）
 
@@ -105,4 +112,4 @@
 
 ## 还要用户定
 
-- #28 如果 WinterUI 里烤好的东西不进背包：要不要改成「烤完先放进背包」。
+- 〔2026-12-13 Claude 改〕暂无。（#28 用户已定：烤完先放进背包，见第 4 部分）
