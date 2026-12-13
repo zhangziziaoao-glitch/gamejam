@@ -5,7 +5,7 @@ using System.Collections.Generic;
 namespace GameJam.Core
 {
     // 〔2026-12-12 Codex 改〕#67
-    public enum PackAction { Swap, Discard }
+    public enum PackAction { Swap, Discard, Expand }
     public sealed class PackCommand : IGameCommand
     {
         public readonly PackAction Action;
@@ -16,7 +16,7 @@ namespace GameJam.Core
     // Each nonempty cell encodes (kind * 100 + count). Kinds kind = ItemId + 1.
     public static class Pack
     {
-        public const int Quick = 5, Bag = 9, Limit = Quick + Bag;
+        public const int Quick = 5, Row = 3, Initial = Quick + Row, Limit = Quick + 3*Row, Cost = 12;
         public static bool Add(int[] cells, int kind, int amount, bool bagFirst = true)
         {
             for (int pass = 0; pass < 2 && amount > 0; pass++)
@@ -55,7 +55,7 @@ namespace GameJam.Core
 
         public static bool Valid(GameState s)
         {
-            if (s.Cells.Length != Limit ||
+            if (s.Cells.Length < Initial || s.Cells.Length > Limit || (s.Cells.Length-Initial)%Row != 0 ||
                 s.Cells.Any(x => x != 0 && (x/100 < 1 || x/100 > s.Inventory.Counts.Length || x%100 < 1 || x%100 > 10))) return false;
             for (int i=1;i<=s.Inventory.Counts.Length;i++)
                 if (s.Cells.Where(x => x/100 == i).Sum(x=>x%100) != s.Inventory.Counts[i-1]) return false;
@@ -301,7 +301,16 @@ namespace GameJam.Core
             else if (command is PackCommand p)
             {
                 var cells = next.Cells;
-                if ((uint)p.A >= cells.Length || cells[p.A]==0) reason="inventory.missing";
+                if (p.Action == PackAction.Expand)
+                {
+                    reason = cells.Length >= Pack.Limit ? "upgrade.max" : next.Crystals < Pack.Cost ? "pack.cost" : null;
+                    if (reason == null)
+                    {
+                        Array.Resize(ref next.Cells, cells.Length + Pack.Row);
+                        next.Crystals -= Pack.Cost;
+                    }
+                }
+                else if ((uint)p.A >= cells.Length || cells[p.A]==0) reason="inventory.missing";
                 else if (p.Action == PackAction.Discard)
                 {
                     reason=Discard(next,new DiscardCommand((ItemId)(cells[p.A]/100-1),cells[p.A]%100),log);

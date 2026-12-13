@@ -485,7 +485,7 @@ namespace GameJam.Game
 
             // 屋里右键物品栏：生吃（不花火柴）
             bool room = hotspots == null || hotspots.Open == RoomHotspot.None;
-            if (room && _phase == Phase.None && (_bagOpen || !UiKit.Modal) && (Input.GetKeyDown(KeyCode.B) || (_bagOpen && Input.GetKeyDown(KeyCode.Escape)))) ToggleBag();
+            if (room && _phase == Phase.None && (_bagOpen || !UiKit.Modal) && (Input.GetKeyDown(KeyCode.B) || Input.GetKeyDown(KeyCode.Tab) || (_bagOpen && Input.GetKeyDown(KeyCode.Escape)))) ToggleBag();
         }
 
         /// <summary>〔2026-12-13 Claude 新建〕吃背包里一样东西：熟的发 EatCooked，生的发 EatRaw。都不用火柴。</summary>
@@ -1350,6 +1350,7 @@ namespace GameJam.Game
             Rect R(float a,float b,float w,float h)=>new Rect(x+a*u,y+b*u,w*u,h*u);
             int font=Mathf.Max(12,Mathf.RoundToInt(22*u));
             void Label(Rect r,string str)=>GUI.Label(r,str,UiKit.Text(font,UiKit.Ink,TextAnchor.MiddleCenter,true));
+            void LabelLocked(Rect r,string str)=>GUI.Label(r,str,UiKit.Text(font,UiKit.Warm,TextAnchor.MiddleCenter,true));
             var all=new Rect(0,0,Screen.width,Screen.height);
             UiKit.Block(all);
             UiKit.Fill(all,new Color(.07f,.04f,.03f,.74f));
@@ -1362,7 +1363,7 @@ namespace GameJam.Game
             var bar=R(-423,201,448,100);
             UiKit.Bar(bar);
             UiKit.Board(R(5,-273,425,531),u);
-            Label(R(54,-202,325,45),"随 身 物 资");
+            Label(R(54,-202,325,45),"背包   "+(st.Cells.Length-Pack.Quick)+" / 9 格");
             UiKit.Fill(R(66,-148,300,1),UiKit.InkSoft);
             var ev=Event.current;
             var m=ev.mousePosition;
@@ -1379,6 +1380,12 @@ namespace GameJam.Game
                 Rect r=i<Pack.Quick ? UiKit.SlotRect(bar,i) :
                     R(-418+(col==0?84:col==1?174:275),-335+(row==0?135:row==1?255:374),
                       col==0?74:81,row==2?96:100);
+                if(i>=st.Cells.Length)
+                {
+                    UiKit.Fill(r,new Color(.15f,.09f,.1f,.77f));
+                    LabelLocked(r,i<st.Cells.Length+Pack.Row ? "+" : "锁");
+                    continue;
+                }
                 if(r.Contains(m))
                 {
                     hover=i;
@@ -1407,6 +1414,9 @@ namespace GameJam.Game
             }
             else
             {
+                bool max=st.Cells.Length>=Pack.Limit;
+                if(UiKit.Button(R(62,77,310,57),max?"已全部解锁":st.Crystals<Pack.Cost?"三格 12 冰晶 · 还差 "+(Pack.Cost-st.Crystals):"扩充三格 · 12 冰晶","",font,!max && st.Crystals>=Pack.Cost && _held<0))
+                    controller.Run(new PackCommand(PackAction.Expand));
                 UiKit.Fill(bin,bin.Contains(m)?UiKit.Warm:new Color(.57f,.17f,.09f,.16f));
                 Label(bin,"垃圾桶   ·   拖入丢弃");
             }

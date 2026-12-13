@@ -32,6 +32,7 @@ namespace GameJam.Core
         public bool WindowOpened;
         public bool hasSapling;
         public ItemId sapling;
+        public bool TieredPack;
         public int[] Cells; // 〔2026-12-12 Codex 改〕
         public int[] Inventory;
         public Level[] FacilityLevels;
@@ -46,7 +47,17 @@ namespace GameJam.Core
         static int[] SavedCells(GameState state)
         {
             var copy = state.Snapshot();
-            return Pack.Sync(copy) ? copy.Cells : null;
+            return FitLegacy(copy) ? copy.Cells : null;
+        }
+
+        static bool FitLegacy(GameState s)
+        {
+            while (!Pack.Sync(s))
+            {
+                if (s.Cells.Length >= Pack.Limit) return false;
+                Array.Resize(ref s.Cells,s.Cells.Length+Pack.Row);
+            }
+            return true;
         }
 
         public static SaveData From(GameState state) => new SaveData
@@ -74,7 +85,7 @@ namespace GameJam.Core
             WindowOpened = state.WindowOpened,
             hasSapling = state.Sapling.HasValue,
             sapling = state.Sapling.GetValueOrDefault(),
-            Cells = SavedCells(state),
+            TieredPack = true, Cells = SavedCells(state),
             Inventory = (int[])state.Inventory.Counts.Clone(),
             FacilityLevels = state.FacilityLevels.Select(x => new Level { facility = x.Key, value = x.Value }).ToArray(),
             Affinity = state.Affinity.Select(x => new GuestValue { guest = x.Key, value = x.Value }).ToArray(),
@@ -161,9 +172,16 @@ namespace GameJam.Core
             if (Inventory.Length == state.Inventory.Counts.Length && Cells != null && Cells.Length > 0)
             {
                 if (Cells.Length != 8 && Cells.Length != 11 && Cells.Length != Pack.Limit) return false;
-                Array.Copy(Cells,state.Cells,Cells.Length);
+                state.Cells=(int[])Cells.Clone();
                 if (!Pack.Valid(state)) return false;
+                // 旧固定九格版没有购买记录。保留快捷栏，溢出物资按需补行。
+                if (!TieredPack && Cells.Length==Pack.Limit)
+                {
+                    Array.Resize(ref state.Cells,Pack.Initial);
+                    if (!FitLegacy(state)) return false;
+                }
             }
+            else if (!FitLegacy(state)) { reasonKey="pack.full"; return false; }
             session = GameSession.Restore(state, config);
             if (!Pack.Valid(session.State)) { session=null; reasonKey="pack.full"; return false; }
             // 〔2026-12-13 Claude 新建〕寒潮日程：旧档没有就补排一次（排法固定，同一份档每次读出来一样）

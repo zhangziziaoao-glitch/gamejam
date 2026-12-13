@@ -13,8 +13,11 @@ public class SaveTests
     public void PackMovesAndRestores()
     {
         var g=GameSession.NewGame(3);
-        g.State.Crystals=12;
-        Assert.AreEqual(14,g.State.Cells.Length);
+        g.State.Crystals=24;
+        Assert.AreEqual(8,g.State.Cells.Length);
+        Assert.False(g.Check(new PackCommand(PackAction.Swap,5,8)).Ok);
+        Assert.True(g.Execute(new PackCommand(PackAction.Expand)).Check.Ok);
+        Assert.AreEqual(11,g.State.Cells.Length);
         Assert.AreEqual(12,g.State.Crystals);
         int index=Array.FindIndex(g.State.Cells,v=>v/100==(int)Wood+1);
         Assert.GreaterOrEqual(index,Pack.Quick);
@@ -32,6 +35,11 @@ public class SaveTests
     public void FixedPackReusesDiscardedCellAndPreservesCrystals()
     {
         var g=GameSession.NewGame(3);
+        g.State.Crystals=24;
+        Assert.True(g.Execute(new PackCommand(PackAction.Expand)).Check.Ok);
+        Assert.True(g.Execute(new PackCommand(PackAction.Expand)).Check.Ok);
+        Assert.AreEqual(0,g.State.Crystals);
+        Assert.False(g.Execute(new PackCommand(PackAction.Expand)).Check.Ok);
         var s=g.State;
         int crystals=s.Crystals;
         Array.Clear(s.Inventory.Counts,0,s.Inventory.Counts.Length);
@@ -47,6 +55,29 @@ public class SaveTests
         Assert.True(Pack.Valid(g.State));
     }
 
+    [Test]
+    public void PackUpgradeIsAtomicAndPersists()
+    {
+        var g=GameSession.NewGame(5);
+        g.State.Crystals=11;
+        var cmd=new PackCommand(PackAction.Expand);
+        Assert.False(g.Execute(cmd).Check.Ok);
+        Assert.AreEqual(11,g.State.Crystals);
+        var d=SaveData.From(g.State);
+        d.TieredPack=false;
+        Array.Resize(ref d.Cells,14);
+        Assert.True(d.TryRestore(out var old,out _));
+        Assert.AreEqual(8,old.State.Cells.Length);
+        old.State.Crystals=24;
+        foreach(int count in new[]{11,14})
+        {
+            Assert.True(old.Execute(cmd).Check.Ok);
+            Assert.True(SaveData.From(old.State).TryRestore(out old,out _));
+            Assert.AreEqual(count,old.State.Cells.Length);
+        }
+        Assert.AreEqual(0,old.State.Crystals);
+    }
+
     [TestCase(8)]
     [TestCase(11)]
     public void ShortPackKeepsPositions(int length)
@@ -57,7 +88,7 @@ public class SaveTests
         d.Inventory[(int)Wood]=3;
         d.Cells[length-1]=103;
         Assert.True(d.TryRestore(out var g,out _));
-        Assert.AreEqual(14,g.State.Cells.Length);
+        Assert.AreEqual(length,g.State.Cells.Length);
         Assert.AreEqual(103,g.State.Cells[length-1]);
     }
 
@@ -69,7 +100,7 @@ public class SaveTests
         Array.Clear(d.Inventory,0,d.Inventory.Length);
         d.Inventory[0]=81;
         Assert.True(d.TryRestore(out var g,out _));
-        Assert.AreEqual(14,g.State.Cells.Length);
+        Assert.AreEqual(11,g.State.Cells.Length);
         Assert.True(Pack.Valid(g.State));
         d.Inventory[0]=141;
         Assert.False(d.TryRestore(out _,out var error));
