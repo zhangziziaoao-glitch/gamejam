@@ -16,30 +16,43 @@ public class TradeRuleTests
         return game;
     }
 
-    // 卖给客人：报价 × 115%，四舍五入。山雀收果子 3 → 3；灰狼收鱼 4 → 5。
+    // 〔2026-12-13 Claude 改〕GDD 数值总表第 4 条：卖价 = 基础价（不加毛利）。山雀收果子 3；灰狼收鱼 4。
     [Test]
-    public void SalePriceAddsMarkup()
+    public void SalePriceIsTheBasePrice()
     {
         Assert.AreEqual(3, Visit(GuestId.Tit).UnitCrystals(GuestId.Tit, ItemId.Fruit, false));
-        Assert.AreEqual(5, Visit(GuestId.Wolf).UnitCrystals(GuestId.Wolf, ItemId.Fish, false));
+        Assert.AreEqual(4, Visit(GuestId.Wolf).UnitCrystals(GuestId.Wolf, ItemId.Fish, false));
     }
 
-    // 从客人手里买：就是报价。小熊卖肉 6。
+    // 〔2026-12-13 Claude 改〕买入 = 基础价 + 2。小熊卖肉 5 + 2 = 7；首访不再打折。
     [Test]
-    public void PurchasePriceIsTheOffer()
+    public void PurchasePriceIsBasePlusTwo()
     {
-        Assert.AreEqual(6, Visit(GuestId.Bear, firstVisit: false).UnitCrystals(GuestId.Bear, ItemId.Meat, true));
+        Assert.AreEqual(7, Visit(GuestId.Bear, firstVisit: false).UnitCrystals(GuestId.Bear, ItemId.Meat, true));
+        Assert.AreEqual(7, Visit(GuestId.Bear).UnitCrystals(GuestId.Bear, ItemId.Meat, true));
     }
 
+    // 〔2026-12-13 Claude 改〕3 心熟客（好感 ≥ 6）买入 = 基础价。
     [Test]
-    public void FirstVisitPurchaseIsDiscounted()
+    public void ThreeHeartsBuyAtBasePrice()
     {
         var game = Visit(GuestId.Bear);
-        Assert.IsTrue(game.IsFirstVisit(GuestId.Bear));
+        game.State.Affinity[GuestId.Bear] = 5;
+        Assert.AreEqual(7, game.UnitCrystals(GuestId.Bear, ItemId.Meat, true));
+        game.State.Affinity[GuestId.Bear] = 6;
         Assert.AreEqual(5, game.UnitCrystals(GuestId.Bear, ItemId.Meat, true));
-        game.State.MetGuests.Add(GuestId.Bear);
-        Assert.IsFalse(game.IsFirstVisit(GuestId.Bear));
-        Assert.AreEqual(6, game.UnitCrystals(GuestId.Bear, ItemId.Meat, true));
+    }
+
+    // 〔2026-12-13 Claude 新建〕数值总表第 4 条整张表：基础卖出价 2/4/3/2/3/4/4/5，买入 +2。
+    [Test]
+    public void PriceTableMatchesDesign()
+    {
+        CollectionAssert.AreEqual(new[] { 2, 4, 3, 2, 3, 4, 4, 5 }, GameConfig.BaseSellPrices);
+        foreach (var guest in new GameConfig().Guests)
+        {
+            foreach (var offer in guest.Sells) Assert.AreEqual(GameConfig.BaseSellPrices[(int)offer.Item], offer.Crystals);
+            foreach (var offer in guest.Buys) Assert.AreEqual(GameConfig.BaseSellPrices[(int)offer.Item], offer.Crystals);
+        }
     }
 
     // 整批价 = S − floor(S × d ÷ 100)。
@@ -54,7 +67,7 @@ public class TradeRuleTests
         Assert.AreEqual(20, game.BatchTotal(5, 5));
         Assert.AreEqual(86, TradeRules.ApplyBatch(101, 15));
         var priced = Visit(GuestId.Hedgehog, firstVisit: false);
-        Assert.AreEqual(20, priced.TradeTotal(GuestId.Hedgehog, ItemId.Charcoal, true, 5));
+        Assert.AreEqual(24, priced.TradeTotal(GuestId.Hedgehog, ItemId.Charcoal, true, 5)); // 〔2026-12-13 Claude 改〕木炭买 6 × 5 = 30，−20% = 24
     }
 
     // 钱包 = 8 + floor((需求温度 − 20) ÷ 10) × 4。
@@ -109,16 +122,16 @@ public class TradeRuleTests
         Assert.AreEqual("trade.sellLimit", game.Check(new TradeCommand(GuestId.Tit, ItemId.Fruit, false)).ReasonKey);
     }
 
-    // 黄牛货：木炭基础 5 冰晶，每 3 天涨 1。
+    // 〔2026-12-13 Claude 改〕数值总表：木炭买入固定 6（基础 4 + 2），不再按天涨；涨价开关还在。
     [Test]
-    public void CharcoalRisesEveryThreeDays()
+    public void CharcoalIsFlatUnlessStepTurnedOn()
     {
         var game = Visit(GuestId.Hedgehog, firstVisit: false);
-        Assert.AreEqual(5, game.UnitCrystals(GuestId.Hedgehog, ItemId.Charcoal, true));
-        game.State.Day = 4;
         Assert.AreEqual(6, game.UnitCrystals(GuestId.Hedgehog, ItemId.Charcoal, true));
         game.State.Day = 10;
-        Assert.AreEqual(8, game.UnitCrystals(GuestId.Hedgehog, ItemId.Charcoal, true));
+        Assert.AreEqual(6, game.UnitCrystals(GuestId.Hedgehog, ItemId.Charcoal, true));
+        game.Config.CharcoalStepCrystals = 1;
+        Assert.AreEqual(9, game.UnitCrystals(GuestId.Hedgehog, ItemId.Charcoal, true));
     }
 
     // 睡一觉之后：今天接待过的人算「来过」，钱包清空，首访折扣失效。

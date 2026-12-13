@@ -1428,7 +1428,7 @@ namespace GameJam.Game
         /// </summary>
         private void DrawGuestCard(GameSession s, GuestDef def, float sc)
         {
-            bool first = s.IsFirstVisit(def.Id);
+            bool first = s.IsFirstVisit(def.Id) && s.Config.FirstVisitDiscount > 0; // 〔2026-12-13 Claude 改〕数值总表没有首访折扣，默认不显示
             float w = 300f * sc;
             float h = (first ? 252f : 228f) * sc;
             Rect box = new Rect(Screen.width - w - 22f * sc, 150f * sc, w, h);

@@ -98,8 +98,14 @@ namespace GameJam.Core
 
         // 〔2026-12-12 DSH 改〕交易：毛利、限购、整批折扣、客人钱包、木炭涨价。
         // 〔2026-12-12 Claude 改〕去掉四档难度：只有一套数，进价就是客人报价（GDD 9.1 已含 +1），卖货多赚 15%。
-        /// <summary>玩家卖东西给客人：报价再加这个百分比（四舍五入）。</summary>
-        public int SaleMarkupPercent { get; set; } = 15;
+        /// <summary>玩家卖东西给客人：报价再加这个百分比（四舍五入）。〔2026-12-13 Claude 改〕GDD 数值总表第 4 条：卖价就是基础价，15 → 0。</summary>
+        public int SaleMarkupPercent { get; set; } = 0;
+
+        /// <summary>〔2026-12-13 Claude 新建〕GDD 数值总表第 4 条：生的基础卖出价，按 ItemId 0~7（木头、木炭、水果、坚果、蘑菇、茶叶、鱼肉、肉类）。
+        /// 客人表里每样东西的报价都从这里取；玩家买入 = 基础价 + BuyMarkup，3 心熟客 = 基础价。</summary>
+        public static readonly int[] BaseSellPrices = { 2, 4, 3, 2, 3, 4, 4, 5 };
+        /// <summary>〔2026-12-13 Claude 新建〕普通买入价比基础价贵多少。</summary>
+        public int BuyMarkup { get; set; } = 2;
 
         /// <summary>玩家从客人手里买，每样每次来访最多 2 份（GDD 14、UI_CORE 4）。</summary>
         public int BuyLimitPerItem { get; set; } = 2;
@@ -114,11 +120,10 @@ namespace GameJam.Core
         public int BatchLargeQuantity { get; set; } = 5;
         public int BatchLargeDiscount { get; set; } = 20;
 
-        /// <summary>首访进价便宜（%）：客人第一次来，从他手里买东西便宜这么多。</summary>
-        public int FirstVisitDiscount { get; set; } = 25;
-        /// <summary>好感 ≥ 这个数，每件进价再便宜 1 冰晶。</summary>
+        /// <summary>首访进价便宜（%）：客人第一次来，从他手里买东西便宜这么多。〔2026-12-13 Claude 改〕数值总表没有首访折扣，25 → 0。</summary>
+        public int FirstVisitDiscount { get; set; } = 0;
+        /// <summary>好感 ≥ 这个数（3 心）买入按基础价，不加 BuyMarkup。〔2026-12-13 Claude 改〕原来是再便宜 1 冰晶（AffinityDiscountCrystals，删了）。</summary>
         public int AffinityDiscountThreshold { get; set; } = 6;
-        public int AffinityDiscountCrystals { get; set; } = 1;
 
         /// <summary>客人钱包 = 基础 + floor((需求温度 − 20) ÷ 10) × 每档冰晶，一次来访封顶。</summary>
         public int GuestBudgetBase { get; set; } = 8;
@@ -126,10 +131,10 @@ namespace GameJam.Core
         public int GuestBudgetStepTemperature { get; set; } = 10;
         public int GuestBudgetStepCrystals { get; set; } = 4;
 
-        /// <summary>木炭越往后越贵：基础 5 冰晶，每 3 天涨 1 冰晶（逼玩家早囤）。</summary>
-        public int CharcoalBaseCrystals { get; set; } = 5;
+        /// <summary>木炭越往后越贵：每 CharcoalStepDays 天涨 CharcoalStepCrystals。
+        /// 〔2026-12-13 Claude 改〕数值总表第 4 条木炭固定（买 6），涨价默认关掉（1 → 0）；原 CharcoalBaseCrystals 删了，基础价读 BaseSellPrices。</summary>
         public int CharcoalStepDays { get; set; } = 3;
-        public int CharcoalStepCrystals { get; set; } = 1;
+        public int CharcoalStepCrystals { get; set; } = 0;
 
         public int DaysToSurvive { get; set; } = 10;
         public int[] ReferenceNightLosses { get; } = { 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 };
@@ -137,39 +142,40 @@ namespace GameJam.Core
         public int[] ReferenceMorningTemperatures { get; } = { 38, 39, 40, 41, 42, 43, 44, 45, 46, 49 };
         public int[] ColdWaveLossBonuses { get; } = { 2, 3, 4 };
 
+        // 〔2026-12-13 Claude 改〕Prices(...) 里只剩物品，价钱见 BaseSellPrices。
         public IReadOnlyList<GuestDef> Guests { get; } = Array.AsReadOnly(new[]
         {
             Guest(GuestId.Rabbit, "兔子·阿团", 20, true, Fruit,
-                Prices((Fruit, 4), (Mushroom, 4)), Prices((Nut, 2), (Tea, 4))),
+                Prices(Fruit, Mushroom), Prices(Nut, Tea)),
             Guest(GuestId.Tit, "山雀·啾啾", 25, false, Tea,
-                Prices((Tea, 5), (Nut, 3)), Prices((Fruit, 3))),
+                Prices(Tea, Nut), Prices(Fruit)),
             Guest(GuestId.Squirrel, "松鼠·果果", 25, false, Nut,
-                Prices((Nut, 3), (Mushroom, 4), (Wood, 3)), Prices((Fruit, 3))),
+                Prices(Nut, Mushroom, Wood), Prices(Fruit)),
             Guest(GuestId.Hedgehog, "刺猬·栗栗", 30, false, Mushroom,
-                Prices((Charcoal, 5), (Mushroom, 4)), Prices((Fruit, 3), (Nut, 2))),
+                Prices(Charcoal, Mushroom), Prices(Fruit, Nut)),
             Guest(GuestId.Deer, "小鹿·铃角", 30, false, Fruit,
-                Prices((Fruit, 4), (Tea, 5), (Wood, 3)), Prices((Mushroom, 3), (Nut, 2))),
+                Prices(Fruit, Tea, Wood), Prices(Mushroom, Nut)),
             Guest(GuestId.Marten, "貂·银铃", 35, false, Fish,
-                Prices((Fish, 5), (Meat, 6)), Prices((Tea, 4), (Fruit, 3))),
+                Prices(Fish, Meat), Prices(Tea, Fruit)),
             Guest(GuestId.Goat, "山羊·卷卷", 35, false, Mushroom,
-                Prices((Mushroom, 4), (Nut, 3)), Prices((Fruit, 3), (Fish, 4))),
+                Prices(Mushroom, Nut), Prices(Fruit, Fish)),
             Guest(GuestId.RedFox, "红狐·赤尾", 40, true, Fruit,
-                Prices((Charcoal, 5), (Fish, 5), (Meat, 6), (Wood, 3)),
-                Prices((Fruit, 3), (Nut, 2), (Mushroom, 3))),
+                Prices(Charcoal, Fish, Meat, Wood),
+                Prices(Fruit, Nut, Mushroom)),
             Guest(GuestId.Raccoon, "浣熊·阿洗", 45, false, Fish,
-                Prices((Fruit, 4), (Fish, 5), (Mushroom, 4)), Prices((Nut, 2), (Tea, 4))),
+                Prices(Fruit, Fish, Mushroom), Prices(Nut, Tea)),
             Guest(GuestId.Owl, "猫头鹰·咕咕", 50, true, Tea,
-                Prices((Tea, 5), (Nut, 3)), Prices((Wood, 2), (Fish, 4))),
+                Prices(Tea, Nut), Prices(Wood, Fish)),
             Guest(GuestId.Bear, "小熊·圆冬", 50, false, Fish,
-                Prices((Fish, 5), (Meat, 6)), Prices((Fruit, 3), (Mushroom, 3))),
+                Prices(Fish, Meat), Prices(Fruit, Mushroom)),
             Guest(GuestId.Crow, "乌鸦·墨墨", 55, false, null,
-                Prices((Meat, 6), (Charcoal, 5), (Nut, 3)), Prices((Fruit, 3), (Mushroom, 3)), 1),
+                Prices(Meat, Charcoal, Nut), Prices(Fruit, Mushroom), 1),
             Guest(GuestId.Skunk, "臭鼬·小雾", 60, false, Mushroom,
-                Prices((Mushroom, 4), (Nut, 3), (Tea, 5)), Prices((Fruit, 3), (Fish, 4))),
+                Prices(Mushroom, Nut, Tea), Prices(Fruit, Fish)),
             Guest(GuestId.Wolf, "灰狼·阿野", 60, true, Meat,
-                Prices((Meat, 6), (Charcoal, 5)), Prices((Fruit, 3), (Fish, 4))),
+                Prices(Meat, Charcoal), Prices(Fruit, Fish)),
             Guest(GuestId.WhiteFox, "白狐·雪尾", 65, true, Tea,
-                Prices((Tea, 5), (Fish, 5)), Prices((Nut, 2), (Mushroom, 3)))
+                Prices(Tea, Fish), Prices(Nut, Mushroom))
         });
 
         private static GuestDef Guest(GuestId id, string name, int temperature, bool special,
@@ -178,9 +184,10 @@ namespace GameJam.Core
             return new GuestDef(id, name, temperature, special, favorite, favoriteCrystals, sells, buys);
         }
 
-        private static TradePrice[] Prices(params (ItemId Item, int Crystals)[] values)
+        /// <summary>〔2026-12-13 Claude 改〕客人表只写收 / 卖哪几样，价钱一律取 BaseSellPrices（数值总表第 4 条）。</summary>
+        private static TradePrice[] Prices(params ItemId[] items)
         {
-            return Array.ConvertAll(values, value => new TradePrice(value.Item, value.Crystals));
+            return Array.ConvertAll(items, item => new TradePrice(item, BaseSellPrices[(int)item]));
         }
     }
 }

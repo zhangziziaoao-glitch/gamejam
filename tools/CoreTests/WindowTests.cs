@@ -73,14 +73,15 @@ public class WindowTests
     }
 
     // 〔2026-12-12 DSH 改〕首访进价 −25%、客人钱包封顶：卖了 2 件之后第 3 件就超预算了。
-    [TestCase(0, 4)]
-    [TestCase(6, 3)]
+    [TestCase(0, 6)] // 〔2026-12-13 Claude 改〕山雀卖茶：基础 4 + 2；3 心按基础价 4
+    [TestCase(6, 4)]
     public void BuyLimitSellBudgetAndRestore(int affinity, int price)
     {
         var game = GameSession.NewGame(3);
         game.State.WindowOpened = true;
         game.State.TodayVisitors.Add(GuestId.Tit);
         game.State.Affinity[GuestId.Tit] = affinity;
+        game.State.Crystals = 20; // 〔2026-12-13 Claude 改〕买入涨到 6，开局 10 颗不够买两次
         var buy = new TradeCommand(GuestId.Tit, ItemId.Tea, true);
         Assert.AreEqual(-price, game.Check(buy).Preview.CrystalChange);
         DayTests.Apply(game, buy);
@@ -96,7 +97,7 @@ public class WindowTests
         Assert.AreEqual("trade.loose", game.Check(sell).ReasonKey); // 〔2026-12-12 Claude 改〕零卖最多 2 件
         game.State.Inventory.Add(ItemId.Fruit, 3);
         Assert.AreEqual("trade.budget", game.Check(new TradeCommand(GuestId.Tit, ItemId.Fruit, false, 3)).ReasonKey);
-        Assert.AreEqual(16 - 2 * price, game.State.Crystals);
+        Assert.AreEqual(26 - 2 * price, game.State.Crystals); // 〔2026-12-13 Claude 改〕20 − 2 次买 + 2 个果子 × 3
         Assert.AreEqual(8, game.State.ActionsRemaining);
         Assert.IsFalse(game.Check(new TradeCommand(GuestId.Bear, ItemId.Meat, true)).Ok);
     }

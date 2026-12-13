@@ -348,26 +348,19 @@ namespace GameJam.Core
         }
 
         /// <summary>
-        /// 玩家从客人手里买一件的实际价格：就是客人报价（GDD 9.1），
-        /// 首访打折扣，好感够了再减 1 冰晶；木炭按天数涨价。
-        /// 〔2026-12-12 Claude 改：去掉难度进价百分比〕
+        /// 玩家从客人手里买一件的实际价格。
+        /// 〔2026-12-13 Claude 改〕GDD 数值总表第 4 条：买入 = 基础价 + BuyMarkup，3 心熟客（好感 ≥ AffinityDiscountThreshold）= 基础价。
+        /// 木炭涨价、首访折扣的开关还留着，默认都是 0。
         /// </summary>
         private int PurchaseCrystals(GameState state, GuestDef guest, TradePrice offer, ItemId item)
         {
-            int price;
+            int price = offer.Crystals;
             if (item == ItemId.Charcoal)
-            {
-                // 木炭走自己那条线：5 + floor((天数 − 1) ÷ 3)，不打首访折扣。
-                price = Config.CharcoalBaseCrystals +
-                    (state.Day - 1) / Math.Max(1, Config.CharcoalStepDays) * Config.CharcoalStepCrystals;
-            }
-            else
-            {
-                int percent = state.MetGuests.Contains(guest.Id) ? 100 : 100 - Config.FirstVisitDiscount;
-                price = TradeRules.ApplyPercent(offer.Crystals, percent);
-            }
-            if (state.Affinity[guest.Id] >= Config.AffinityDiscountThreshold)
-                price -= Config.AffinityDiscountCrystals;
+                price += (state.Day - 1) / Math.Max(1, Config.CharcoalStepDays) * Config.CharcoalStepCrystals;
+            if (!state.MetGuests.Contains(guest.Id))
+                price = TradeRules.ApplyPercent(price, 100 - Config.FirstVisitDiscount);
+            if (state.Affinity[guest.Id] < Config.AffinityDiscountThreshold)
+                price += Config.BuyMarkup;
             return Math.Max(1, price);
         }
 
