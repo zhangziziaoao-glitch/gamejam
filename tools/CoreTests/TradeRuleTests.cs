@@ -1,5 +1,6 @@
 ﻿// 〔2026-12-12 DSH 新建〕单纯交易：毛利、整批折扣、客人钱包、首访、木炭涨价。
 // 〔2026-12-12 Claude 改〕去掉四档难度：只有一套数（GDD 9.4），进价就是客人报价。
+using System.Linq;
 using GameJam.Core;
 using NUnit.Framework;
 
@@ -7,7 +8,7 @@ public class TradeRuleTests
 {
     private static GameSession Visit(GuestId id, bool firstVisit = true, int budgetBase = 0)
     {
-        var config = new GameConfig();
+        var config = new GameConfig { TradeStoryChance = 0 }; // 〔2026-12-13 Claude 改〕关掉随机剧情，冰晶数才固定
         if (budgetBase > 0) config.GuestBudgetBase = budgetBase;
         var game = GameSession.NewGame(7, config);
         game.State.WindowOpened = true;
@@ -167,6 +168,37 @@ public class TradeRuleTests
         DayTests.Apply(game, new TradeCommand(guest, item, false));
         Assert.AreEqual(before + price, game.State.Crystals);
         Assert.AreEqual(0, game.State.Inventory[item]);
+    }
+
+    // 〔2026-12-13 Claude 新建〕GDD 数值总表第 3 条：约 35% 的成交冒剧情；gift 多给 1 冰晶但不算进价钱；预览和真成交一样。
+    [Test]
+    public void TradeStoriesAreFreeAndHonest()
+    {
+        int stories = 0, gifts = 0, trades = 0;
+        for (uint seed = 1; seed <= 300; seed++)
+        {
+            var config = new GameConfig { GuestBudgetBase = 100 };
+            var game = GameSession.NewGame(seed, config);
+            game.State.WindowOpened = true;
+            game.State.TodayVisitors.Add(GuestId.Tit);
+            game.State.Inventory.Add(ItemId.Fruit, 2);
+            for (int i = 0; i < 2; i++)
+            {
+                var sell = new TradeCommand(GuestId.Tit, ItemId.Fruit, false);
+                var check = game.Check(sell);
+                int before = game.State.Crystals;
+                var result = game.Execute(sell);
+                trades++;
+                Assert.AreEqual(3, result.Check.Preview.CrystalChange);
+                Assert.AreEqual(check.Preview.StoryCrystals, result.Check.Preview.StoryCrystals);
+                Assert.AreEqual(before + 3 + result.Check.Preview.StoryCrystals, game.State.Crystals);
+                if (result.Log.Any(e => e.Key.StartsWith("story.trade.Tit."))) stories++;
+                if (result.Check.Preview.StoryCrystals > 0) gifts++;
+            }
+            Assert.AreEqual(8, game.State.ActionsRemaining);
+        }
+        Assert.That(stories * 100 / trades, Is.InRange(28, 42));
+        Assert.That(gifts, Is.GreaterThan(0));
     }
 
     [Test]

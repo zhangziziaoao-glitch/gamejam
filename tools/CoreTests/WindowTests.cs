@@ -77,7 +77,7 @@ public class WindowTests
     [TestCase(6, 4)]
     public void BuyLimitSellBudgetAndRestore(int affinity, int price)
     {
-        var game = GameSession.NewGame(3);
+        var game = GameSession.NewGame(3, DayTests.Calm()); // 〔2026-12-13 Claude 改〕关掉随机剧情
         game.State.WindowOpened = true;
         game.State.TodayVisitors.Add(GuestId.Tit);
         game.State.Affinity[GuestId.Tit] = affinity;
@@ -85,7 +85,7 @@ public class WindowTests
         var buy = new TradeCommand(GuestId.Tit, ItemId.Tea, true);
         Assert.AreEqual(-price, game.Check(buy).Preview.CrystalChange);
         DayTests.Apply(game, buy);
-        game = GameSession.Restore(game.State);
+        game = GameSession.Restore(game.State, game.Config);
         DayTests.Apply(game, buy);
         Assert.AreEqual("trade.limit", game.Check(buy).ReasonKey);
         Assert.AreEqual(3, game.State.Inventory[ItemId.Tea]);

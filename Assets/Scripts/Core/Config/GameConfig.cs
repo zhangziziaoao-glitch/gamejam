@@ -159,6 +159,15 @@ namespace GameJam.Core
         };
         public int SpecialChanceBelowTemperature { get; set; } = 10;
 
+        /// <summary>〔2026-12-13 Claude 新建〕GDD 数值总表第 3 条：每次买或卖有这么大概率（%）冒一句随机剧情，不占行动。</summary>
+        public int TradeStoryChance { get; set; } = 35;
+        /// <summary>剧情里「多给 1 冰晶」「提示下一位客人」各占多少（%），其余只是说句话。</summary>
+        public int TradeStoryGiftChance { get; set; } = 20;
+        public int TradeStoryHintChance { get; set; } = 20;
+        public int TradeStoryGiftCrystals { get; set; } = 1;
+        /// <summary>每位客人有几句可以轮着说（界面 GameText.TradeStory 按这个编号取）。</summary>
+        public int TradeStoryLines { get; set; } = 4;
+
         /// <summary>〔2026-12-13 Claude 新建〕GDD 数值总表第 9 条：特殊动物第一次来，剧情附带的冰晶。</summary>
         public int FirstStoryCrystals { get; set; } = 1;
 

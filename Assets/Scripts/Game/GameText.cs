@@ -42,6 +42,35 @@ namespace GameJam.Game
             }
         }
 
+        /// <summary>〔2026-12-13 Claude 新建〕GDD 数值总表第 3 条：交易随机剧情（Core 日志 story.trade.&lt;客人&gt;.&lt;talk|gift|hint&gt;.&lt;第几句&gt;）。
+        /// 第 0 句先用用户给的例句，没有的客人用通用的几句。next = 下一位可能来的特殊客人（hint 用）。</summary>
+        public static string TradeStory(GuestDef guest, string kind, int line, GuestDef next)
+        {
+            string who = Short(guest);
+            if (kind == "gift")
+                return who + "多塞给你一颗冰晶：「拿着，天冷。」";
+            if (kind == "hint")
+                return next != null
+                    ? who + "压低声音：「听说" + Short(next) + "在附近转悠，屋里到 " + next.RequiredTemperature + "° 它也许会来。」"
+                    : who + "说：「这几天林子里热闹，客人不会少。」";
+            if (line == 0)
+            {
+                switch (guest.Id)
+                {
+                    case GuestId.Rabbit: return who + "：「我存一点给阿妈。」";
+                    case GuestId.Hedgehog: return who + "：「这炭不是我偷的。」";
+                    case GuestId.WhiteFox: return who + "：「温度刚好。」";
+                    case GuestId.RedFox: return who + "：「这单我不赚你。」";
+                }
+            }
+            switch (line % 3)
+            {
+                case 0: return who + "搓了搓爪子：「外头的雪又厚了。」";
+                case 1: return who + "往屋里望了一眼：「你这儿真暖和。」";
+                default: return who + "小声说：「下回还来找你。」";
+            }
+        }
+
         public static bool IsFuel(ItemId id)
         {
             return id == ItemId.Wood || id == ItemId.Charcoal;

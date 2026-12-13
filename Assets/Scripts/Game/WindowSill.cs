@@ -801,7 +801,8 @@ namespace GameJam.Game
             {
                 int change = r.Check.Preview.CrystalChange;
                 string what = cmd.Quantity > 1 ? ItemNames[(int)cmd.Item] + " ×" + cmd.Quantity + "  " : "";
-                Toast(what + (change >= 0 ? "+" : "") + change + " 冰晶", change >= 0 ? UiKit.Warm : new Color(0.85f, 0.92f, 1f), gui);
+                string story = TradeStoryLine(s, r, def); // 〔2026-12-13 Claude 新建〕GDD 数值总表第 3 条随机剧情，接在价钱下面
+                Toast(what + (change >= 0 ? "+" : "") + change + " 冰晶" + (story != null ? "\n" + story : ""), change >= 0 ? UiKit.Warm : new Color(0.85f, 0.92f, 1f), gui);
                 // 〔2026-12-12 Claude 改〕「叮」改由飞进冰晶牌的冰晶一颗颗响（DayHud）；这里只是东西落下
                 UiKit.Play(UiKit.Sound.Drop, 0.7f, change >= 0 ? 1.15f : 0.95f);
             }
@@ -810,6 +811,22 @@ namespace GameJam.Game
                 Toast(ReasonText(r.Check.ReasonKey, cmd.Buying, def), new Color(1f, 0.62f, 0.52f), gui);
                 UiKit.Play(UiKit.Sound.Refuse, 0.9f);
             }
+        }
+
+        /// <summary>〔2026-12-13 Claude 新建〕成交日志里有 story.trade.* 就换成一句话；没有返回 null。正式对话框（ui_dialog.png）等 WinterUI。</summary>
+        private static string TradeStoryLine(GameSession s, ExecResult r, GuestDef def)
+        {
+            foreach (LogEntry e in r.Log)
+            {
+                if (!e.Key.StartsWith("story.trade."))
+                    continue;
+                string[] p = e.Key.Split('.');
+                int line;
+                if (p.Length < 5 || !int.TryParse(p[4], out line))
+                    return null;
+                return GameText.TradeStory(def, p[3], line, s.NextSpecialAbove(s.State.RoomTemperature));
+            }
+            return null;
         }
 
         private void Toast(string text, Color color, Vector2 gui)
@@ -908,13 +925,20 @@ namespace GameJam.Game
             DrawDrag(s, sc, mouse);
             DrawGust(sc);
 
-            if (!string.IsNullOrEmpty(_toast) && Time.time - _toastTime < 1.6f)
+            // 〔2026-12-13 Claude 改〕长句子（剧情）多停一会儿、多行、放宽，不出屏幕
+            bool longToast = !string.IsNullOrEmpty(_toast) && (_toast.Length > 16 || _toast.Contains("\n"));
+            float toastLife = longToast ? 4f : 1.6f;
+            if (!string.IsNullOrEmpty(_toast) && Time.time - _toastTime < toastLife)
             {
-                float t = (Time.time - _toastTime) / 1.6f;
-                GUIStyle st = UiKit.Text(Mathf.RoundToInt(28f * sc), _toastColor, TextAnchor.MiddleCenter, true);
+                float t = (Time.time - _toastTime) / toastLife;
+                GUIStyle st = UiKit.Text(Mathf.RoundToInt((longToast ? 24f : 28f) * sc), _toastColor, TextAnchor.MiddleCenter, true);
+                st.wordWrap = true;
+                float tw = (longToast ? 760f : 440f) * sc;
+                float th = longToast ? st.CalcHeight(new GUIContent(_toast), tw) + 8f * sc : 40f * sc;
+                float tx = Mathf.Clamp(_toastPos.x - tw * 0.5f, 8f * sc, Screen.width - tw - 8f * sc);
                 Color prev = GUI.color;
-                GUI.color = new Color(1f, 1f, 1f, 1f - t * t);
-                UiKit.Outlined(new Rect(_toastPos.x - 220f * sc, _toastPos.y - 64f * sc - t * 40f * sc, 440f * sc, 40f * sc), _toast, st, new Color(0.15f, 0.09f, 0.05f, 0.9f));
+                GUI.color = new Color(1f, 1f, 1f, 1f - t * t * t);
+                UiKit.Outlined(new Rect(tx, _toastPos.y - 24f * sc - th - t * 40f * sc, tw, th), _toast, st, new Color(0.15f, 0.09f, 0.05f, 0.9f));
                 GUI.color = prev;
             }
         }

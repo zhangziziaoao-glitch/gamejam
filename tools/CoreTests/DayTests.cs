@@ -10,7 +10,7 @@ public class DayTests
     // Sure = 达标的特殊动物一定来、没达标的一定不来、没有寒潮；Calm = 特殊动物都不来、没有寒潮。
     public static GameConfig Sure()
     {
-        var c = new GameConfig { SpecialChanceBelowTemperature = 0, ColdWaveMaxCount = 0 };
+        var c = new GameConfig { SpecialChanceBelowTemperature = 0, ColdWaveMaxCount = 0, TradeStoryChance = 0 };
         foreach (var id in new System.Collections.Generic.List<GuestId>(c.SpecialChances.Keys)) c.SpecialChances[id] = 100;
         return c;
     }

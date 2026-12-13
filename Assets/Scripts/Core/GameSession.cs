@@ -81,6 +81,8 @@ namespace GameJam.Core
         public int NightBodyChange { get; internal set; }
         public Ending Ending { get; internal set; }
         public int CrystalChange { get; internal set; }
+        /// <summary>〔2026-12-13 Claude 新建〕交易随机剧情多给的冰晶（不算进 CrystalChange，CrystalChange 只是这笔买卖的价）。</summary>
+        public int StoryCrystals { get; internal set; }
         public int Fire { get; }
         public int RoomTemperature { get; }
         public int BodyTemperature { get; }
@@ -234,6 +236,13 @@ namespace GameJam.Core
             }
             else preview.Visitors = result.TodayVisitors.AsReadOnly();
             preview.CrystalChange = result.Crystals - State.Crystals;
+            if (ok && command is TradeCommand) // 〔2026-12-13 Claude 新建〕剧情多给的冰晶单独报，价钱显示不受影响
+            {
+                foreach (var entry in log)
+                    if (entry.Key.StartsWith("story.trade.") && entry.Key.Contains(".gift."))
+                        preview.StoryCrystals += Config.TradeStoryGiftCrystals;
+                preview.CrystalChange -= preview.StoryCrystals;
+            }
             var check = new CheckResult(ok, reason, preview, costs);
             if (!ok || !commit) return new ExecResult(check, Array.Empty<LogEntry>());
             PublishState(next);
@@ -402,9 +411,30 @@ namespace GameJam.Core
                 }
                 state.Purchases[key] = count + quantity;
                 log.Add(new LogEntry(command.Buying ? "trade.bought" : "trade.sold"));
+                TradeStory(state, guest, log); // 〔2026-12-13 Claude 新建〕
                 return null;
             }
             return "trade.unavailable";
+        }
+
+        /// <summary>
+        /// 〔2026-12-13 Claude 新建〕GDD 数值总表第 3 条：成交后 TradeStoryChance% 冒一句随机剧情（不占行动、不动好感）。
+        /// 日志 story.trade.&lt;客人&gt;.&lt;talk|gift|hint&gt;.&lt;第几句&gt;；gift 多给 TradeStoryGiftCrystals 冰晶，hint 由界面说出下一位可能来的客人。
+        /// 用存档里的 RandomState 掷，Check 和 Execute 掷出来一样。
+        /// </summary>
+        private void TradeStory(GameState state, GuestDef guest, List<LogEntry> log)
+        {
+            if (Config.TradeStoryChance <= 0) return;
+            var random = new GameRandom(state.RandomState);
+            bool story = random.NextInt(100) < Config.TradeStoryChance;
+            int kindRoll = random.NextInt(100);
+            int line = random.NextInt(Math.Max(1, Config.TradeStoryLines));
+            state.RandomState = random.State;
+            if (!story) return;
+            string kind = kindRoll < Config.TradeStoryGiftChance ? "gift"
+                : kindRoll < Config.TradeStoryGiftChance + Config.TradeStoryHintChance ? "hint" : "talk";
+            if (kind == "gift") state.Crystals = checked(state.Crystals + Config.TradeStoryGiftCrystals);
+            log.Add(new LogEntry($"story.trade.{guest.Id}.{kind}.{line}"));
         }
 
         // ---------- 定价 / 钱包（界面也只从这里取数，不自己算）〔2026-12-12 DSH 新建〕 ----------
