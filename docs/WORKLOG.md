@@ -24,7 +24,7 @@
   - 35 温度计重抠（`tools/art/cut_thermometer.py`）：右边排线投影去干净，投影改成柔影。
   - 36 `DayHud.DrawThermometer`：平时缩小挂在体温牌下面，点一下放大、再点缩回。
   - 37 `WindowSill`：所有走到窗口前的客人都从右边窗柱后面滑进来（新增 `EnterFromRight`）。
-  - 39 齿轮改成「放大 + 发亮」，不转：齿轮只在 Codex 的 WinterUI 里，要求已写进 `docs/tasks/T06b-screens.md`。
+  - 39 齿轮：转半圈 + 放大 + 发亮（〔2026-12-13 Claude 改〕用户补「齿轮可以转」，三样一起）：齿轮只在 Codex 的 WinterUI 里，要求已写进 `docs/tasks/T06b-screens.md`。
   - 38 转盘换图：用户发的图没存到 Claude 这边，等重发。
 - **自检两遍**：编译通过；温度计放在深色底上逐段看过左右两边，没有白渣和针眼。
 - **下一步（沃克巴蒂）**：Build Room → 截温度计缩小 / 放大各一张；开窗看第一位客人是不是从右边滑进来，再点一位排队的客人看一遍。
