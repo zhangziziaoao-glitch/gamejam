@@ -28,7 +28,7 @@ namespace GameJam.Core
         public int CharcoalFireGain { get; set; } = 8;
         public int FirePerAction { get; set; } = 1;
         public int ExtraFireForCooking { get; set; } = 1;
-        public int BaseNightTemperatureLoss { get; set; } = 4;
+        public int BaseNightTemperatureLoss { get; set; } = 5; // 〔2026-12-13 Claude 改〕GDD 数值总表第 2 条：夜损基础 = 5 + 天数（原来 4）
         public int BurningNightLossAdjustment { get; set; } = -3;
         public int ExtinguishedNightLossAdjustment { get; set; } = 3;
         // (minimum fire, target room temperature), descending.
@@ -78,9 +78,12 @@ namespace GameJam.Core
         };
         public int DriedFruitBodyGain { get; set; } = 40;
         public int PremiumTeaBonus { get; set; } = 30;
-        public int WarmNightBodyChange { get; set; } = 10;
-        public int CoolNightBodyChange { get; set; } = 0;
-        public int ExtinguishedNightBodyChange { get; set; } = -20;
+        // 〔2026-12-13 Claude 改〕GDD 数值总表第 1 条：夜间体温按睡前室温分档（原来只有 暖 +1 / 凉 0 / 火灭 −2 三档）。
+        // (最低室温, 体温变化)，从高到低：≥40 +1，30–39 0，20–29 −2，10–19 −4，0–9 −8。
+        public (int Minimum, int Change)[] NightBodyChanges { get; } =
+            { (40, 10), (30, 0), (20, -20), (10, -40), (0, -80) };
+        /// <summary>火 ≤ 1（灭了）在对应档位上再扣这么多（火灭 + 冰窖 = −9）。</summary>
+        public int ExtinguishedNightExtraBodyChange { get; set; } = -10;
         public int[] BedBodyBonusByLevel { get; } = { 0, 10, 20 };
         public int[] BedRoomLossAdjustmentByLevel { get; } = { 0, 0, 0 };
         public int[] UpgradeCosts { get; } = { 10, 20 };
@@ -137,9 +140,9 @@ namespace GameJam.Core
         public int CharcoalStepCrystals { get; set; } = 0;
 
         public int DaysToSurvive { get; set; } = 10;
-        public int[] ReferenceNightLosses { get; } = { 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 };
+        public int[] ReferenceNightLosses { get; } = { 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 }; // 〔2026-12-13 Claude 改〕5 + 天数
         public int[] SuggestedSleepTemperatures { get; } = { 40, 42, 44, 46, 48, 50, 52, 54, 56, 60 };
-        public int[] ReferenceMorningTemperatures { get; } = { 38, 39, 40, 41, 42, 43, 44, 45, 46, 49 };
+        public int[] ReferenceMorningTemperatures { get; } = { 37, 38, 39, 40, 41, 42, 43, 44, 45, 48 }; // 〔2026-12-13 Claude 改〕夜损 +1 后跟着改
         public int[] ColdWaveLossBonuses { get; } = { 2, 3, 4 };
 
         // 〔2026-12-13 Claude 改〕Prices(...) 里只剩物品，价钱见 BaseSellPrices。

@@ -316,6 +316,7 @@ namespace GameJam.Game
             int fees = 0;
             List<string> names = new List<string>();
             bool burning = _lastFire >= cfg.MinimumBurningFire;
+            bool fireOut = false; // 〔2026-12-13 Claude 新建〕
             if (r != null)
             {
                 foreach (LogEntry e in r.Log)
@@ -332,9 +333,12 @@ namespace GameJam.Game
                             names.Add(GameText.Short(Def(game, id)));
                         }
                     }
-                    else if (e.Key == "night.body." + cfg.ExtinguishedNightBodyChange)
+                    else if (e.Key == "night.fire.out") // 〔2026-12-13 Claude 改〕夜里体温分档后，火灭单独记一条（在 night.body 前面）
+                    {
                         burning = false;
-                    else if (e.Key.StartsWith("night.body."))
+                        fireOut = true;
+                    }
+                    else if (e.Key.StartsWith("night.body.") && !fireOut)
                         burning = true;
                 }
             }

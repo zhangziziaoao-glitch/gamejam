@@ -6,16 +6,17 @@ using static GameJam.Core.ItemId;
 
 public class NightTests
 {
-    [TestCase(1,40,38)]
-    [TestCase(2,42,39)]
-    [TestCase(3,44,40)]
-    [TestCase(4,46,41)]
-    [TestCase(5,48,42)]
-    [TestCase(6,50,43)]
-    [TestCase(7,52,44)]
-    [TestCase(8,54,45)]
-    [TestCase(9,56,46)]
-    [TestCase(10,60,49)]
+    // 〔2026-12-13 Claude 改〕GDD 数值总表第 2 条：夜损 5 + 天数，火 ≥ 2 再 −3 → 早上室温 = 睡前 − (天数 + 2)。
+    [TestCase(1,40,37)]
+    [TestCase(2,42,38)]
+    [TestCase(3,44,39)]
+    [TestCase(4,46,40)]
+    [TestCase(5,48,41)]
+    [TestCase(6,50,42)]
+    [TestCase(7,52,43)]
+    [TestCase(8,54,44)]
+    [TestCase(9,56,45)]
+    [TestCase(10,60,48)]
     public void Curve(int day, int room, int morning)
     {
         var game = GameSession.NewGame(1);
@@ -42,10 +43,47 @@ public class NightTests
         foreach (var guest in game.State.TodayVisitors) fees += game.HeatingFee(guest, 52);
         DayTests.Apply(game, new SleepCommand());
         var state = game.State;
-        Assert.AreEqual((2,8,6,50,560,10+fees),
+        Assert.AreEqual((2,8,6,49,560,10+fees), // 〔2026-12-13 Claude 改〕夜损 +1
             (state.Day,state.ActionsRemaining,state.Fire,state.RoomTemperature,state.BodyTemperature,state.Crystals));
         Assert.IsFalse(state.WindowOpened);
         Assert.IsEmpty(state.TodayVisitors);
+    }
+
+    // 〔2026-12-13 Claude 新建〕GDD 数值总表第 1 条：夜间体温按睡前室温分档，火灭再 −1；床 Lv2 +1、Lv3 +2。
+    [TestCase(45, 2, 1, 10)]
+    [TestCase(35, 2, 1, 0)]
+    [TestCase(25, 2, 1, -20)]
+    [TestCase(15, 2, 1, -40)]
+    [TestCase(5, 2, 1, -80)]
+    [TestCase(45, 1, 1, 0)]
+    [TestCase(5, 0, 1, -90)]
+    [TestCase(5, 0, 2, -80)]
+    [TestCase(25, 4, 3, 0)]
+    public void NightBodyByRoomBand(int room, int fire, int bed, int change)
+    {
+        var game = GameSession.NewGame(1);
+        game.State.RoomTemperature = room;
+        game.State.Fire = fire;
+        game.State.FacilityLevels[FacilityId.Bed] = bed;
+        Assert.AreEqual(change, game.Check(new SleepCommand()).Preview.NightBodyChange);
+        DayTests.Apply(game, new SleepCommand());
+        Assert.AreEqual(550 + change, game.State.BodyTemperature);
+    }
+
+    // 〔2026-12-13 Claude 新建〕设计目标：光睡觉不烧火，撑不到春天（表上写「约第 9 夜」；照表算是第 10 夜：
+    // 室温 40→31→21→10→0，体温 55→55→54→51→46，之后每晚 −9：37、28、19、10、1、0）。
+    [Test]
+    public void SleepingWithoutFireReachesLongWinterAroundNightNine()
+    {
+        var game = GameSession.NewGame(1);
+        int nights = 0;
+        while (game.State.Ending == Ending.None)
+        {
+            DayTests.Apply(game, new SleepCommand());
+            nights++;
+        }
+        Assert.AreEqual(Ending.LongWinter, game.State.Ending);
+        Assert.That(nights, Is.InRange(9, 10));
     }
 
     [Test]
@@ -55,10 +93,11 @@ public class NightTests
         game.State.Day = 10;
         game.State.Fire = 1;
         game.State.BodyTemperature = 20;
+        game.State.RoomTemperature = 5; // 〔2026-12-13 Claude 改〕新分档：室温 40 火灭只 ±0，冷屋才冻死
         game.State.ColdWaveBonus = 4;
         DayTests.Apply(game, new SleepCommand());
         Assert.AreEqual(Ending.LongWinter, game.State.Ending);
-        Assert.AreEqual(19, game.State.RoomTemperature);
+        Assert.AreEqual(0, game.State.RoomTemperature);
         Assert.IsFalse(game.Check(new SleepCommand()).Ok);
     }
 
@@ -69,10 +108,10 @@ public class NightTests
         game.State.LastTreeShakeEmpty = true;
         game.State.FacilityLevels[FacilityId.Bed] = 3;
         game.State.BodyTemperature = 10;
-        game.State.RoomTemperature = 1;
+        game.State.RoomTemperature = 40; // 〔2026-12-13 Claude 改〕新分档：暖屋 +1、火灭 −1、床 Lv3 +2 → +2 度
         DayTests.Apply(game, new SleepCommand());
-        Assert.AreEqual(10, game.State.BodyTemperature);
-        Assert.AreEqual(0, game.State.RoomTemperature);
+        Assert.AreEqual(30, game.State.BodyTemperature);
+        Assert.AreEqual(31, game.State.RoomTemperature);
         Assert.IsTrue(game.State.LastTreeShakeEmpty);
         game.State.BodyTemperature = 100;
         DayTests.Apply(game, new DayCommand(Shake));

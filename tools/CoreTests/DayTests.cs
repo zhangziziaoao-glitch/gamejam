@@ -146,7 +146,7 @@ public class DayTests
         var preview = game.Check(command).Preview;
         Assert.IsTrue(preview.EndsDay);
         Assert.AreEqual((4,43,560), (preview.Fire,preview.RoomTemperature,preview.BodyTemperature));
-        Assert.AreEqual((2,41,10), (preview.Night.Loss,preview.Night.MorningRoomTemperature,preview.Night.BodyChange));
+        Assert.AreEqual((3,40,10), (preview.Night.Loss,preview.Night.MorningRoomTemperature,preview.Night.BodyChange)); // 〔2026-12-13 Claude 改〕夜损 5 + 天数
         Assert.AreEqual(1, game.State.Day);
         var result = game.Execute(command);
         Assert.AreEqual(preview.Night.MorningRoomTemperature, game.State.RoomTemperature);

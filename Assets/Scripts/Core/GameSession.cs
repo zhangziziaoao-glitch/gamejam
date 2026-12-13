@@ -461,8 +461,13 @@ namespace GameJam.Core
             loss = room - state.RoomTemperature;
             log.Add(new LogEntry($"night.loss.{loss}"));
 
-            int delta = !burning ? Config.ExtinguishedNightBodyChange :
-                room >= Config.WarmRoomThreshold ? Config.WarmNightBodyChange : Config.CoolNightBodyChange;
+            // 〔2026-12-13 Claude 改〕GDD 数值总表第 1 条：按睡前室温分档，火灭再 −1。
+            int delta = Array.Find(Config.NightBodyChanges, band => room >= band.Minimum).Change;
+            if (!burning)
+            {
+                delta += Config.ExtinguishedNightExtraBodyChange;
+                log.Add(new LogEntry("night.fire.out"));
+            }
             log.Add(new LogEntry($"night.body.{delta}"));
             int bonus = Config.BedBodyBonusByLevel[state.FacilityLevels[FacilityId.Bed] - 1];
             log.Add(new LogEntry($"night.bed.{bonus}"));

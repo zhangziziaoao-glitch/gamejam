@@ -19,6 +19,12 @@
 
 ## 日志
 
+### 2026-12-13 · Claude（#55 第 1、2 条：夜间结算）
+- **本次做了**：夜损 5 + 天数；夜间体温按睡前室温五档 + 火灭再 −1（`GameConfig.NightBodyChanges`、`ExtinguishedNightExtraBodyChange`，删了 `Warm/Cool/ExtinguishedNightBodyChange`）；参考曲线 `ReferenceNightLosses` / `ReferenceMorningTemperatures` 跟着改；火灭写日志 `night.fire.out`，`DayHud` 日记改读它。改了 5 个旧测试的期望，新加分档 9 例 + 「只睡觉不烧火」一局；80 个全过，编译通过。
+- **分支 / 最后提交**：`main`
+- **下一步**：沃克巴蒂按 T06c 第 6 部分第 2 条验收；Claude 接着写第 5、7、11 条。
+- **坑和注意事项**：用户表写「约第 9 夜长冬」，照表算出来是第 10 夜（第 10 晚体温 1 → 0）。差一夜，已在测试里写清每晚的数，要改成第 9 夜就把 `NightBodyChanges` 冷档或起始体温调一点——等用户定。
+
 ### 2026-12-13 · Claude（#55 第 4 条：买卖价换成用户的表）
 - **本次做了**：`GameConfig.BaseSellPrices` = 2/4/3/2/3/4/4/5；客人表 `Prices(...)` 只写物品，价钱全取这张表；卖 = 基础价（`SaleMarkupPercent` 15 → 0），买 = 基础 + 2（新 `BuyMarkup`），好感 ≥ 6（3 心）买 = 基础价（删了 `AffinityDiscountCrystals`）；首访折扣 25 → 0、木炭涨价 1 → 0（开关留着）；删了 `CharcoalBaseCrystals`。窗台名牌不再写「第一次来便宜 1/4」。改了 6 个交易测试的期望，新加整表核对；70 个全过，编译通过。
 - **分支 / 最后提交**：`main`
