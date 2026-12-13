@@ -9,6 +9,7 @@
 3. **#61 壁炉描边歪了**——Claude 改 `tools/art/cut_room.py` 的点、重出图。〔2026-12-13 Claude 改〕**main 已做**：点在 `Assets/Art/Room/room_main.json` 的 Fireplace `area`（左上段改成沿烟囱左边、壁炉架后角走），已重跑 `cut_room.py`，只变了 `hl_fireplace.png`、`hlo_fireplace.png`。沃克巴蒂：Build Room 后鼠标放壁炉上截一张，描边上半截应贴着烟囱左边。
 4. **#59 没做完便签就开窗的提示**——Claude 先做 main 房间这一半。〔2026-12-13 Claude 改〕**main 已做**：第一天便签没做完走到窗口，屏幕正中一块木牌「先完成外婆的便签 / 还差：…（便签在屋里右上角）」，3 秒后淡到半透明；回屋后便签沿外框一闪一闪，开了窗才停（`DayHud.NoteHint`、`DayHud.FirstUnfinishedTutorialTask`）。沃克巴蒂：截一张窗口里的木牌、一张回屋后发亮的便签；WinterUI 里点窗 / 门的地方照这个接。
 5. **#65 窗口雪堆上的黑竖线**〔2026-12-13 Claude 新建〕**main 已做**：重出 `Assets/Art/Views/view_window_drift.png`（只这一张变了）。沃克巴蒂：拉 main，Unity 里图会自动刷新（不用 Build Room），进窗口截一张客人前面的雪堆，应没有黑竖线、黑桩；WinterUI 用的是同一张图，不用搬。
+6. **#66 餐铃和货不在一层**〔2026-12-13 Claude 新建〕**main 已做**：`WindowSill.DrawBell` 底边落在货那条线、跟台面视差、染台面光。沃克巴蒂：进窗口左右晃鼠标，铃和货一起动；傍晚 / 夜里一起变暗；截一张。WinterUI 搬过来时别覆盖这段。
 需要 WinterUI 的那一半（主界面、床、交易大窗口、储存页……）等第 0 部分 Codex 交出来，沃克巴蒂照 main 的做法搬过去。
 
 ## 规矩（先读）

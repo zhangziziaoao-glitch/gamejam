@@ -116,6 +116,7 @@ namespace GameJam.Game
         private int _sentDay = -1;
         private float _bellAt = -10f;
         private Rect _bellRect;
+        private Color _inside = Color.white; // 〔2026-12-13 Claude 新建〕台面上的光色：餐铃和货染一样的色
         private static Texture2D _bellTex;
         private readonly List<ItemId> _shown = new List<ItemId>();
         /// <summary>物品栏 5 格里各放什么（null = 空格）。〔2026-12-12 Claude 新建〕</summary>
@@ -521,6 +522,7 @@ namespace GameJam.Game
             SaveBases();
             Color outdoor = controller.OutdoorTint;
             Color inside = controller.LightAt(lightPoint);
+            _inside = inside; // 〔2026-12-13 Claude 新建〕
             float day = Lum(outdoor);
 
             if (far != null)
@@ -965,9 +967,11 @@ namespace GameJam.Game
             float size = 130f * sc;
             float bh = size * tex.height / Mathf.Max(1f, tex.width);
             // 〔2026-12-13 Claude 改〕用户：「铃铛位置再靠侧边一点，有点挡」→ 贴屏幕左边，底边还落在台面上
-            Vector2 left = ToGui(new Vector3(openingLeft + 0.35f, goodsY, 0f));
-            float bottom = Mathf.Min(left.y, UiKit.BarRect().y - 8f * sc);
-            _bellRect = new Rect(Mathf.Min(left.x, 26f * sc), bottom - bh, size, bh);
+            // 〔2026-12-13 Claude 改〕用户：餐铃和台面上的货不在同一层 → 底边落在货的那条线上，跟台面一起视差移动、一起染光色（不再被物品栏顶上去）
+            Vector3 foot = new Vector3(openingLeft + 0.35f, goodsY, 0f);
+            Vector2 left = ToGui(foot + Par(parCounter, false));
+            float shift = left.x - ToGui(foot).x;
+            _bellRect = new Rect(Mathf.Min(left.x, 26f * sc + shift), left.y - bh, size, bh);
             bool waiting = false;
             for (int i = 0; i < _walkers.Count; i++)
                 waiting |= !_walkers[i].gone && i != _front;
@@ -989,7 +993,10 @@ namespace GameJam.Game
                 GUIUtility.RotateAroundPivot(wobble, new Vector2(r.center.x, r.yMax));
             if (hover || hint)   // 〔2026-12-13 Claude 改〕用户：高亮和齿轮一样沿外轮廓一圈，不要方块光
                 UiKit.OutlineTexture(r, tex, UiKit.Warm, hover ? 1f : 0.55f + 0.25f * Mathf.Sin(Time.time * 3f), 5f * sc);
+            Color prevColor = GUI.color;
+            GUI.color = new Color(prevColor.r * _inside.r, prevColor.g * _inside.g, prevColor.b * _inside.b, prevColor.a); // 〔2026-12-13 Claude 新建〕和货一样染台面的光
             GUI.DrawTexture(r, tex, ScaleMode.StretchToFill);
+            GUI.color = prevColor;
             GUI.matrix = prev;
             if (hover || hint)
             {
