@@ -63,6 +63,25 @@ namespace GameJam.Core
         public UpgradeCommand(FacilityId facility) { Facility = facility; }
     }
 
+    /// <summary>〔2026-12-13 Claude 新建〕以物易物（UI #27，接 WinterUI 的以物易物）：拿 1 件 Give 换客人 1 件 Take，不用火柴、不动冰晶。
+    /// 客人要收 Give（卖给他的那张表，熟食人人都收）、要卖 Take（他卖的那张表，特殊道具不换）；两样不能是同一种；
+    /// 两边都按同一把尺子（基础价，熟食按熟食价）比，Give ≥ Take 才换，不能白赚（UI #27「按买入价算」，两边加价一样就是比基础价）；每位客人每次来访只换 1 次。</summary>
+    public sealed class ExchangeCommand : IGameCommand
+    {
+        public GuestId Guest { get; }
+        public ItemId Give { get; }
+        public ItemId Take { get; }
+        public ExchangeCommand(GuestId guest, ItemId give, ItemId take) { Guest = guest; Give = give; Take = take; }
+    }
+
+    /// <summary>〔2026-12-13 Claude 新建〕扔掉（UI #20 垃圾桶）：扔 Count 个 Item，不用火柴。</summary>
+    public sealed class DiscardCommand : IGameCommand
+    {
+        public ItemId Item { get; }
+        public int Count { get; }
+        public DiscardCommand(ItemId item, int count) { Item = item; Count = count; }
+    }
+
     // 〔2026-12-12 Codex 改〕Shared by sleeping and the last paid action.
     public sealed class NightPreview
     {
@@ -215,6 +234,8 @@ namespace GameJam.Core
             else if (command is TradeCommand trade) reason = Trade(next, trade, log);
             else if (command is UpgradeCommand upgrade) reason = Upgrade(next, upgrade, log); // 〔2026-12-13 Claude 新建〕
             else if (command is UseItemCommand use) reason = UseItem(next, use, log); // 〔2026-12-13 Claude 新建〕
+            else if (command is ExchangeCommand swap) reason = Exchange(next, swap, log); // 〔2026-12-13 Claude 新建〕
+            else if (command is DiscardCommand drop) reason = Discard(next, drop, log); // 〔2026-12-13 Claude 新建〕
             else reason = UnsupportedCommand;
             // 〔2026-12-12 Codex 改〕Freeze the action values before settlement.
             bool ok = reason == null;
@@ -437,6 +458,50 @@ namespace GameJam.Core
             return "trade.unavailable";
         }
 
+        // 〔2026-12-13 Claude 新建〕以物易物，规则见 ExchangeCommand。
+        private string Exchange(GameState state, ExchangeCommand command, List<LogEntry> log)
+        {
+            if (!state.WindowOpened || !state.TodayVisitors.Contains(command.Guest)) return "trade.absent";
+            if (command.Give == command.Take) return "exchange.same";
+            if (ItemKinds.IsSpecial(command.Give) || ItemKinds.IsSpecial(command.Take)) return "exchange.unavailable";
+            if (state.ExchangedToday.Contains(command.Guest)) return "exchange.once";
+            int give = ExchangeUnit(command.Guest, command.Give, false, state);
+            int take = ExchangeUnit(command.Guest, command.Take, true, state);
+            if (give < 0 || take < 0) return "exchange.unavailable";
+            if (give < take) return "exchange.value";
+            if (!state.Inventory.TryRemove(command.Give, 1)) return "inventory.missing";
+            state.Inventory.Add(command.Take, 1);
+            state.ExchangedToday.Add(command.Guest);
+            log.Add(new LogEntry($"trade.exchanged.{command.Give}.{command.Take}"));
+            TradeStory(state, FindGuest(command.Guest), log);
+            return null;
+        }
+
+        // 这位客人收（buying = false）/ 卖（buying = true）这样东西就返回它的基础价，不做就 −1。
+        private int ExchangeUnit(GuestId guest, ItemId item, bool buying, GameState state)
+        {
+            foreach (var offer in Offers(FindGuest(guest), buying, item))
+                if (offer.Item == item)
+                    return ItemKinds.IsCooked(item) ? Config.CookedSalePrices[item] : GameConfig.BaseSellPrices[(int)item];
+            return -1;
+        }
+
+        /// <summary>〔2026-12-13 Claude 新建〕界面列以物易物选项用：这位客人这一笔换得成吗（不看包里有没有、今天换过没有）。</summary>
+        public bool ExchangeAllowed(GuestId guest, ItemId give, ItemId take)
+        {
+            if (give == take || ItemKinds.IsSpecial(give) || ItemKinds.IsSpecial(take)) return false;
+            int g = ExchangeUnit(guest, give, false, State), t = ExchangeUnit(guest, take, true, State);
+            return g >= 0 && t >= 0 && g >= t;
+        }
+
+        // 〔2026-12-13 Claude 新建〕垃圾桶
+        private string Discard(GameState state, DiscardCommand command, List<LogEntry> log)
+        {
+            if (command.Count < 1 || !state.Inventory.TryRemove(command.Item, command.Count)) return "inventory.missing";
+            log.Add(new LogEntry($"item.discarded.{command.Item}.{command.Count}"));
+            return null;
+        }
+
         /// <summary>
         /// 〔2026-12-13 Claude 新建〕GDD 数值总表第 3 条：成交后 TradeStoryChance% 冒一句随机剧情（不占行动、不动好感）。
         /// 日志 story.trade.&lt;客人&gt;.&lt;talk|gift|hint&gt;.&lt;第几句&gt;；gift 多给 TradeStoryGiftCrystals 冰晶，hint 由界面说出下一位可能来的客人。
@@ -624,6 +689,7 @@ namespace GameJam.Core
                 state.MetGuests.Add(visitor);
             state.TodayVisitors.Clear();
             state.Purchases.Clear();
+            state.ExchangedToday.Clear(); // 〔2026-12-13 Claude 新建〕
             state.BudgetSpent.Clear();
             state.WindowOpened = false;
             state.SaplingUses = 0;

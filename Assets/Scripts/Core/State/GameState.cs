@@ -42,6 +42,8 @@ namespace GameJam.Core
         public Ending Ending { get; internal set; }
         /// <summary>〔2026-12-13 Claude 新建〕春归后选了继续无尽挑战：不再有春归，过到长冬为止。</summary>
         public bool Endless { get; internal set; }
+        /// <summary>〔2026-12-13 Claude 新建〕今天已经以物易物过的客人（每位每次来访 1 次，天亮清掉）。</summary>
+        public HashSet<GuestId> ExchangedToday { get; private set; } = new HashSet<GuestId>();
         public int ColdWaveBonus { get; internal set; }
         public bool HelpUsed { get; internal set; }
         public bool EventResolved { get; internal set; }
@@ -65,6 +67,7 @@ namespace GameJam.Core
             copy.Purchases = new Dictionary<(GuestId, ItemId), int>(Purchases);
             copy.BudgetSpent = new Dictionary<GuestId, int>(BudgetSpent);
             copy.MetGuests = new HashSet<GuestId>(MetGuests);
+            copy.ExchangedToday = new HashSet<GuestId>(ExchangedToday); // 〔2026-12-13 Claude 新建〕
             copy.ColdWaveDays = new List<int>(ColdWaveDays); // 〔2026-12-13 Claude 新建〕
             return copy;
         }

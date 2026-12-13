@@ -40,6 +40,7 @@ namespace GameJam.Core
         public int[] ColdWaveDays; // 〔2026-12-13 Claude 新建〕旧档没有：读的时候按随机数重排一次
         public bool HandWarmerTonight, ShutterTonight; // 〔2026-12-13 Claude 新建〕
         public bool Endless; // 〔2026-12-13 Claude 新建〕无尽挑战（旧档没有 = false）
+        public GuestId[] ExchangedToday; // 〔2026-12-13 Claude 新建〕今天以物易物过的客人（旧档没有 = 空）
 
         public static SaveData From(GameState state) => new SaveData
         {
@@ -75,6 +76,7 @@ namespace GameJam.Core
             MetGuests = state.MetGuests.OrderBy(x => x).ToArray(),
             TodayVisitors = state.TodayVisitors.ToArray(),
             ColdWaveDays = state.ColdWaveDays.ToArray(),
+            ExchangedToday = state.ExchangedToday.OrderBy(x => x).ToArray(),
             TodayOrdinaryGuests = state.TodayOrdinaryGuests.ToArray()
         };
 
@@ -144,6 +146,9 @@ namespace GameJam.Core
             foreach (var guest in MetGuests)
                 if (!state.MetGuests.Add(guest)) return false;
             state.TodayVisitors.AddRange(TodayVisitors);
+            if (ExchangedToday != null) // 〔2026-12-13 Claude 新建〕
+                foreach (var guest in ExchangedToday)
+                    if (Unknown(guest) || !state.ExchangedToday.Add(guest)) return false;
             state.TodayOrdinaryGuests.AddRange(TodayOrdinaryGuests);
             session = GameSession.Restore(state, config);
             // 〔2026-12-13 Claude 新建〕寒潮日程：旧档没有就补排一次（排法固定，同一份档每次读出来一样）

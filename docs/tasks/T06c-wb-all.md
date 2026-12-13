@@ -28,6 +28,28 @@
 2. **沃克巴蒂**：拉 `codex/winterui`，新建 `wb/T06c-ui`，合进最新 `main`（冲突时 `DayHud.cs`、`WindowSill.cs`、`FireplaceView.cs`、`UiKit.cs` 以 main 为准，WinterUI 多出来的功能接到 main 的写法上）。合完先验这 4 样都回来了：开游戏有主界面、床能进第一视角、壁炉画面能开背包、窗台有以物易物。截图给 Claude。
 3. 然后再做第 1~4 部分。
 
+### 〔2026-12-13 Claude 新建〕裁定：两套 Core 撞车，**Core 全部以 main 为准**
+沃克巴蒂合并时发现 `codex/winterui` 带着 Codex 自己的一套 Core（`WinterRules.cs` 的 `PackCommand` / `Pack` / `State.Cells` / `CookedPrice`，还有改过的夜间数值），和 main 上照用户数值总表重写的 Core 对不上。定法：
+- **不合 `codex/winterui` 的 Core**：`Assets/Scripts/Core/**`、`tools/CoreTests/**` 一律取 main 的；`WinterRules.cs` 删掉。Codex 那套夜间数值（火灭 −45、没动就 −65、床减夜损……）作废，以 `GDD.md` 数值总表为准。
+- **只搬界面**：`WinterUI.cs`、`Assets/Resources/Winter/**` 的图、`DayHud` / `WindowSill` / `RoomActions` / `FireplaceView` / `UiKit` / `CatAnimator` / `RoomHotspots` / `GreyboxController` 里 WinterUI 多出来的界面，接到 main 的命令上。
+- 做法：从最新 main 拉 `wb/T06c-ui`（旧的那个合并提交不要了），`git checkout origin/codex/winterui -- <上面那些界面文件和图>`，再逐处把 `Pack.*` 换成下表；`.meta` 跟着图一起取，不手写。
+- **背包**：格子背包（#19 的 `Cells`、拖着换位置、扩格子）**不做了**，以 #60 为准：两排固定格（上排熟食 6、下排生的 8），每样东西固定在自己那格，不会满。WinterUI 的大背包图 `ui_bag_grid.png` 照用，格子按 `UiKit.BagSlotRect` 的顺序摆。
+
+| WinterUI 原来调的 | main 上换成 |
+|---|---|
+| `PackCommand(Eat, 格)` | 生的 `DayCommand(EatRaw, 物品)`；熟的 `DayCommand(EatCooked, 物品)`（或直接 `DayHud.Eat(物品)`） |
+| `PackCommand(SellCooked, 格, 第几位客人)` / `CookedPrice` | `TradeCommand(客人, 熟食, false)`，价钱 `UnitCrystals(客人, 熟食, false)` |
+| `PackCommand(Exchange, 格, 第几位客人)` / `Pack.Gift` | **新** `ExchangeCommand(客人, 给的, 换的)`；列选项用 `ExchangeAllowed(客人, 给的, 换的)` |
+| `PackCommand(Discard, 格)` | **新** `DiscardCommand(物品, 个数)` |
+| `PackCommand(Upgrade, 设施)` / `Pack.Price` | `UpgradeCommand(设施)`，价钱 `Config.UpgradeCosts[等级 − 1]` |
+| `PackCommand(Expand)` | 删（#60 不会满） |
+| `PackCommand(Swap, a, b)` | 删（每样东西固定一格） |
+| `PackCommand(Continue)` | `ContinueEndlessCommand`（#64） |
+| `State.Cells[i]` | `State.Inventory[物品]`；第 i 格（0~13，`UiKit.BagSlotRect` 的顺序）就是 `(ItemId)i`：0~7 生的，8~13 熟的（和 main 的 `DayHud` 一样） |
+| `State.Exchanged` | `State.ExchangedToday`（客人集合） |
+
+**顺序（沃克巴蒂）**：先 **A + C**——第 2 部分（只动 main 的房间代码，不碰 WinterUI）+ 验收 Claude 交出来的（#59、#61、#64 的 Core、#65），一条一推；再照上面的表把 WinterUI 搬到 main 上，搬完先截 4 张（主界面、床第一视角、壁炉背包、窗台以物易物）给 Claude，之后才动第 3 部分。
+
 ## 第 1 部分：验收 main 上已经做好的（先做，不写代码）
 
 拉 `main`，点 **Build Room**，进 Play，截下面这些（发给 Claude，不进 git）：
@@ -103,6 +125,7 @@
 动 `Assets/Scripts/Core/` 前先读 `docs/design/ARCHITECTURE.md`：Core 不能引用 UnityEngine；每改一处都要在 `tools/CoreTests/` 加测试，`dotnet test tools/CoreTests` 全过再提交。
 
 ### #19 格子背包 + #20 垃圾桶 + #21 背包升级
+〔2026-12-13 Claude 改〕**#19、#21 作废**（以 #60 两排固定格为准，不会满，不用扩）；**#20 垃圾桶 Core main 已做**：`DiscardCommand(物品, 个数)`，不用火柴。下面原方案留作参考，不用照做。
 - **配置**（`GameConfig`）：`SlotCap = 10`、`BarSlots = 5`、`BagBaseSlots = 3`、`BagSlotsPerLevel = 3`；背包等级 1–3，升 2 级 10 冰晶、升 3 级 20 冰晶（沿用 `UpgradeCosts`，用户定「数值不变」）。
 - **存法**（`Inventory`）：新增 `Slot { ItemId? Item; int Count; }`，两组格子 `Bar`（5 格）和 `Bag`（3 + 3×(等级−1) 格）。**`this[item]` 和 `Counts` 保留**，改成从格子里加总算出来，这样现有的界面、交易、做饭代码不用跟着改。
 - **放进来**（`Add`）：先补同种东西、没满 10 的格子（物品栏先、背包后），再放空格；放不下的数量返回给调用的地方。所有会多出东西的操作（摇树、买东西、以物易物、小树苗）先 `Check`：放不下就返回原因 `"bag.full"`（`GameText` / `UiText` 里加一句「背包满了」），不扣火柴、不扣冰晶。

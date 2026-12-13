@@ -233,5 +233,42 @@ public class TradeRuleTests
         Assert.AreEqual(-1, game.UnitCrystals(GuestId.Tit, ItemId.Meat, false));
         Assert.AreEqual(-1, game.TradeTotal(GuestId.Tit, ItemId.Meat, false, 1));
     }
-}
 
+    // 〔2026-12-13 Claude 新建〕UI #27 以物易物：不能同种换同种、不能白赚（给出去的卖价 ≥ 换来的买价）、每位客人每次来访 1 次；
+    // 兔子收坚果（基础价 2）/ 茶叶（4），卖果子（3）/ 蘑菇（3）；两边都按基础价比。
+    [Test]
+    public void ExchangeIsFairAndOncePerVisit()
+    {
+        var game = Visit(GuestId.Rabbit);
+        Assert.AreEqual("exchange.same", game.Check(new ExchangeCommand(GuestId.Rabbit, ItemId.Fruit, ItemId.Fruit)).ReasonKey);
+        Assert.AreEqual("exchange.unavailable", game.Check(new ExchangeCommand(GuestId.Rabbit, ItemId.Wood, ItemId.Fruit)).ReasonKey);
+        Assert.AreEqual("exchange.value", game.Check(new ExchangeCommand(GuestId.Rabbit, ItemId.Nut, ItemId.Fruit)).ReasonKey);
+        Assert.AreEqual("exchange.unavailable", game.Check(new ExchangeCommand(GuestId.Rabbit, ItemId.Tea, ItemId.HandWarmer)).ReasonKey);
+        Assert.IsTrue(game.ExchangeAllowed(GuestId.Rabbit, ItemId.Tea, ItemId.Fruit));
+        Assert.IsTrue(game.ExchangeAllowed(GuestId.Rabbit, ItemId.Tea, ItemId.Mushroom));
+        Assert.IsFalse(game.ExchangeAllowed(GuestId.Rabbit, ItemId.Fruit, ItemId.Mushroom)); // 兔子不收果子
+        Assert.IsTrue(game.ExchangeAllowed(GuestId.Rabbit, ItemId.CookedTea, ItemId.Mushroom)); // 熟食人人都收
+
+        int tea = game.State.Inventory[ItemId.Tea], fruit = game.State.Inventory[ItemId.Fruit], crystals = game.State.Crystals;
+        int actions = game.State.ActionsRemaining;
+        DayTests.Apply(game, new ExchangeCommand(GuestId.Rabbit, ItemId.Tea, ItemId.Fruit));
+        Assert.AreEqual((tea - 1, fruit + 1, crystals, actions),
+            (game.State.Inventory[ItemId.Tea], game.State.Inventory[ItemId.Fruit], game.State.Crystals, game.State.ActionsRemaining));
+        game.State.Inventory.Add(ItemId.Tea, 1);
+        Assert.AreEqual("exchange.once", game.Check(new ExchangeCommand(GuestId.Rabbit, ItemId.Tea, ItemId.Fruit)).ReasonKey);
+
+        DayTests.Apply(game, new SleepCommand());
+        Assert.IsEmpty(game.State.ExchangedToday);
+    }
+
+    // 〔2026-12-13 Claude 新建〕UI #20 垃圾桶：扔掉不用火柴，没有那么多就不让扔。
+    [Test]
+    public void DiscardRemovesWithoutAction()
+    {
+        var game = Visit(GuestId.Rabbit);
+        int wood = game.State.Inventory[ItemId.Wood], actions = game.State.ActionsRemaining;
+        Assert.AreEqual("inventory.missing", game.Check(new DiscardCommand(ItemId.Wood, wood + 1)).ReasonKey);
+        DayTests.Apply(game, new DiscardCommand(ItemId.Wood, 2));
+        Assert.AreEqual((wood - 2, actions), (game.State.Inventory[ItemId.Wood], game.State.ActionsRemaining));
+    }
+}

@@ -19,6 +19,11 @@
 
 ## 日志
 
+### 2026-12-13 · Claude（裁定两套 Core 撞车 + 以物易物 / 垃圾桶 Core）
+- **本次做了**：沃克巴蒂合 `codex/winterui` 撞上 Codex 自己那套 Core。定：Core 全取 main，WinterUI 只搬界面，`Pack.*` 照 T06c 第 0 部分的对照表换。main 补了 WinterUI 要用、main 没有的两条：`ExchangeCommand`（#27：不同种、基础价给出 ≥ 换来、每位每次 1 次，`ExchangeAllowed` 给界面列选项）、`DiscardCommand`（#20）；存档多 `ExchangedToday`。#19、#21 作废（#60 为准）。新测试 2 个，98 个全过，编译通过。
+- **分支 / 最后提交**：`main`
+- **下一步**：沃克巴蒂先 A + C（第 2 部分 + 验收），再照对照表把 WinterUI 搬到 main。
+
 ### 2026-12-13 · Claude（#65：窗口雪堆上的黑竖线）
 - **本次做了**：雪堆是铺贴出来的，接缝处插值取到黑色 → 一道黑竖线；取样框右边带进 3 列窗框黑边 → 两根黑桩。`make_window_layers.py` 改 `BORDER_WRAP`、取样框 586 → 580，重出图，只变了 `view_window_drift.png`；逐列查过没有深色列。
 - **分支 / 最后提交**：`main`

@@ -116,6 +116,10 @@ namespace GameJam.Game
                 case "body.tooCold": return "身子太冷了，做不动了，先吃点东西";
                 case "game.finished": return "冬天已经过去了";
                 case "endless.invalid": return "春天来了才能接着挑战"; // 〔2026-12-13 Claude 新建〕
+                case "exchange.same": return "同一样东西不用换"; // 〔2026-12-13 Claude 新建〕以物易物
+                case "exchange.unavailable": return "这位客人不换这个";
+                case "exchange.value": return "这样换对方吃亏，客人摇了摇头";
+                case "exchange.once": return "这位客人今天已经换过了";
                 case "sapling.missing": return "还没有小树苗";
                 case "sapling.exhausted": return "小树苗今天摇过了";
                 case "window.open": return "窗已经开着";
