@@ -1156,6 +1156,23 @@ namespace GameJam.Game
 
         // ---------- 外婆的便签 ----------
 
+        /// <summary>〔2026-12-13 Claude 新建〕UI #59：第一天在窗口被挡回来过（便签没做完），回屋后便签一闪一闪地亮，直到开窗。</summary>
+        public static bool NoteHint;
+
+        /// <summary>〔2026-12-13 Claude 新建〕UI #59：第一天便签上还没做完的第一件事（窗口那块提示用）；都做完了返回 null。</summary>
+        public static string FirstUnfinishedTutorialTask(GameState st)
+        {
+            if (st.Day != 1)
+                return null;
+            if (st.TutorialStep < 2)
+                return "添一根木头、一块木炭";
+            if (st.TutorialStep < 4)
+                return "摇两下小茶树";
+            if (st.MealsCookedToday < 2)
+                return "在壁炉里烤两次果子";
+            return null;
+        }
+
         private void DrawNote(GameSession game, GameState st, float s)
         {
             List<KeyValuePair<string, int>> tasks = new List<KeyValuePair<string, int>>(); // 0 没做、1 做完划掉、2 现在满足（会变）
@@ -1217,6 +1234,12 @@ namespace GameJam.Game
             if (Mathf.Abs(flutter) > 0.01f)
                 GUIUtility.RotateAroundPivot(flutter, new Vector2(box.center.x, box.y + 6f * s2));
             Rect paper;
+            if (st.WindowOpened || st.Day != 1)
+                NoteHint = false;
+            if (NoteHint && noteTex != null) // 〔2026-12-13 Claude 新建〕UI #59：被窗口挡回来，便签沿外框一闪一闪
+                UiKit.OutlineTexture(box, noteTex, UiKit.Warm, 0.45f + 0.35f * Mathf.Sin(Time.time * 4f), 5f * s2);
+            else if (NoteHint)
+                UiKit.Glow(box, UiKit.Warm, 0.35f + 0.25f * Mathf.Sin(Time.time * 4f));
             if (noteTex != null)
             {
                 UiKit.Block(box);

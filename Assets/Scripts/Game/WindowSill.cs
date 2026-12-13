@@ -1141,7 +1141,32 @@ namespace GameJam.Game
             {
                 text.normal.textColor = UiKit.InkRed;
                 GUI.Label(new Rect(paper.x, paper.y + paper.height * 0.50f, paper.width, paper.height * 0.45f), ReasonText(check.ReasonKey, false, null), text);
+                if (check.ReasonKey == "window.tutorial")
+                    DrawTutorialPrompt(s.State, sc);
             }
+        }
+
+        /// <summary>
+        /// 〔2026-12-13 Claude 新建〕UI #59：第一天便签没做完就来开窗，屏幕正中一块小木牌「先完成外婆的便签」，
+        /// 下面写还差哪一件；走到窗口后 3 秒慢慢淡到半透明，别一直挡着。回屋后便签会一闪一闪（DayHud.NoteHint）。
+        /// </summary>
+        private void DrawTutorialPrompt(GameState st, float sc)
+        {
+            DayHud.NoteHint = true;
+            string task = DayHud.FirstUnfinishedTutorialTask(st);
+            float since = Time.time - _enterTime;
+            float a = Mathf.Lerp(1f, 0.55f, Mathf.Clamp01((since - 3f) / 1f));
+            Color prev = GUI.color;
+            GUI.color = new Color(prev.r, prev.g, prev.b, prev.a * a);
+            float w = 520f * sc, h = (task != null ? 150f : 110f) * sc;
+            Rect box = new Rect((Screen.width - w) * 0.5f, Screen.height * 0.36f - h * 0.5f, w, h);
+            Rect paper = UiKit.Board(box, 0.7f * sc);
+            GUI.Label(new Rect(paper.x, paper.y + 6f * sc, paper.width, 44f * sc), "先完成外婆的便签",
+                UiKit.Text(Mathf.RoundToInt(30f * sc), UiKit.Ink, TextAnchor.MiddleCenter, true));
+            if (task != null)
+                GUI.Label(new Rect(paper.x, paper.y + 54f * sc, paper.width, 34f * sc), "还差：" + task + "（便签在屋里右上角）",
+                    UiKit.Text(Mathf.RoundToInt(20f * sc), UiKit.InkRed, TextAnchor.MiddleCenter));
+            GUI.color = prev;
         }
 
         private void OpenNow(GameSession s, Rect btn)
