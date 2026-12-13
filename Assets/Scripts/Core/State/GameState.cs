@@ -44,6 +44,9 @@ namespace GameJam.Core
         public bool HelpUsed { get; internal set; }
         public bool EventResolved { get; internal set; }
         public bool LampOilUsed { get; internal set; }
+        /// <summary>〔2026-12-13 Claude 新建〕今晚放了暖手炉 / 装了护窗板（睡前在床边用，天亮清掉）。</summary>
+        public bool HandWarmerTonight { get; internal set; }
+        public bool ShutterTonight { get; internal set; }
         public ItemId? Sapling { get; internal set; }
         /// <summary>〔2026-12-13 Claude 新建〕整局的寒潮夜（第几天的晚上），开局排好，按先后是第 1/2/3 次。</summary>
         public List<int> ColdWaveDays { get; private set; } = new List<int>();

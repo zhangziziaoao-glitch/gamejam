@@ -201,6 +201,31 @@ public class TradeRuleTests
         Assert.That(gifts, Is.GreaterThan(0));
     }
 
+    // 〔2026-12-13 Claude 新建〕GDD 数值总表第 10 条：特殊动物卖自己那件，按表价（不加 2），每次来访 1 件；风铃整局 1 次。
+    [TestCase(GuestId.Rabbit, ItemId.HandWarmer, 8)]
+    [TestCase(GuestId.RedFox, ItemId.LampOil, 10)]
+    [TestCase(GuestId.Owl, ItemId.WindChime, 10)]
+    [TestCase(GuestId.Wolf, ItemId.Shutter, 8)]
+    [TestCase(GuestId.WhiteFox, ItemId.PremiumTea, 8)]
+    public void SpecialsSellTheirItem(GuestId guest, ItemId item, int price)
+    {
+        var game = Visit(guest);
+        game.State.Crystals = 40;
+        Assert.AreEqual(price, game.UnitCrystals(guest, item, true));
+        Assert.AreEqual(-1, game.UnitCrystals(GuestId.Tit, item, true));
+        Assert.AreEqual(-1, game.UnitCrystals(guest, item, false));
+        DayTests.Apply(game, new TradeCommand(guest, item, true));
+        Assert.AreEqual(40 - price, game.State.Crystals);
+        Assert.AreEqual(1, game.State.Inventory[item]);
+        Assert.IsFalse(game.Check(new TradeCommand(guest, item, true)).Ok);
+        if (item == ItemId.WindChime)
+        {
+            Assert.IsTrue(game.HasWindChime);
+            game.State.Purchases.Clear();
+            Assert.AreEqual("trade.owned", game.Check(new TradeCommand(guest, item, true)).ReasonKey);
+        }
+    }
+
     [Test]
     public void UnlistedItemHasNoPrice()
     {

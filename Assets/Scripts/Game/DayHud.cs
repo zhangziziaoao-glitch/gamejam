@@ -529,6 +529,31 @@ namespace GameJam.Game
             return false;
         }
 
+        /// <summary>
+        /// 〔2026-12-13 Claude 新建〕GDD 数值总表第 10 条：包里有夜灯油，挎包打开时上排左边出一个小按钮「点夜灯油」：+2 根火柴、体温 −1，每天 1 次。
+        /// 正式的背包「特殊」页（每件道具一个「使用」按钮）在 WinterUI 里做。
+        /// </summary>
+        private void DrawLampOil(GameState st, float s)
+        {
+            int n = st.Inventory[ItemId.LampOil];
+            if (n <= 0 || _barRect.width <= 0f)
+                return;
+            Rect row = UiKit.CookedRowRect(_barRect);
+            Rect r = new Rect(_barRect.x, row.y + row.height * 0.2f, row.x - _barRect.x - 8f * s, row.height * 0.6f);
+            if (r.width < 120f * s)
+                r = new Rect(row.x - 220f * s, r.y, 212f * s, r.height);
+            string label = st.LampOilUsed ? "今天已点过灯" : "点夜灯油 ×" + n;
+            if (UiKit.Button(r, label, "", Mathf.RoundToInt(18f * s), !st.LampOilUsed) && !st.LampOilUsed)
+            {
+                ExecResult res = controller.Run(new UseItemCommand(ItemId.LampOil));
+                UiKit.Play(res.Check.Ok ? UiKit.Sound.Pick : UiKit.Sound.Refuse, 0.8f);
+                UiKit.Float(res.Check.Ok ? "+2 根火柴，体温 −1" : GameText.Reason(res.Check.ReasonKey), r.center,
+                    res.Check.Ok ? UiKit.Warm : new Color(1f, 0.66f, 0.56f), 24f);
+            }
+            if (r.Contains(Event.current.mousePosition))
+                Tip("夜灯油：多 2 根火柴（多做 2 件事），体温 −1。每天只能点一次。", s);
+        }
+
         /// <summary>生吃一样东西（屋里、壁炉里的物品栏右键）。不行就在那格上方说为什么，返回 false（那一格摇头）。</summary>
         public static bool EatRaw(GreyboxController controller, ItemId item, Vector2 gui)
         {
@@ -623,7 +648,10 @@ namespace GameJam.Game
                         DrawDrips(UiKit.CookedRowRect(_barRect), s); // 〔2026-12-13 Claude 改〕水滴跟着雪走
                         GUI.color = prev;
                         if (_bagOpenT >= 1f)
+                        {
+                            DrawLampOil(st, s); // 〔2026-12-13 Claude 新建〕
                             DrawBarTip(game, st, s, false);
+                        }
                     }
                     else
                         _barRect = new Rect(0f, 0f, 0f, 0f);

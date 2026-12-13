@@ -66,6 +66,11 @@ namespace GameJam.UI
                 case ItemId.CookedFish: return "烤鱼";
                 case ItemId.CookedMeat: return "烤肉";
                 case ItemId.CookedTea: return "热茶";
+                case ItemId.HandWarmer: return "暖手炉"; // 〔2026-12-13 Claude 新建〕
+                case ItemId.LampOil: return "夜灯油";
+                case ItemId.WindChime: return "风铃";
+                case ItemId.Shutter: return "护窗板";
+                case ItemId.PremiumTea: return "高级茶";
                 default: return item.ToString();
             }
         }

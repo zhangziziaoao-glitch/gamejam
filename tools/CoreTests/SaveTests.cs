@@ -131,6 +131,9 @@ public class SaveTests
         Assert.AreEqual(Enum.GetValues(typeof(ItemId)).Length, loaded.State.Inventory.Counts.Length);
         Assert.AreEqual(0, loaded.State.Inventory[CookedFish]);
         Assert.AreEqual(game.State.Inventory[Wood], loaded.State.Inventory[Wood]);
+        // 〔2026-12-13 Claude 改〕14 格（加熟食后、加特殊道具前）的档也能读
+        data.Inventory = new int[ItemKinds.RawCount + 6];
+        Assert.IsTrue(data.TryRestore(out _, out _));
         data.Inventory = new int[ItemKinds.RawCount - 1];
         Assert.IsFalse(data.TryRestore(out _, out _));
         data.Inventory = new int[Enum.GetValues(typeof(ItemId)).Length + 1];

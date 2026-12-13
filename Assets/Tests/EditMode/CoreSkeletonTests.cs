@@ -17,7 +17,7 @@ namespace GameJam.Core.Tests
             Assert.That(state.RoomTemperature, Is.EqualTo(40));
             Assert.That(state.Fire, Is.Zero);
             Assert.That(state.Crystals, Is.EqualTo(10));
-            Assert.That(state.Inventory.Counts, Is.EqualTo(new[] { 4, 1, 3, 1, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0 })); // 〔2026-12-13 Claude 改〕后 6 格熟食
+            Assert.That(state.Inventory.Counts, Is.EqualTo(new[] { 4, 1, 3, 1, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 })); // 〔2026-12-13 Claude 改〕后 6 格熟食、5 格特殊道具
             Assert.That(state.FacilityLevels.Values, Is.All.EqualTo(1));
             Assert.That(state.Affinity.Count, Is.EqualTo(15));
             Assert.That(state.Affinity.Values, Is.All.EqualTo(0));

@@ -243,6 +243,15 @@ public static class GreyboxSceneBuilder
                 if (AssetImporter.GetAtPath(path) != null)
                     ConfigureSprite(path, 100f, SpriteAlignment.Center, 512, TextureImporterCompression.Uncompressed);
         }
+        // 〔2026-12-13 Claude 新建〕五件特殊道具（special_*.png，512×512）
+        foreach (GameJam.Core.ItemId id in System.Enum.GetValues(typeof(GameJam.Core.ItemId)))
+        {
+            if (!GameJam.Core.ItemKinds.IsSpecial(id))
+                continue;
+            string path = ItemFile(id);
+            if (AssetImporter.GetAtPath(path) != null)
+                ConfigureSprite(path, 100f, SpriteAlignment.Center, 512, TextureImporterCompression.Uncompressed);
+        }
         // 〔2026-12-12 Claude 新建〕T15 第二阶段的玩家猫精灵（47 张，256×256，ART_BIBLE 第 10 节：底部中心、PPU 200）。
         // .meta 由编辑器生成，导入设置在这里统一设，不手写 .meta。〔2026-12-12 Claude 改：已接进房间，见 BuildRoom 的 CatAnimator〕
         foreach (string guid in AssetDatabase.FindAssets("player_cat_ t:Texture2D", new[] { CharDir }))
@@ -263,6 +272,8 @@ public static class GreyboxSceneBuilder
     {
         if (GameJam.Core.ItemKinds.IsCooked(id)) // 〔2026-12-13 Claude 新建〕UI #28：熟食格用 cooked_<生的>.png
             return CookedFile(GameJam.Core.ItemKinds.RawOf(id));
+        if (GameJam.Core.ItemKinds.IsSpecial(id)) // 〔2026-12-13 Claude 新建〕第 10 条：special_<道具>.png（tools/art/cut_specials.py）
+            return ItemDir + "/special_" + id.ToString().ToLowerInvariant() + ".png";
         return ItemDir + "/item_" + id.ToString().ToLowerInvariant() + ".png";
     }
 
@@ -1287,6 +1298,8 @@ public static class GreyboxSceneBuilder
     {
         if (GameJam.Core.ItemKinds.IsCooked(id)) // 〔2026-12-13 Claude 新建〕
             return CookedFile(GameJam.Core.ItemKinds.RawOf(id)).Replace(".png", "_drag.png");
+        if (GameJam.Core.ItemKinds.IsSpecial(id)) // 〔2026-12-13 Claude 新建〕道具图本来就没影子，拖着也用它
+            return ItemFile(id);
         return ItemDir + "/item_" + id.ToString().ToLowerInvariant() + "_drag.png";
     }
 

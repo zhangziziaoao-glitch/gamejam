@@ -443,7 +443,7 @@ namespace GameJam.Game
                 for (int i = 2; i < ItemNames.Length; i++)
                 {
                     ItemId item = (ItemId)i;
-                    if (state.Inventory[item] <= 0 || InSlots(item, n))
+                    if (ItemKinds.IsSpecial(item) || state.Inventory[item] <= 0 || InSlots(item, n)) // 〔2026-12-13 Claude 改〕特殊道具不卖
                         continue;
                     if (best == null || state.Inventory[item] > state.Inventory[best.Value])
                         best = item;
@@ -577,6 +577,10 @@ namespace GameJam.Game
             _shown.Clear();
             if (def != null)
             {
+                // 〔2026-12-13 Claude 新建〕GDD 数值总表第 10 条：特殊动物把自己那件道具摆在最前面（台面只有 4 个位子，多的挤掉最后一样）
+                foreach (KeyValuePair<ItemId, (GuestId Seller, int Crystals)> sp in s.Config.SpecialItems)
+                    if (sp.Value.Seller == def.Id && _shown.Count < goods.Length)
+                        _shown.Add(sp.Key);
                 for (int i = 0; i < def.Sells.Count && _shown.Count < goods.Length; i++)
                     _shown.Add(def.Sells[i].Item);
             }
@@ -587,7 +591,7 @@ namespace GameJam.Game
                 SpriteRenderer r = goods[i];
                 SpriteRenderer sh = i < shadows.Length ? shadows[i] : null;
                 bool on = i < _shown.Count;
-                Sprite sp = on ? itemSprites[(int)_shown[i]] : null;
+                Sprite sp = on ? ItemSprite(_shown[i]) : null;
                 bool lifted = on && _dragging && _dragBuy && _dragItem == _shown[i];
                 if (r != null)
                 {
@@ -827,6 +831,13 @@ namespace GameJam.Game
                 return GameText.TradeStory(def, p[3], line, s.NextSpecialAbove(s.State.RoomTemperature));
             }
             return null;
+        }
+
+        /// <summary>〔2026-12-13 Claude 新建〕物品图（越界返回 null）：场景没重新 Build Room 时数组还是旧的 8 张，熟食、道具不会报错。</summary>
+        private Sprite ItemSprite(ItemId item)
+        {
+            int i = (int)item;
+            return itemSprites != null && i >= 0 && i < itemSprites.Length ? itemSprites[i] : null;
         }
 
         private void Toast(string text, Color color, Vector2 gui)
@@ -1451,7 +1462,7 @@ namespace GameJam.Game
                 Rect g = GoodsScreenRect(i);
                 Color prev = GUI.color;
                 GUI.color = new Color(1f, 1f, 1f, _goodsFade);
-                if (itemSprites[(int)_shown[i]] == null)
+                if (ItemSprite(_shown[i]) == null)
                 {
                     Rect p = UiKit.Board(g, 0.3f * sc);
                     GUI.Label(p, ItemNames[(int)_shown[i]], UiKit.Text(Mathf.RoundToInt(17f * sc), UiKit.Ink, TextAnchor.MiddleCenter));
@@ -1499,7 +1510,7 @@ namespace GameJam.Game
             {
                 ItemId item = def.Buys[i].Item;
                 Rect icon = new Rect(x0 + i * cell + cell * 0.12f, y, cell * 0.62f, cell * 0.62f);
-                Sprite sp = itemSprites[(int)item];
+                Sprite sp = ItemSprite(item);
                 if (sp != null)
                     GUI.DrawTexture(icon, sp.texture, ScaleMode.ScaleToFit);
                 else
@@ -1550,7 +1561,7 @@ namespace GameJam.Game
                 }
                 bool sellable = sell != null && sell.Ok;
                 // 〔2026-12-13 Claude 改〕用户：「背包的高亮也要描边，淡淡的就可以，不要大方块的光格子」→ 能卖的东西沿物品图外轮廓亮一圈
-                Sprite osp = itemSprites[(int)item];
+                Sprite osp = ItemSprite(item);
                 if (sellable && osp != null && !(_dragging && !_dragBuy && _dragItem == item))
                 {
                     Rect ir = new Rect(r.x + r.width * 0.12f, r.y + r.height * 0.08f, r.width * 0.76f, r.height * 0.76f);
@@ -1562,7 +1573,7 @@ namespace GameJam.Game
                 bool draggingThis = _dragging && !_dragBuy && _dragItem == item;
                 Color prev = GUI.color;
                 GUI.color = new Color(1f, 1f, 1f, count > 0 && !draggingThis ? 1f : 0.28f);
-                Sprite sp = itemSprites[(int)item];
+                Sprite sp = ItemSprite(item);
                 Rect icon = new Rect(r.x + r.width * 0.12f, r.y + r.height * 0.08f, r.width * 0.76f, r.height * 0.76f);
                 if (sp != null)
                     GUI.DrawTexture(icon, sp.texture, ScaleMode.ScaleToFit);
@@ -1625,7 +1636,7 @@ namespace GameJam.Game
 
             float size = 84f * sc;
             Rect r = new Rect(m.x - size * 0.5f, m.y - size * 0.5f, size, size);
-            Sprite sp = itemSprites[(int)_dragItem];
+            Sprite sp = ItemSprite(_dragItem);
             if (dragSprites != null && (int)_dragItem < dragSprites.Length && dragSprites[(int)_dragItem] != null)
                 sp = dragSprites[(int)_dragItem]; // 〔2026-12-12 Claude 改〕拖着走不带影子（用户：「影子保留，但是鼠标拖动的时候没有」）
             if (sp != null)

@@ -5,7 +5,7 @@
 
 〔2026-12-13 Claude 改〕用户定分工：**Claude 写代码，写完把做好的全部交给沃克巴蒂**——沃克巴蒂在 Unity 里跑、截图、验收，再搬进 WinterUI；Claude 照用户的话改代码，不在一边干等。顺序：
 1. **#28 + #60** 烤完进背包、熟的能卖、背包上排熟食 6 格 / 下排生的 8 格——**main 已做**（见第 4 部分 #28 开头的验收清单）。
-2. **#55 整套数值**——Claude 接着写，第 6 部分 1→7，写完一条在这里标「main 已做」。〔2026-12-13 Claude 改〕第 1~5、7 条 **main 已做**（见第 6 部分各条）。
+2. **#55 整套数值**——Claude 接着写，第 6 部分 1→7，写完一条在这里标「main 已做」。〔2026-12-13 Claude 改〕第 1~11 条 Core **main 已做**（见第 6 部分各条），界面里 WinterUI 那一半由沃克巴蒂接。
 3. **#61 壁炉描边歪了**——Claude 改 `tools/art/cut_room.py` 的点、重出图。
 4. **#59 没做完便签就开窗的提示**——Claude 先做 main 房间这一半。
 需要 WinterUI 的那一半（主界面、床、交易大窗口、储存页……）等第 0 部分 Codex 交出来，沃克巴蒂照 main 的做法搬过去。
@@ -141,7 +141,7 @@
    - 升级：main 原来没有升级命令，新加 `UpgradeCommand(FacilityId)`（10 / 20 冰晶，最高 3 级，不用火柴；原因键 `upgrade.max` / `upgrade.funds`）。壁炉、床、树各级的效果 main 原来就和表一样。窗户 Lv2 / Lv3 多来普通客人（50%；70% 再 40%）新做了，从升级后第二天起算。**升级的界面 main 没有**（在 WinterUI），沃克巴蒂把 WinterUI 的升级按钮改成发 `UpgradeCommand`。
    - 寒潮：开局排好整局（`GameState.ColdWaveDays`，存档里也存；旧档读的时候补排）；寒潮夜夜损 +2/+3/+4、体温 −2/−3/−4；当天清早日记写「今晚寒潮，室温会额外多流失 X 度」，第二天日记写「昨夜寒潮」。**预报**（1 心「三天内」/ 2 心「明天后天」/ 3 心精确、风铃永久精确）的显示在 WinterUI 的来客板，读 `GameSession.ColdWaveIndex(第几天)`。
 5. **第 8 条特殊动物概率**、**第 9 条首次出现剧情**、**第 3 条交易随机剧情**（对话框：木牌底 + 毛笔字，点一下继续）。〔2026-12-13 Claude 改〕第 8、9 条 **main 已做**：特殊动物按概率来（`SpecialChances`、没达标 10%），概率每天清早定好，开窗前的预览、温度计上的小纸片和真开窗一样；第一次来写日志 `story.first.<客人>`、+1 冰晶，窗台上飘它那句话（`GameText.FirstStory`）。日记里「明天…也会来」改成「也许会来」。最后一根火柴自动开窗时那句话 main 不飘——WinterUI 做正式对话框时一起接。〔2026-12-13 Claude 改〕第 3 条 **main 已做**：成交后 35% 冒一句（`TradeStoryChance`），其中 20% 多给 1 冰晶、20% 提示下一位可能来的特殊客人，日志 `story.trade.<客人>.<talk|gift|hint>.<第几句>`；多给的冰晶单独报在 `Preview.StoryCrystals`，价钱显示不受影响；窗台上接在「+3 冰晶」下面飘那句话（`GameText.TradeStory`，用户给的 4 句例句 + 通用 3 句），长句停 4 秒。**正式对话框**（`ui_dialog.png`、点一下继续、位置见上面 #63）由沃克巴蒂在 WinterUI 里接这两种日志。
-6. **第 10 条五件特殊道具** + 背包「食材 / 特殊」两页。
+6. **第 10 条五件特殊道具** + 背包「食材 / 特殊」两页。〔2026-12-13 Claude 改〕**main 已做**：`ItemId` 末尾加 `HandWarmer, LampOil, WindChime, Shutter, PremiumTea`（`ItemKinds.IsSpecial`）；兔子 / 红狐 / 猫头鹰 / 灰狼 / 白狐各卖自己那件（`GameConfig.SpecialItems`，按表价，不加 2，每次来访 1 件，风铃整局 1 次，窗台台面上摆在最前面）；新命令 `UseItemCommand`（不用火柴）：暖手炉当晚体温 +2、护窗板当晚夜损 −4（床边睡前卡片上出按钮）、夜灯油 +2 根火柴体温 −1 每天 1 次（屋里打开挎包时上排左边出按钮）；风铃买了就生效（`GameSession.HasWindChime`，来客板的精确预报读它）；高级茶喝热茶时自动用掉 +3。存档存今晚两样有没有用；读加道具之前的 14 格档补 0。场景构建器装 `special_*.png`。**背包「特殊」页**（每件一个「使用」按钮、写效果和剩余次数、用不了写原因）在 WinterUI 做，发 `UseItemCommand`，原因键 `special.tonight / special.today / special.passive`（中文在 `GameText.Reason`）。沃克巴蒂验收：重新 Build Room；开窗等兔子，台面上有暖手炉，买下后去床边看按钮、睡一觉看日记体温多 +2；火柴盒点了夜灯油会显示 10/8，看着别扭就截图给 Claude。
 7. **第 6 条教程**：外婆便签的任务和数字照表改；教程奖励 2 冰晶 + 1 木头。〔2026-12-13 Claude 改〕奖励 **main 已做**（便签第 6 步做完 +2 冰晶 +1 木头，日志 `tutorial.reward`）；表里各步的数和 main 现有的一样。
 **图已经有了**（〔2026-12-13 Claude 新建〕UI #56）：对话框 `Assets/Art/UI/ui_dialog.png`（用 `UiKit.Nine(rect, tex, new Vector4(40, 40, 40, 40), k)` 画，字用 `UiKit.Font`，左边可以放说话客人的小头像，右下角一个小三角「点一下继续」；〔2026-12-13 Claude 改〕UI #63：**位置在物品栏正上方一点**——底边 = 物品栏顶边往上 16（×`UiKit.Scale`），水平居中、宽不超过物品栏；不能压住物品栏、餐铃、温度计、右边交易窗口，截图验）；五件道具 `Assets/Art/Items/special_handwarmer`（暖手炉）、`special_shutter`（护窗板）、`special_premiumtea`（高级茶）、`special_windchime`（风铃）、`special_lampoil`（夜灯油）。前两张是新文件：在 Unity 里点一下 Refresh 生成 `.meta` 后一起提交；后三张是原地换图，`.meta` 不变。
 改完一条，把 GDD 后面对应的小节也改成一样的数，并在那里标 `〔2026-12-13 沃克巴蒂 改〕`。拿不准的（例如「回复 +3」是 +3 还是 +3.0 度）先问 Claude。

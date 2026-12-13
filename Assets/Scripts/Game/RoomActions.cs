@@ -335,7 +335,8 @@ namespace GameJam.Game
 
             Color prev = GUI.color;
             GUI.color = new Color(1f, 1f, 1f, a);
-            float w = 660f * s, h = 470f * s;
+            bool nightItems = st.Inventory[ItemId.HandWarmer] > 0 || st.Inventory[ItemId.Shutter] > 0 || st.HandWarmerTonight || st.ShutterTonight;
+            float w = 660f * s, h = (nightItems ? 540f : 470f) * s; // 〔2026-12-13 Claude 改〕有暖手炉 / 护窗板时高一点，放那排按钮
             Rect box = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f + (1f - a) * 20f * s, w, h);
             Rect paper = UiKit.Board(box, 0.7f * s);
             float x = paper.x + 18f * s, y = paper.y + 6f * s, lw = paper.width - 36f * s;
@@ -379,6 +380,9 @@ namespace GameJam.Game
                 y += 33f * s;
             }
 
+            // 〔2026-12-13 Claude 新建〕GDD 数值总表第 10 条：暖手炉（当晚体温 +2）、护窗板（当晚夜损 −4）睡前在床边用
+            DrawNightItems(game, st, paper, s);
+
             float bw = (paper.width - 32f * s) / 3f, bh = 62f * s;
             Rect yes = new Rect(paper.x + 8f*s, paper.yMax - bh - 4f * s, bw, bh);
             Rect no = new Rect(paper.xMax - bw - 8f*s, yes.y, bw, bh);
@@ -397,6 +401,33 @@ namespace GameJam.Game
         private static KeyValuePair<string, Color> Line(string text, Color color)
         {
             return new KeyValuePair<string, Color>(text, color);
+        }
+
+        /// <summary>〔2026-12-13 Claude 新建〕床边一排小按钮：包里有暖手炉 / 护窗板才出现；用了写「已放好」。上面的「明早体温、夜里冷几度」跟着变。</summary>
+        private void DrawNightItems(GameSession game, GameState st, Rect paper, float s)
+        {
+            ItemId[] items = { ItemId.HandWarmer, ItemId.Shutter };
+            float bw = 250f * s, bh = 48f * s;
+            float x = paper.x + 18f * s;
+            float y = paper.yMax - 62f * s - 4f * s - bh - 10f * s;
+            foreach (ItemId item in items)
+            {
+                bool on = item == ItemId.HandWarmer ? st.HandWarmerTonight : st.ShutterTonight;
+                int n = st.Inventory[item];
+                if (!on && n <= 0)
+                    continue;
+                Rect r = new Rect(x, y, bw, bh);
+                string label = on ? GameText.Item(item) + (item == ItemId.HandWarmer ? "已放进被窝" : "已装好")
+                    : (item == ItemId.HandWarmer ? "放暖手炉（体温 +2）×" : "装护窗板（少冷 4°）×") + n;
+                if (UiKit.Button(r, label, "", Mathf.RoundToInt(18f * s), !on) && !on)
+                {
+                    ExecResult res = controller.Run(new UseItemCommand(item));
+                    UiKit.Play(res.Check.Ok ? UiKit.Sound.Pick : UiKit.Sound.Refuse, 0.8f);
+                    if (!res.Check.Ok)
+                        UiKit.Float(GameText.Reason(res.Check.ReasonKey), r.center, new Color(1f, 0.66f, 0.56f), 22f);
+                }
+                x += bw + 12f * s;
+            }
         }
 
         /// <summary>外婆建议的睡前室温（GDD 13.5 十天曲线）：第 n 天取第 n 个，超出范围取最后一个。</summary>

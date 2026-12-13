@@ -44,6 +44,14 @@ namespace GameJam.Core
     // 〔2026-12-12 Codex 改〕
     public sealed class SleepCommand : IGameCommand { }
 
+    /// <summary>〔2026-12-13 Claude 新建〕用一件特殊道具（GDD 数值总表第 10 条），不用火柴。
+    /// 暖手炉、护窗板：今晚生效（床边睡前用）；夜灯油：+2 根火柴、体温 −1，每天 1 次；风铃、高级茶不用点（风铃买了就生效，高级茶喝茶时自动用）。</summary>
+    public sealed class UseItemCommand : IGameCommand
+    {
+        public ItemId Item { get; }
+        public UseItemCommand(ItemId item) { Item = item; }
+    }
+
     /// <summary>〔2026-12-13 Claude 新建〕升级设施：扣冰晶（UpgradeCosts，10 / 20），等级 +1，最高 3 级，不用火柴（GDD 数值总表第 7 条）。</summary>
     public sealed class UpgradeCommand : IGameCommand
     {
@@ -200,6 +208,7 @@ namespace GameJam.Core
             else if (command is OpenWindowCommand) reason = OpenWindow(next, log);
             else if (command is TradeCommand trade) reason = Trade(next, trade, log);
             else if (command is UpgradeCommand upgrade) reason = Upgrade(next, upgrade, log); // 〔2026-12-13 Claude 新建〕
+            else if (command is UseItemCommand use) reason = UseItem(next, use, log); // 〔2026-12-13 Claude 新建〕
             else reason = UnsupportedCommand;
             // 〔2026-12-12 Codex 改〕Freeze the action values before settlement.
             bool ok = reason == null;
@@ -384,6 +393,11 @@ namespace GameJam.Core
                 var key = (command.Guest, command.Item);
                 state.Purchases.TryGetValue(key, out int count);
                 int limit = command.Buying ? Config.BuyLimitPerItem : Config.SellLimitPerItem;
+                if (ItemKinds.IsSpecial(command.Item)) // 〔2026-12-13 Claude 新建〕特殊道具每次来访 1 件；风铃整局 1 次
+                {
+                    limit = Config.SpecialBuyLimit;
+                    if (command.Item == ItemId.WindChime && state.Inventory[ItemId.WindChime] > 0) return "trade.owned";
+                }
                 if (count + quantity > limit)
                     return command.Buying ? (count > 0 ? "trade.limit" : "trade.cap") : "trade.sellLimit";
                 // 〔2026-12-12 Claude 改〕零卖每样最多 SellLooseLimit 件，再多只能整批（3 件 / 5 件，打折）——
@@ -456,6 +470,9 @@ namespace GameJam.Core
         {
             foreach (var offer in buying ? guest.Sells : guest.Buys)
                 yield return offer;
+            // 〔2026-12-13 Claude 新建〕GDD 数值总表第 10 条：特殊动物卖自己那件道具
+            if (buying && Config.SpecialItems.TryGetValue(item, out var special) && special.Seller == guest.Id)
+                yield return new TradePrice(item, special.Crystals);
             if (!buying && Config.CookedSalePrices.TryGetValue(item, out int cooked))
                 yield return new TradePrice(item, cooked);
         }
@@ -467,6 +484,7 @@ namespace GameJam.Core
         /// </summary>
         private int PurchaseCrystals(GameState state, GuestDef guest, TradePrice offer, ItemId item)
         {
+            if (ItemKinds.IsSpecial(item)) return offer.Crystals; // 〔2026-12-13 Claude 新建〕特殊道具按表上的价，不加价不打折
             int price = offer.Crystals;
             if (item == ItemId.Charcoal)
                 price += (state.Day - 1) / Math.Max(1, Config.CharcoalStepDays) * Config.CharcoalStepCrystals;
@@ -573,7 +591,8 @@ namespace GameJam.Core
             int wave = state.ColdWaveDays.IndexOf(state.Day);
             int waveLoss = wave >= 0 && wave < Config.ColdWaveLossBonuses.Length ? Config.ColdWaveLossBonuses[wave] : 0;
             if (wave >= 0) log.Add(new LogEntry($"night.coldwave.{wave + 1}"));
-            int requested = Math.Max(0, Config.BaseNightTemperatureLoss + state.Day + state.ColdWaveBonus + waveLoss + adjustment);
+            int shutter = state.ShutterTonight ? Config.ShutterNightLossReduction : 0; // 〔2026-12-13 Claude 新建〕护窗板
+            int requested = Math.Max(0, Config.BaseNightTemperatureLoss + state.Day + state.ColdWaveBonus + waveLoss + adjustment - shutter);
             state.RoomTemperature = Math.Clamp(room - requested, Config.MinRoomTemperature, Config.MaxRoomTemperature);
             loss = room - state.RoomTemperature;
             log.Add(new LogEntry($"night.loss.{loss}"));
@@ -586,6 +605,7 @@ namespace GameJam.Core
                 log.Add(new LogEntry("night.fire.out"));
             }
             if (wave >= 0 && wave < Config.ColdWaveBodyChanges.Length) delta += Config.ColdWaveBodyChanges[wave];
+            if (state.HandWarmerTonight) delta += Config.HandWarmerNightBody; // 〔2026-12-13 Claude 新建〕暖手炉
             log.Add(new LogEntry($"night.body.{delta}"));
             int bonus = Config.BedBodyBonusByLevel[state.FacilityLevels[FacilityId.Bed] - 1];
             log.Add(new LogEntry($"night.bed.{bonus}"));
@@ -604,6 +624,8 @@ namespace GameJam.Core
             state.HelpUsed = false;
             state.EventResolved = false;
             state.LampOilUsed = false;
+            state.HandWarmerTonight = false; // 〔2026-12-13 Claude 新建〕
+            state.ShutterTonight = false;
             state.ColdWaveBonus = 0;
             if (state.Ending != Ending.None)
             {
@@ -620,6 +642,39 @@ namespace GameJam.Core
             log.Add(new LogEntry("forecast.request"));
             log.Add(new LogEntry("save.request"));
         }
+
+        // 〔2026-12-13 Claude 新建〕GDD 数值总表第 10 条：用特殊道具。
+        private string UseItem(GameState state, UseItemCommand command, List<LogEntry> log)
+        {
+            var item = command.Item;
+            if (!ItemKinds.IsSpecial(item)) return "special.invalid";
+            if (item == ItemId.WindChime || item == ItemId.PremiumTea) return "special.passive";
+            if (state.Inventory[item] <= 0) return "inventory.missing";
+            switch (item)
+            {
+                case ItemId.HandWarmer:
+                    if (state.HandWarmerTonight) return "special.tonight";
+                    state.HandWarmerTonight = true;
+                    break;
+                case ItemId.Shutter:
+                    if (state.ShutterTonight) return "special.tonight";
+                    state.ShutterTonight = true;
+                    break;
+                case ItemId.LampOil:
+                    if (state.LampOilUsed) return "special.today";
+                    if (state.BodyTemperature - Config.LampOilBodyCost <= Config.LongWinterThreshold) return "body.tooCold";
+                    state.LampOilUsed = true;
+                    state.ActionsRemaining += Config.LampOilActions;
+                    state.BodyTemperature -= Config.LampOilBodyCost;
+                    break;
+            }
+            state.Inventory.TryRemove(item, 1);
+            log.Add(new LogEntry("special.used." + item));
+            return null;
+        }
+
+        /// <summary>〔2026-12-13 Claude 新建〕有风铃：寒潮预报永远精确，还能预告明天的特殊动物（界面读这个）。</summary>
+        public bool HasWindChime => State.Inventory[ItemId.WindChime] > 0;
 
         // 〔2026-12-13 Claude 新建〕GDD 数值总表第 7 条升级：10 冰晶到 2 级、20 冰晶到 3 级。窗户升级从明天的客人起生效。
         private string Upgrade(GameState state, UpgradeCommand command, List<LogEntry> log)
@@ -654,8 +709,14 @@ namespace GameJam.Core
                     if (!ItemKinds.IsCooked(item)) return "food.invalid";
                     if (!state.Inventory.TryRemove(item, 1)) return "inventory.missing";
                     var rawItem = ItemKinds.RawOf(item);
-                    state.BodyTemperature = Math.Min(Config.MaxBodyTemperature,
-                        body + (rawItem == ItemId.Tea ? Config.TeaBodyGain : Config.CookedBodyGains[rawItem]));
+                    int gain = rawItem == ItemId.Tea ? Config.TeaBodyGain : Config.CookedBodyGains[rawItem];
+                    // 〔2026-12-13 Claude 新建〕GDD 数值总表第 10 条：包里有高级茶，喝这壶茶时自动用掉 1 件，额外 +3
+                    if (rawItem == ItemId.Tea && state.Inventory.TryRemove(ItemId.PremiumTea, 1))
+                    {
+                        gain += Config.PremiumTeaBonus;
+                        log.Add(new LogEntry("special.used." + ItemId.PremiumTea));
+                    }
+                    state.BodyTemperature = Math.Min(Config.MaxBodyTemperature, body + gain);
                     log.Add(new LogEntry("cooked." + rawItem));
                     return null;
                 case DayAction.Fuel:

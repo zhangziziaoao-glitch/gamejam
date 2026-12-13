@@ -38,6 +38,7 @@ namespace GameJam.Core
         public Purchase[] Purchases;
         public GuestId[] TodayVisitors, TodayOrdinaryGuests, MetGuests;
         public int[] ColdWaveDays; // 〔2026-12-13 Claude 新建〕旧档没有：读的时候按随机数重排一次
+        public bool HandWarmerTonight, ShutterTonight; // 〔2026-12-13 Claude 新建〕
 
         public static SaveData From(GameState state) => new SaveData
         {
@@ -50,6 +51,8 @@ namespace GameJam.Core
             HelpUsed = state.HelpUsed,
             EventResolved = state.EventResolved,
             LampOilUsed = state.LampOilUsed,
+            HandWarmerTonight = state.HandWarmerTonight,
+            ShutterTonight = state.ShutterTonight,
             SaplingUses = state.SaplingUses,
             Day = state.Day,
             ActionsRemaining = state.ActionsRemaining,
@@ -78,7 +81,8 @@ namespace GameJam.Core
             session = null;
             reasonKey = version > 1 ? "save.version" : "save.corrupt";
             config ??= new GameConfig();
-            if (version != 1 || Day < 1 || ActionsRemaining < 0 || ActionsRemaining > config.ActionsPerDay ||
+            if (version != 1 || Day < 1 || ActionsRemaining < 0 || ActionsRemaining > config.ActionsPerDay + config.LampOilActions || // 〔2026-12-13 Claude 改〕夜灯油能多 2 根
+               
                 RandomState == 0 || GuestRandomState == 0 || !Enum.IsDefined(typeof(Ending), Ending) ||
                 (hasSapling && !Enum.IsDefined(typeof(ItemId), sapling)) ||
                 // 〔2026-12-13 Claude 改〕旧档只有 8 格（没有熟食），后面补 0；比现在长的才算坏档。
@@ -99,6 +103,8 @@ namespace GameJam.Core
                 HelpUsed = this.HelpUsed,
                 EventResolved = this.EventResolved,
                 LampOilUsed = this.LampOilUsed,
+                HandWarmerTonight = this.HandWarmerTonight,
+                ShutterTonight = this.ShutterTonight,
                 SaplingUses = this.SaplingUses,
                 Day = this.Day,
                 ActionsRemaining = this.ActionsRemaining,

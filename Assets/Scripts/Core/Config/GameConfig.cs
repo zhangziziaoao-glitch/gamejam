@@ -13,7 +13,7 @@ namespace GameJam.Core
         public int StartingRoomTemperature { get; set; } = 40;
         public int StartingFire { get; set; } = 0;
         public int StartingCrystals { get; set; } = 10;
-        public Inventory StartingInventory { get; } = new Inventory(new[] { 4, 1, 3, 1, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0 }); // 〔2026-12-13 Claude 改〕后 6 格是熟的，开局 0 个
+        public Inventory StartingInventory { get; } = new Inventory(new[] { 4, 1, 3, 1, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }); // 〔2026-12-13 Claude 改〕后 6 格熟的、5 格特殊道具，开局 0 个
 
         public int MaxBodyTemperature { get; set; } = 1000;
         public int LongWinterThreshold { get; set; } = 0;
@@ -77,7 +77,23 @@ namespace GameJam.Core
             { CookedTea, new[] { GuestId.WhiteFox, GuestId.RedFox } }
         };
         public int DriedFruitBodyGain { get; set; } = 40;
-        public int PremiumTeaBonus { get; set; } = 30;
+        public int PremiumTeaBonus { get; set; } = 30; // 〔2026-12-13 Claude 改〕GDD 数值总表第 10 条：高级茶让下一壶茶额外 +3（喝的时候自动用掉 1 件）
+
+        // 〔2026-12-13 Claude 新建〕GDD 数值总表第 10 条：五件特殊道具，谁卖、多少冰晶（就是最后的价，不加 BuyMarkup、不打折）。
+        public IDictionary<ItemId, (GuestId Seller, int Crystals)> SpecialItems { get; } = new Dictionary<ItemId, (GuestId, int)>
+        {
+            { HandWarmer, (GuestId.Rabbit, 8) }, { LampOil, (GuestId.RedFox, 10) }, { WindChime, (GuestId.Owl, 10) },
+            { Shutter, (GuestId.Wolf, 8) }, { PremiumTea, (GuestId.WhiteFox, 8) }
+        };
+        /// <summary>每次来访每样特殊道具最多买几件（风铃整局只能买 1 次）。</summary>
+        public int SpecialBuyLimit { get; set; } = 1;
+        /// <summary>暖手炉：当晚体温 +2。</summary>
+        public int HandWarmerNightBody { get; set; } = 20;
+        /// <summary>护窗板：当晚夜损 −4。</summary>
+        public int ShutterNightLossReduction { get; set; } = 4;
+        /// <summary>夜灯油：+2 根火柴、体温 −1，每天限用 1 次。</summary>
+        public int LampOilActions { get; set; } = 2;
+        public int LampOilBodyCost { get; set; } = 10;
         // 〔2026-12-13 Claude 改〕GDD 数值总表第 1 条：夜间体温按睡前室温分档（原来只有 暖 +1 / 凉 0 / 火灭 −2 三档）。
         // (最低室温, 体温变化)，从高到低：≥40 +1，30–39 0，20–29 −2，10–19 −4，0–9 −8。
         public (int Minimum, int Change)[] NightBodyChanges { get; } =

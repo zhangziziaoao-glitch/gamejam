@@ -4,7 +4,9 @@ namespace GameJam.Core
     public enum ItemId
     {
         Wood, Charcoal, Fruit, Nut, Mushroom, Tea, Fish, Meat,
-        CookedFruit, CookedNut, CookedMushroom, CookedFish, CookedMeat, CookedTea
+        CookedFruit, CookedNut, CookedMushroom, CookedFish, CookedMeat, CookedTea,
+        // 〔2026-12-13 Claude 新建〕GDD 数值总表第 10 条：五位特殊动物各卖一件道具（暖手炉、夜灯油、风铃、护窗板、高级茶）。只能加在最后。
+        HandWarmer, LampOil, WindChime, Shutter, PremiumTea
     }
 
     /// <summary>〔2026-12-13 Claude 新建〕生的和烤好的互相对照（UI #28）。</summary>
@@ -13,7 +15,10 @@ namespace GameJam.Core
         /// <summary>改熟食之前的物品数（旧存档的背包长度）。</summary>
         public const int RawCount = 8;
 
-        public static bool IsCooked(ItemId item) => item >= ItemId.CookedFruit;
+        public static bool IsCooked(ItemId item) => item >= ItemId.CookedFruit && item <= ItemId.CookedTea; // 〔2026-12-13 Claude 改〕后面加了特殊道具
+
+        /// <summary>〔2026-12-13 Claude 新建〕五件特殊道具（不进物品栏两排，放背包「特殊」页）。</summary>
+        public static bool IsSpecial(ItemId item) => item >= ItemId.HandWarmer;
 
         /// <summary>生的 → 烤好的；不能烤的（木头、木炭、已经熟的）返回 null。</summary>
         public static ItemId? CookedOf(ItemId raw)

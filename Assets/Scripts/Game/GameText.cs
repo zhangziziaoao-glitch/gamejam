@@ -10,7 +10,8 @@ namespace GameJam.Game
     {
         // 〔2026-12-13 Claude 改〕UI #28：加 6 样烤好的（ItemId 8~13）
         public static readonly string[] ItemNames = { "木头", "木炭", "水果", "坚果", "蘑菇", "茶叶", "鱼肉", "肉类",
-            "烤果子", "烤坚果", "烤蘑菇", "烤鱼", "烤肉", "热茶" };
+            "烤果子", "烤坚果", "烤蘑菇", "烤鱼", "烤肉", "热茶",
+            "暖手炉", "夜灯油", "风铃", "护窗板", "高级茶" }; // 〔2026-12-13 Claude 改〕第 10 条五件特殊道具
 
         public static string Item(ItemId id)
         {
@@ -105,6 +106,10 @@ namespace GameJam.Game
                 case "recipe.invalid": return "这个不能烤";
                 case "fireplace.level": return "壁炉还要升级才能做这个";
                 case "upgrade.max": return "已经升到最高级了"; // 〔2026-12-13 Claude 新建〕
+                case "special.tonight": return "今晚已经用上了";
+                case "special.today": return "今天已经点过灯了";
+                case "special.passive": return "这个不用点，带在身上就有用";
+                case "special.invalid": return "这个不是道具";
                 case "upgrade.funds": return "冰晶不够升级";
                 case "upgrade.invalid": return "这个不能升级";
                 case "food.invalid": return "这个不能直接吃";

@@ -120,6 +120,52 @@ public class DayTests
         Assert.AreEqual(1000, game.State.BodyTemperature);
     }
 
+    // 〔2026-12-13 Claude 新建〕GDD 数值总表第 10 条：五件特殊道具。
+    [Test]
+    public void SpecialItemsWork()
+    {
+        var game = GameSession.NewGame(1, Calm());
+        var s = game.State;
+        Assert.AreEqual("inventory.missing", game.Check(new UseItemCommand(LampOil)).ReasonKey);
+        Assert.AreEqual("special.passive", game.Check(new UseItemCommand(WindChime)).ReasonKey);
+        Assert.AreEqual("special.invalid", game.Check(new UseItemCommand(Fruit)).ReasonKey);
+        s.Inventory.Add(LampOil, 2);
+        var oil = new UseItemCommand(LampOil);
+        Assert.IsFalse(game.Check(oil).CostsAction);
+        Apply(game, oil);
+        Assert.AreEqual((10, 540, 1), (game.State.ActionsRemaining, game.State.BodyTemperature, game.State.Inventory[LampOil]));
+        Assert.AreEqual("special.today", game.Check(oil).ReasonKey);
+        // 高级茶：喝茶时自动用掉，额外 +3
+        game.State.Inventory.Add(PremiumTea, 1);
+        game.State.Inventory.Add(CookedTea, 2);
+        Apply(game, new DayCommand(EatCooked, CookedTea));
+        Assert.AreEqual(540 + 70 + 30, game.State.BodyTemperature);
+        Apply(game, new DayCommand(EatCooked, CookedTea));
+        Assert.AreEqual(540 + 70 + 30 + 70, game.State.BodyTemperature);
+        Assert.AreEqual(0, game.State.Inventory[PremiumTea]);
+    }
+
+    [Test]
+    public void HandWarmerAndShutterHelpTonightOnly()
+    {
+        var plain = GameSession.NewGame(1, Calm());
+        var warm = GameSession.NewGame(1, Calm());
+        foreach (var g in new[] { plain, warm }) { g.State.Day = 5; g.State.Fire = 2; g.State.RoomTemperature = 25; } // 第 5 天夜损 7，减 4 不会被 0 截住
+        warm.State.Inventory.Add(HandWarmer, 2);
+        warm.State.Inventory.Add(Shutter, 1);
+        Apply(warm, new UseItemCommand(HandWarmer));
+        Assert.AreEqual("special.tonight", warm.Check(new UseItemCommand(HandWarmer)).ReasonKey);
+        Apply(warm, new UseItemCommand(Shutter));
+        var preview = warm.Check(new SleepCommand()).Preview.Night;
+        Apply(plain, new SleepCommand());
+        Apply(warm, new SleepCommand());
+        Assert.AreEqual(warm.State.BodyTemperature, preview.MorningBodyTemperature);
+        Assert.AreEqual(plain.State.BodyTemperature + 20, warm.State.BodyTemperature);
+        Assert.AreEqual(plain.State.RoomTemperature + 4, warm.State.RoomTemperature);
+        Assert.IsFalse(warm.State.HandWarmerTonight || warm.State.ShutterTonight);
+        Assert.AreEqual(1, warm.State.Inventory[HandWarmer]);
+    }
+
     [Test]
     public void CookedPairsRoundTrip()
     {
