@@ -32,6 +32,8 @@ namespace GameJam.Game
         public Texture2D bag;
         [Tooltip("ui_note.png：外婆的便签（木框 + 羊皮纸 + 雪，用户给的对话框图去掉字和按钮）〔2026-12-13 Claude 新建〕")]
         public Texture2D note;
+        [Tooltip("ui_bell.png：窗台上的餐铃（用户给的铜铃图）；没有时 WindowSill 运行时画一只〔2026-12-13 Claude 新建〕")]
+        public Texture2D bell;
         [Tooltip("ui_gear.png：齿轮（设置按钮用）")]
         public Texture2D gear;
         [Tooltip("ui_daydial.png：日夜转盘，挂在屏幕正上方〔2026-12-12 Claude 新建〕")]
@@ -75,7 +77,8 @@ namespace GameJam.Game
             Drop,
             Knock, // 〔2026-12-12 Claude 新建〕
             Gust,
-            Wipe
+            Wipe,
+            Bell // 〔2026-12-13 Claude 新建〕窗台上的餐铃（没有音效文件，运行时合成一声「叮」）
         }
 
         /// <summary>
@@ -209,8 +212,37 @@ namespace GameJam.Game
                 case Sound.Knock: return knock;
                 case Sound.Gust: return gust;
                 case Sound.Wipe: return wipe;
+                case Sound.Bell: return BellClip();
                 default: return null;
             }
+        }
+
+        private static AudioClip _bellClip;
+
+        /// <summary>〔2026-12-13 Claude 新建〕餐铃「叮——」：几个不成整数倍的泛音，各自按指数衰减（铜铃的声音），开头一下敲击声。</summary>
+        private static AudioClip BellClip()
+        {
+            if (_bellClip != null)
+                return _bellClip;
+            const int rate = 44100;
+            int n = (int)(rate * 1.6f);
+            float[] data = new float[n];
+            float[] freq = { 1568f, 3920f, 4690f, 7530f };
+            float[] amp = { 0.55f, 0.25f, 0.16f, 0.08f };
+            float[] decay = { 2.2f, 4.5f, 6f, 11f };
+            for (int i = 0; i < n; i++)
+            {
+                float t = (float)i / rate;
+                float v = 0f;
+                for (int h = 0; h < freq.Length; h++)
+                    v += amp[h] * Mathf.Exp(-decay[h] * t) * Mathf.Sin(2f * Mathf.PI * freq[h] * t + h);
+                v *= Mathf.Clamp01(t / 0.002f);                                  // 别一上来就咔哒
+                v += (t < 0.012f ? (1f - t / 0.012f) * 0.25f * Mathf.Sin(t * 52000f) : 0f); // 敲那一下
+                data[i] = v * 0.8f;
+            }
+            _bellClip = AudioClip.Create("bell", n, 1, rate, false);
+            _bellClip.SetData(data, 0);
+            return _bellClip;
         }
 
         /// <summary>

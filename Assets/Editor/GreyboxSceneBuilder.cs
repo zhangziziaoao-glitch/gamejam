@@ -45,7 +45,7 @@ public static class GreyboxSceneBuilder
     private const float FrameShiftPx = 96f;
     private static readonly string[] WindowLayers = { "view_window_far", "view_window_ground", "view_window_drift", "view_window_sill", "view_window_light", "view_shadow" };
     private static readonly string[] UiFiles = { "ui_board", "ui_bar", "ui_badge", "ui_scroll",
-        "ui_thermometer", "ui_snow_heavy", "ui_snow_light", "ui_bag", "ui_gear", "ui_book", "ui_daydial", "ui_daydial_cap", "ui_daydial_knob", "ui_note" }; // 〔2026-12-12 Claude 改〕加界面道具图（ART_BIBLE 8.1）
+        "ui_thermometer", "ui_snow_heavy", "ui_snow_light", "ui_bag", "ui_gear", "ui_book", "ui_daydial", "ui_daydial_cap", "ui_daydial_knob", "ui_note", "ui_bell" }; // 〔2026-12-13 Claude 改〕加餐铃 // 〔2026-12-12 Claude 改〕加界面道具图（ART_BIBLE 8.1）
 
     private static RoomData _room;
     private static float _ppu;
@@ -1003,6 +1003,7 @@ public static class GreyboxSceneBuilder
         UiKit kit = host.AddComponent<UiKit>();
         kit.board = AssetDatabase.LoadAssetAtPath<Texture2D>(UiDir + "/ui_board.png");
         kit.note = AssetDatabase.LoadAssetAtPath<Texture2D>(UiDir + "/ui_note.png"); // 〔2026-12-13 Claude 新建〕外婆的便签
+        kit.bell = AssetDatabase.LoadAssetAtPath<Texture2D>(UiDir + "/ui_bell.png"); // 〔2026-12-13 Claude 新建〕窗台餐铃（没这张图时游戏里自己画）
         kit.bar = AssetDatabase.LoadAssetAtPath<Texture2D>(UiDir + "/ui_bar.png");
         kit.badge = AssetDatabase.LoadAssetAtPath<Texture2D>(UiDir + "/ui_badge.png");
         kit.scroll = AssetDatabase.LoadAssetAtPath<Texture2D>(UiDir + "/ui_scroll.png");

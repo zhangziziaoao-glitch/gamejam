@@ -105,11 +105,18 @@ namespace GameJam.Game
             public float phase;      // 走路一颠一颠
             public bool moving;
             public bool fresh;       // 〔2026-12-12 Claude 新建〕这次同步新来的（要从窗柱后面走进来）
+            public bool gone;        // 〔2026-12-13 Claude 新建〕按餐铃送走了：往左边滑出去，走到头就不画了
         }
 
         private readonly List<GuestId> _visitors = new List<GuestId>();
         private readonly List<Walker> _walkers = new List<Walker>();
         private int _front;
+        // 〔2026-12-13 Claude 新建〕餐铃（用户：「点一下他就过来，再点一下就把那个人送走，然后再过来一个新的」）
+        private readonly HashSet<GuestId> _sent = new HashSet<GuestId>();   // 今天已经送走的
+        private int _sentDay = -1;
+        private float _bellAt = -10f;
+        private Rect _bellRect;
+        private static Texture2D _bellTex;
         private readonly List<ItemId> _shown = new List<ItemId>();
         /// <summary>物品栏 5 格里各放什么（null = 空格）。〔2026-12-12 Claude 新建〕</summary>
         private readonly ItemId?[] _slots = new ItemId?[UiKit.BarSlots];
@@ -246,6 +253,11 @@ namespace GameJam.Game
         private void SyncVisitors(GameSession s)
         {
             GameState state = s.State;
+            if (_sentDay != state.Day)
+            {
+                _sent.Clear();
+                _sentDay = state.Day;
+            }
             bool preview = !state.WindowOpened;
             List<GuestId> now = preview ? new List<GuestId>(s.VisitorsIfOpened(state)) : state.TodayVisitors;
             bool same = preview == _preview && now.Count == _visitors.Count;
@@ -282,6 +294,7 @@ namespace GameJam.Game
                 }
                 else
                     w.fresh = false;
+                w.gone = _sent.Contains(w.id);
                 _walkers.Add(w);
             }
             _preview = preview;
@@ -289,8 +302,9 @@ namespace GameJam.Game
                 _front = -1;
             else
             {
+                // 〔2026-12-13 Claude 改〕开窗后没人自己走上来：按餐铃才请第一位
                 int f = oldFront.HasValue ? _visitors.IndexOf(oldFront.Value) : -1;
-                _front = f >= 0 ? f : 0;
+                _front = f;
             }
             Retarget();
             // 新来的一个个从右边窗柱后面走进来：开窗后先是窗口前那位，后面的隔一会儿
@@ -298,7 +312,7 @@ namespace GameJam.Game
             for (int i = 0; i < _walkers.Count; i++)
             {
                 Walker w = _walkers[i];
-                if (!w.fresh)
+                if (!w.fresh || w.gone)
                     continue;
                 w.pos = new Vector3(enterX + w.target.z * 0.3f, w.target.y, w.target.z);
                 w.delay = !preview && i == _front ? 0.15f : 0.5f + 0.7f * entering;
@@ -322,14 +336,23 @@ namespace GameJam.Game
         /// <summary>第 i 位在排队的人里排第几（窗口前那位不算）。</summary>
         private int Order(int i)
         {
-            return _front < 0 || i < _front ? i : i - 1; // 〔2026-12-12 Claude 改〕开窗前没人在窗口前，全在排队
+            // 〔2026-12-13 Claude 改〕窗口前那位、已经送走的都不占雪地里的位置，后面的依次往前挪
+            int n = 0;
+            for (int j = 0; j < i && j < _walkers.Count; j++)
+            {
+                if (j != _front && !_walkers[j].gone)
+                    n++;
+            }
+            return n;
         }
 
         private void Retarget()
         {
             for (int i = 0; i < _walkers.Count; i++)
             {
-                if (i == _front)
+                if (_walkers[i].gone)
+                    _walkers[i].target = LeavePoint();
+                else if (i == _front)
                     _walkers[i].target = frontSlot;
                 else
                 {
@@ -339,15 +362,46 @@ namespace GameJam.Game
             }
         }
 
-        private void SetFront(int i)
+        /// <summary>〔2026-12-13 Claude 新建〕送走的客人往左滑到窗柱外面（和进来的方向相反）。</summary>
+        private Vector3 LeavePoint()
         {
-            if (i == _front || i < 0 || i >= _walkers.Count)
-                return;
-            _front = i;
+            return new Vector3(openingLeft - frontSlot.z * 0.45f - 1f, frontSlot.y, frontSlot.z);
+        }
+
+        /// <summary>
+        /// 〔2026-12-13 Claude 新建〕按一下餐铃：窗口前有人就送他从左边走，然后请雪地里排最前的下一位从右边滑进来；
+        /// 都送走了就说一句。只是谁站在窗口前，不改 Core（今天的访客、夜里的取暖费照旧按开窗时来的人算）。
+        /// </summary>
+        private void RingBell(GameSession s)
+        {
+            _bellAt = Time.time;
+            UiKit.Play(UiKit.Sound.Bell, 0.7f);
+            bool sentOne = false;
+            if (_front >= 0 && _front < _walkers.Count)
+            {
+                Walker w = _walkers[_front];
+                w.gone = true;
+                w.delay = 0f;
+                _sent.Add(w.id);
+                sentOne = true;
+            }
+            _front = -1;
+            for (int i = 0; i < _walkers.Count; i++)
+            {
+                if (!_walkers[i].gone)
+                {
+                    _front = i;
+                    break;
+                }
+            }
             Retarget();
-            EnterFromRight(_walkers[i], 0.05f); // 〔2026-12-13 Claude 改〕点排队的客人：他也从右边滑进来，不从雪地里斜穿
             _goodsFade = 0f;
-            UiKit.Play(UiKit.Sound.Select, 0.7f);
+            _dragging = false;
+            _pressed = false;
+            if (_front >= 0)
+                EnterFromRight(_walkers[_front], sentOne ? 0.6f : 0.15f); // 上一位先走开一点，下一位再进来
+            else
+                Toast("外面没有客人了", new Color(0.72f, 0.85f, 1f), new Vector2(Screen.width * 0.5f, Screen.height * 0.32f));
         }
 
         /// <summary>
@@ -488,7 +542,7 @@ namespace GameJam.Game
                     continue;
                 Walker w = i < _walkers.Count ? _walkers[i] : null;
                 Sprite sp = w != null && (int)w.id < guestSprites.Length ? guestSprites[(int)w.id] : null;
-                bool on = sp != null && w.delay <= 0f;
+                bool on = sp != null && w.delay <= 0f && !(w.gone && !w.moving); // 〔2026-12-13 Claude 改〕送走的走出窗口就不画了
                 r.enabled = on;
                 if (!on)
                     continue;
@@ -585,13 +639,7 @@ namespace GameJam.Game
                 // 〔2026-12-12 Claude 改〕点在按钮、名牌、告示板、物品栏上：那是界面的事，别点到后面的客人和货
                 if (UiKit.OverUi(gui))
                     return;
-                // 雪地里排队的客人：点一下请他走上前（开窗前不行：窗还关着）
-                int hit = s.State.WindowOpened ? GuestAt(gui, true) : -1;
-                if (hit >= 0)
-                {
-                    SetFront(hit);
-                    return;
-                }
+                // 〔2026-12-13 Claude 改〕排队的客人不再点了就上前，统一按餐铃（RingBell，在 OnGUI 里点）
                 // 台面上的货：开始拖（买）
                 for (int i = 0; i < _shown.Count; i++)
                 {
@@ -841,6 +889,8 @@ namespace GameJam.Game
             else
                 DrawOpen(s, sc, mouse);
 
+            if (state.WindowOpened && _visitors.Count > 0)
+                DrawBell(s, sc, mouse); // 〔2026-12-13 Claude 新建〕
             DrawBar(s, sc, mouse);
             DrawDrag(s, sc, mouse);
             DrawGust(sc);
@@ -854,6 +904,106 @@ namespace GameJam.Game
                 UiKit.Outlined(new Rect(_toastPos.x - 220f * sc, _toastPos.y - 64f * sc - t * 40f * sc, 440f * sc, 40f * sc), _toast, st, new Color(0.15f, 0.09f, 0.05f, 0.9f));
                 GUI.color = prev;
             }
+        }
+
+        /// <summary>
+        /// 〔2026-12-13 Claude 新建〕台面左边的餐铃。窗口前没人、外面还有人等时轻轻发亮、头上写「按一下请客人过来」；
+        /// 按下去铃身往下一压、左右晃几下，「叮——」。图先在运行时画（铜铃 + 按钮），DSH 出了正式图再换。
+        /// </summary>
+        private void DrawBell(GameSession s, float sc, Vector2 mouse)
+        {
+            float size = 112f * sc;
+            Vector2 left = ToGui(new Vector3(openingLeft + 0.35f, goodsY, 0f));
+            float bottom = Mathf.Min(left.y, UiKit.BarRect().y - 8f * sc);
+            _bellRect = new Rect(left.x, bottom - size, size, size);
+            bool waiting = false;
+            for (int i = 0; i < _walkers.Count; i++)
+                waiting |= !_walkers[i].gone && i != _front;
+            bool hover = !_dragging && _bellRect.Contains(mouse);
+            Event ev = Event.current;
+            if (ev.type == EventType.MouseDown && ev.button == 0 && hover)
+            {
+                RingBell(s);
+                ev.Use();
+            }
+            UiKit.Block(_bellRect);
+            float since = Time.time - _bellAt;
+            float press = since >= 0f && since < 0.12f ? 1f - since / 0.12f : 0f;
+            float wobble = since >= 0f && since < 1.2f ? 6f * Mathf.Exp(-since * 4f) * Mathf.Sin(since * 30f) : 0f;
+            bool hint = _front < 0 && waiting;
+            if (hover || hint)
+                UiKit.Glow(new Rect(_bellRect.x - 18f * sc, _bellRect.y - 10f * sc, size + 36f * sc, size + 24f * sc), UiKit.Warm,
+                    hover ? 0.6f : 0.35f + 0.2f * Mathf.Sin(Time.time * 3f));
+            Rect r = new Rect(_bellRect.x, _bellRect.y + press * 8f * sc, size, size - press * 8f * sc);
+            Matrix4x4 prev = GUI.matrix;
+            if (Mathf.Abs(wobble) > 0.01f)
+                GUIUtility.RotateAroundPivot(wobble, new Vector2(r.center.x, r.yMax));
+            Texture2D tex = UiKit.Current != null && UiKit.Current.bell != null ? UiKit.Current.bell : BellTex();
+            GUI.DrawTexture(r, tex, ScaleMode.ScaleToFit);
+            GUI.matrix = prev;
+            if (hover || hint)
+            {
+                string label = _front < 0 ? (waiting ? "按一下餐铃，请客人过来" : "外面没有客人了")
+                    : (waiting ? "餐铃：送走这位，请下一位" : "餐铃：送走这位");
+                GUIStyle st = UiKit.Text(Mathf.RoundToInt(19f * sc), new Color(1f, 0.96f, 0.88f), TextAnchor.LowerLeft, true);
+                UiKit.Outlined(new Rect(_bellRect.x, _bellRect.y - 32f * sc, 420f * sc, 28f * sc), label, st, new Color(0.15f, 0.09f, 0.05f, 0.9f));
+            }
+        }
+
+        /// <summary>〔2026-12-13 Claude 新建〕运行时画一只铜餐铃：顶上小圆钮、半圆铃身、底下一圈托盘，深棕描边，左边一道高光。</summary>
+        private static Texture2D BellTex()
+        {
+            if (_bellTex != null)
+                return _bellTex;
+            const int N = 128;
+            _bellTex = new Texture2D(N, N, TextureFormat.RGBA32, false);
+            _bellTex.wrapMode = TextureWrapMode.Clamp;
+            Color line = new Color(0.24f, 0.14f, 0.07f, 1f);
+            Color[] px = new Color[N * N];
+            for (int y = 0; y < N; y++)
+            {
+                for (int x = 0; x < N; x++)
+                {
+                    float gy = N - 1 - y; // 从上往下数
+                    float d = BellShape(x, gy, 0f), din = BellShape(x, gy, 3.5f);
+                    Color c = new Color(0f, 0f, 0f, 0f);
+                    if (din > 0f)
+                    {
+                        bool plate = gy > 100f;
+                        float lx = (x - 64f) / 50f;
+                        float shine = Mathf.Clamp01(1f - Mathf.Abs(lx + 0.45f) * 3.2f) * (plate ? 0.3f : 0.8f);
+                        Color baseC = plate ? new Color(0.55f, 0.34f, 0.17f) : new Color(0.86f, 0.64f, 0.26f);
+                        Color dark = plate ? new Color(0.36f, 0.21f, 0.10f) : new Color(0.62f, 0.40f, 0.14f);
+                        c = Color.Lerp(baseC, dark, Mathf.Clamp01(lx * 0.9f + 0.15f));
+                        c = Color.Lerp(c, new Color(1f, 0.93f, 0.70f), shine);
+                        c.a = 1f;
+                    }
+                    else if (d > 0f)
+                        c = line;
+                    px[y * N + x] = c;
+                }
+            }
+            _bellTex.SetPixels(px);
+            _bellTex.Apply();
+            return _bellTex;
+        }
+
+        /// <summary>&gt; 0 在铃里（往里缩 inset 像素）：顶钮 + 钮杆 + 半圆铃身 + 托盘。</summary>
+        private static float BellShape(float x, float y, float inset)
+        {
+            float best = -1f;
+            float knob = 9f - inset - Mathf.Sqrt((x - 64f) * (x - 64f) + (y - 20f) * (y - 20f));
+            best = Mathf.Max(best, knob);
+            if (y > 24f && y < 46f)
+                best = Mathf.Max(best, 4.5f - inset - Mathf.Abs(x - 64f));
+            if (y < 100f - inset)
+            {
+                float ex = (x - 64f) / (46f - inset), ey = (y - 98f) / (56f - inset);
+                best = Mathf.Max(best, 1f - (ex * ex + ey * ey));
+            }
+            if (y > 96f + inset && y < 114f - inset)
+                best = Mathf.Max(best, 58f - inset - Mathf.Abs(x - 64f));
+            return best;
         }
 
         /// <summary>台面上正中一块告示板（窗没开 / 没客人时）。返回告示板的纸面。</summary>
@@ -1224,7 +1374,7 @@ namespace GameJam.Game
                 if (hd != null)
                 {
                     Rect gr = ScreenRect(guests[hover].bounds, 0f, 1f);
-                    string label = hover == _front ? hd.Name : hd.Name + "（点一下请过来）";
+                    string label = hover == _front ? hd.Name : hd.Name + "（在外面等着，按餐铃请过来）"; // 〔2026-12-13 Claude 改〕
                     GUIStyle st = UiKit.Text(Mathf.RoundToInt(19f * sc), new Color(1f, 0.96f, 0.88f), TextAnchor.LowerCenter, true);
                     UiKit.Outlined(new Rect(gr.center.x - 200f * sc, gr.y - 30f * sc, 400f * sc, 28f * sc), label, st, new Color(0.15f, 0.09f, 0.05f, 0.9f));
                 }
