@@ -8,6 +8,73 @@ using static GameJam.Core.ItemId;
 
 public class SaveTests
 {
+    // 〔2026-12-12 Codex 改〕#67
+    [Test]
+    public void PackMovesAndRestores()
+    {
+        var g=GameSession.NewGame(3);
+        g.State.Crystals=12;
+        Assert.AreEqual(14,g.State.Cells.Length);
+        Assert.AreEqual(12,g.State.Crystals);
+        int index=Array.FindIndex(g.State.Cells,v=>v/100==(int)Wood+1);
+        Assert.GreaterOrEqual(index,Pack.Quick);
+        Assert.True(g.Execute(new PackCommand(PackAction.Swap,index,0)).Check.Ok);
+        index=0;
+        Assert.True(g.Execute(new PackCommand(PackAction.Swap,index,10)).Check.Ok);
+        Assert.True(SaveData.From(g.State).TryRestore(out var loaded,out _));
+        CollectionAssert.AreEqual(g.State.Cells,loaded.State.Cells);
+        Assert.True(loaded.Execute(new PackCommand(PackAction.Discard,10)).Check.Ok);
+        Assert.AreEqual(0,loaded.State.Cells[10]);
+        Assert.True(Pack.Valid(loaded.State));
+    }
+
+    [Test]
+    public void FixedPackReusesDiscardedCellAndPreservesCrystals()
+    {
+        var g=GameSession.NewGame(3);
+        var s=g.State;
+        int crystals=s.Crystals;
+        Array.Clear(s.Inventory.Counts,0,s.Inventory.Counts.Length);
+        s.Inventory.Add(Wood,140);
+        Assert.True(Pack.Sync(s));
+        Assert.True(s.Cells.All(c=>c%100==10));
+        Assert.True(g.Execute(new PackCommand(PackAction.Discard,6)).Check.Ok);
+        Assert.AreEqual(130,g.State.Inventory[Wood]);
+        g.State.Inventory.Add(CookedFish,1);
+        Assert.True(Pack.Sync(g.State));
+        Assert.AreEqual(((int)CookedFish+1)*100+1,g.State.Cells[6]);
+        Assert.AreEqual(crystals,g.State.Crystals);
+        Assert.True(Pack.Valid(g.State));
+    }
+
+    [TestCase(8)]
+    [TestCase(11)]
+    public void ShortPackKeepsPositions(int length)
+    {
+        var d=SaveData.From(GameSession.NewGame(3).State);
+        d.Cells=new int[length];
+        Array.Clear(d.Inventory,0,d.Inventory.Length);
+        d.Inventory[(int)Wood]=3;
+        d.Cells[length-1]=103;
+        Assert.True(d.TryRestore(out var g,out _));
+        Assert.AreEqual(14,g.State.Cells.Length);
+        Assert.AreEqual(103,g.State.Cells[length-1]);
+    }
+
+    [Test]
+    public void LegacyExtraStacksAndOverflow()
+    {
+        var d=SaveData.From(GameSession.NewGame(4).State);
+        d.Cells=null;
+        Array.Clear(d.Inventory,0,d.Inventory.Length);
+        d.Inventory[0]=81;
+        Assert.True(d.TryRestore(out var g,out _));
+        Assert.AreEqual(14,g.State.Cells.Length);
+        Assert.True(Pack.Valid(g.State));
+        d.Inventory[0]=141;
+        Assert.False(d.TryRestore(out _,out var error));
+        Assert.AreEqual("pack.full",error);
+    }
     private static readonly JsonSerializerOptions Fields = new JsonSerializerOptions { IncludeFields = true };
     private static string Save(GameSession game) => JsonSerializer.Serialize(SaveData.From(game.State), Fields);
 

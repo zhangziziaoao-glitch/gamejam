@@ -61,7 +61,6 @@ namespace GameJam.Game
         private readonly List<Vector2> _drips = new List<Vector2>(); // x = 物品栏宽度上的位置 0–1，y = 出现的时刻
         private float _bagBounce;
         private bool _bagOpen;                        // 〔2026-12-12 Claude 新建〕物品栏从挎包里拿出来了没有
-        private float _bagOpenT;                      // 0 收着 → 1 完全拿出来
         private Rect _bagRect;
         private int _noteDay = -1;
         private readonly bool[] _noteDone = new bool[8];
@@ -119,6 +118,7 @@ namespace GameJam.Game
 
         private void OnDisable()
         {
+            if (_bagOpen) { _bagOpen=false; UiKit.Modal=false; _held=_trash=-1; }
             if (controller != null)
             {
                 controller.Executed -= OnExecuted;
@@ -484,31 +484,7 @@ namespace GameJam.Game
 
             // 屋里右键物品栏：生吃（不花火柴）
             bool room = hotspots == null || hotspots.Open == RoomHotspot.None;
-            if (room && _phase == Phase.None && !UiKit.Modal && Input.GetKeyDown(KeyCode.B)) // 〔2026-12-12 Claude 新建〕B 开关挎包
-                ToggleBag();
-            _bagOpenT = Mathf.MoveTowards(_bagOpenT, _bagOpen ? 1f : 0f, dt / 0.25f);
-            if (room && _phase == Phase.None && !UiKit.Modal && _bagOpenT >= 1f && Input.GetMouseButtonDown(1) && _barRect.width > 0f)
-            {
-                Vector2 gui = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
-                // 〔2026-12-13 Claude 改〕UI #60：上排熟食也能右键吃
-                int i = UiKit.BagSlotAt(_barRect, gui);
-                if (i >= 0 && !Eat(controller, (ItemId)i, gui))
-                {
-                    _refuseSlot = i;
-                    _refuseAt = Time.time;
-                }
-            }
-            // 〔2026-12-13 Claude 新建〕UI #28：上排熟食左键点一下也是吃（生的左键不动，要烤、要烧拿去壁炉）
-            if (room && _phase == Phase.None && !UiKit.Modal && _bagOpenT >= 1f && Input.GetMouseButtonDown(0) && _barRect.width > 0f)
-            {
-                Vector2 gui = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
-                int i = UiKit.BagSlotAt(_barRect, gui);
-                if (i >= 0 && ItemKinds.IsCooked((ItemId)i) && !Eat(controller, (ItemId)i, gui))
-                {
-                    _refuseSlot = i;
-                    _refuseAt = Time.time;
-                }
-            }
+            if (room && _phase == Phase.None && (_bagOpen || !UiKit.Modal) && (Input.GetKeyDown(KeyCode.B) || (_bagOpen && Input.GetKeyDown(KeyCode.Escape)))) ToggleBag();
         }
 
         /// <summary>〔2026-12-13 Claude 新建〕吃背包里一样东西：熟的发 EatCooked，生的发 EatRaw。都不用火柴。</summary>
@@ -635,26 +611,7 @@ namespace GameJam.Game
                     DrawDayDial(game, st, s); // 〔2026-12-12 Claude 新建〕
                     DrawNote(game, st, s);
                     DrawBag(s); // 〔2026-12-12 Claude 改〕物品栏收在挎包里，点开才出来
-                    if (_bagOpenT > 0.001f)
-                    {
-                        float e = 1f - (1f - _bagOpenT) * (1f - _bagOpenT);
-                        Rect full = UiKit.Bar8Rect();
-                        _barRect = new Rect(full.x, full.y + (1f - e) * full.height * 2.2f, full.width, full.height); // 〔2026-12-13 Claude 改〕两排，滑得远一点
-                        Color prev = GUI.color;
-                        GUI.color = new Color(prev.r, prev.g, prev.b, prev.a * e);
-                        UiKit.Bag(_barRect); // 〔2026-12-13 Claude 改〕UI #60：上排熟食 6 格 + 下排生的 8 格
-                        UiKit.BarSnow(UiKit.CookedRowRect(_barRect), _snow); // 〔2026-12-13 Claude 改〕雪压在最上面那排 // 〔2026-12-12 Claude 新建〕雪跟室温走
-                        DrawItems(_barRect, st, itemSprites, -1, _bounce, _refuseSlot, UiKit.Shake(_refuseAt) * s);
-                        DrawDrips(UiKit.CookedRowRect(_barRect), s); // 〔2026-12-13 Claude 改〕水滴跟着雪走
-                        GUI.color = prev;
-                        if (_bagOpenT >= 1f)
-                        {
-                            DrawLampOil(st, s); // 〔2026-12-13 Claude 新建〕
-                            DrawBarTip(game, st, s, false);
-                        }
-                    }
-                    else
-                        _barRect = new Rect(0f, 0f, 0f, 0f);
+                    if (_bagOpen) PackPage(st);
                 }
             }
 
@@ -1327,9 +1284,87 @@ namespace GameJam.Game
                 Tip(_bagOpen ? "挎包（B）：点一下收起来" : "挎包（B）：点开看包里的东西。能生吃的右键吃；要烤、要烧的拿去壁炉。", s);
         }
 
+        // 〔2026-12-12 Codex 改〕#67
+        int _held = -1, _trash = -1;
+        void PackPage(GameState st)
+        {
+            float u=Mathf.Min(Screen.width/1280f,Screen.height/720f);
+            float x=Screen.width/2f, y=Screen.height/2f;
+            Rect R(float a,float b,float w,float h)=>new Rect(x+a*u,y+b*u,w*u,h*u);
+            int font=Mathf.Max(12,Mathf.RoundToInt(22*u));
+            void Label(Rect r,string str)=>GUI.Label(r,str,UiKit.Text(font,UiKit.Ink,TextAnchor.MiddleCenter,true));
+            var all=new Rect(0,0,Screen.width,Screen.height);
+            UiKit.Block(all);
+            UiKit.Fill(all,new Color(.07f,.04f,.03f,.74f));
+            UiKit.Board(R(-490,-330,980,660),u);
+            Label(R(-285,-267,290,45),"背  包   ·   九格");
+            Label(R(-395,110,140,52),"随身栏");
+            var ev=Event.current;
+            var m=ev.mousePosition;
+            int hover=-1;
+            void Icon(Rect r,int v)
+            {
+                int k=v/100-1;
+                UiKit.Item(r,k<itemSprites.Length?itemSprites[k]:null,GameText.Item((ItemId)k),v%100);
+            }
+            for(int i=0;i<Pack.Limit;i++)
+            {
+                int j=i-5;
+                Rect r=i<5?R(-247+i*100,94,94,94):R(-280+j%3*96,-211+j/3*96,90,90);
+
+                if(r.Contains(m)) hover=i;
+                UiKit.Fill(r,hover==i?UiKit.Warm:new Color(.33f,.18f,.09f,.17f));
+
+                if(st.Cells[i]!=0 && i!=_held) Icon(r,st.Cells[i]);
+            }
+            int info=_trash>=0?_trash:(_held>=0?_held:hover);
+            Label(R(22,-198,355,48),info>=0 && st.Cells[info]!=0?GameText.Item((ItemId)(st.Cells[info]/100-1))+"   × "+st.Cells[info]%100:"拖动换位 · 右键食用");
+            Rect crystal=R(42,-135,310,64);
+            UiKit.Fill(crystal,new Color(.29f,.49f,.57f,.18f));
+            if(UiKit.Current!=null && UiKit.Current.iconCrystal!=null)
+                GUI.DrawTexture(R(62,-131,56,56),UiKit.Current.iconCrystal,ScaleMode.ScaleToFit);
+            Label(R(110,-135,215,64),"冰晶    "+st.Crystals);
+            Rect bin=R(42,-50,310,68);
+            if(_trash>=0)
+            {
+                if(UiKit.Button(bin,"确认丢弃整格？","",font))
+                {
+                    controller.Run(new PackCommand(PackAction.Discard,_trash));
+                    _trash=-1;
+                }
+                if(UiKit.Button(R(80,22,230,50),"取消","",font)) _trash=-1;
+            }
+            else
+            {
+                UiKit.Fill(bin,bin.Contains(m)?UiKit.Warm:new Color(.57f,.17f,.09f,.16f));
+                Label(bin,"垃圾桶   ·   拖入丢弃");
+            }
+            if(UiKit.Button(R(-121,204,242,65),"收起背包   B","",font)){ToggleBag();return;}
+            if(ev.type==EventType.MouseDown && hover>=0 && st.Cells[hover]!=0)
+            {
+                _trash=-1;
+                if(ev.button==0)_held=hover;
+                if(ev.button==1)
+                {
+                    var id=(ItemId)(st.Cells[hover]/100-1);
+                    if(id==ItemId.LampOil)controller.Run(new UseItemCommand(id));
+                    else Eat(controller,id,m);
+                }
+                ev.Use();
+            }
+            if(_held<0)return;
+            Icon(new Rect(m.x-40*u,m.y-40*u,80*u,80*u),st.Cells[_held]);
+            if(ev.rawType==EventType.MouseUp)
+            {
+                if(bin.Contains(m))_trash=_held;
+                else if(hover>=0 && hover!=_held)controller.Run(new PackCommand(PackAction.Swap,_held,hover));
+                _held=-1;
+            }
+        }
         private void ToggleBag()
         {
             _bagOpen = !_bagOpen;
+            UiKit.Modal = _bagOpen; _held = _trash = -1;
             UiKit.Play(_bagOpen ? UiKit.Sound.Pick : UiKit.Sound.Drop, 0.7f);
         }
 

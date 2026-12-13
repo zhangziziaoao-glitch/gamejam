@@ -1,8 +1,68 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 
 namespace GameJam.Core
 {
+    // 〔2026-12-12 Codex 改〕#67
+    public enum PackAction { Swap, Discard }
+    public sealed class PackCommand : IGameCommand
+    {
+        public readonly PackAction Action;
+        public readonly int A, B;
+        public PackCommand(PackAction action, int a = 0, int b = 0) { Action = action; A = a; B = b; }
+    }
+
+    // Each nonempty cell encodes (kind * 100 + count). Kinds kind = ItemId + 1.
+    public static class Pack
+    {
+        public const int Quick = 5, Bag = 9, Limit = Quick + Bag;
+        public static bool Add(int[] cells, int kind, int amount, bool bagFirst = true)
+        {
+            for (int pass = 0; pass < 2 && amount > 0; pass++)
+            for (int j = 0; j < cells.Length && amount > 0; j++)
+            {
+                int i = (j + (bagFirst ? Quick : 0)) % cells.Length;
+                if (pass == 0 ? cells[i]/100 != kind : cells[i] != 0) continue;
+                int n = cells[i]%100, put = Math.Min(10 - n, amount);
+                cells[i] = kind * 100 + n + put;
+                amount -= put;
+            }
+            return amount == 0;
+        }
+
+        public static bool Sync(GameState s)
+        {
+            var cells = s.Cells;
+            for (int k = 1; k <= s.Inventory.Counts.Length; k++)
+            {
+                int keep = s.Inventory.Counts[k-1];
+                for (int j = 0; j < cells.Length; j++)
+                {
+                    if (cells[j]/100 != k) continue;
+                    int n = Math.Min(keep, cells[j]%100);
+                    cells[j] = n == 0 ? 0 : k*100+n;
+                    keep -= n;
+                }
+            }
+            for (int k = 1; k <= s.Inventory.Counts.Length; k++)
+            {
+                int missing = s.Inventory.Counts[k-1] - cells.Where(x => x/100 == k).Sum(x => x%100);
+                if (!Add(cells,k,missing,true)) return false;
+            }
+            return true;
+        }
+
+        public static bool Valid(GameState s)
+        {
+            if (s.Cells.Length != Limit ||
+                s.Cells.Any(x => x != 0 && (x/100 < 1 || x/100 > s.Inventory.Counts.Length || x%100 < 1 || x%100 > 10))) return false;
+            for (int i=1;i<=s.Inventory.Counts.Length;i++)
+                if (s.Cells.Where(x => x/100 == i).Sum(x=>x%100) != s.Inventory.Counts[i-1]) return false;
+            return true;
+        }
+    }
+
     public interface IGameCommand { }
 
     // 〔2026-12-12 Codex 改〕
@@ -173,6 +233,7 @@ namespace GameJam.Core
             game.State.GuestRandomState = game.State.RandomState ^ 0x9E3779B9u;
             game.DrawOrdinaryGuests(game.State);
             game.State.ColdWaveDays.AddRange(game.ScheduleColdWaves(seed)); // 〔2026-12-13 Claude 新建〕
+            Pack.Sync(game.State);
             return game;
         }
 
@@ -209,6 +270,7 @@ namespace GameJam.Core
                 game.State.GuestRandomState = saved.RandomState ^ 0x9E3779B9u;
                 game.DrawOrdinaryGuests(game.State);
             }
+            Pack.Sync(game.State);
             return game;
         }
 
@@ -236,7 +298,24 @@ namespace GameJam.Core
             else if (command is UseItemCommand use) reason = UseItem(next, use, log); // 〔2026-12-13 Claude 新建〕
             else if (command is ExchangeCommand swap) reason = Exchange(next, swap, log); // 〔2026-12-13 Claude 新建〕
             else if (command is DiscardCommand drop) reason = Discard(next, drop, log); // 〔2026-12-13 Claude 新建〕
+            else if (command is PackCommand p)
+            {
+                var cells = next.Cells;
+                if ((uint)p.A >= cells.Length || cells[p.A]==0) reason="inventory.missing";
+                else if (p.Action == PackAction.Discard)
+                {
+                    reason=Discard(next,new DiscardCommand((ItemId)(cells[p.A]/100-1),cells[p.A]%100),log);
+                    cells[p.A]=0;
+                }
+                else if (p.Action == PackAction.Swap && (uint)p.B < cells.Length)
+                {
+                    (cells[p.A],cells[p.B])=(cells[p.B],cells[p.A]);
+                    reason=null;
+                }
+                else reason=UnsupportedCommand;
+            }
             else reason = UnsupportedCommand;
+            if (reason==null && !Pack.Sync(next)) reason="pack.full";
             // 〔2026-12-12 Codex 改〕Freeze the action values before settlement.
             bool ok = reason == null;
             var result = ok ? next : State;
@@ -279,6 +358,7 @@ namespace GameJam.Core
                         preview.StoryCrystals += Config.TradeStoryGiftCrystals;
                 preview.CrystalChange -= preview.StoryCrystals;
             }
+            if (settle && !Pack.Sync(next)) return new ExecResult(new CheckResult(false,"pack.full",preview,false),Array.Empty<LogEntry>());
             var check = new CheckResult(ok, reason, preview, costs);
             if (!ok || !commit) return new ExecResult(check, Array.Empty<LogEntry>());
             PublishState(next);

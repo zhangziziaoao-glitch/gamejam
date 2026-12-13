@@ -59,6 +59,7 @@ namespace GameJam.Core
         public GameState Snapshot()
         {
             var copy = (GameState)MemberwiseClone();
+            copy.Cells = (int[])Cells.Clone();
             copy.Inventory = new Inventory(Inventory.Counts);
             copy.FacilityLevels = new Dictionary<FacilityId, int>(FacilityLevels);
             copy.Affinity = new Dictionary<GuestId, int>(Affinity);
@@ -88,6 +89,7 @@ namespace GameJam.Core
         public int RoomTemperature { get; internal set; }
         public int Fire { get; internal set; }
         public int Crystals { get; internal set; }
+        public int[] Cells = new int[Pack.Limit]; // 〔2026-12-12 Codex 改〕
         public Inventory Inventory { get; private set; }
         public Dictionary<FacilityId, int> FacilityLevels { get; private set; }
         public Dictionary<GuestId, int> Affinity { get; private set; }

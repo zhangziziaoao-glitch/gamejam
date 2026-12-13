@@ -32,6 +32,7 @@ namespace GameJam.Core
         public bool WindowOpened;
         public bool hasSapling;
         public ItemId sapling;
+        public int[] Cells; // 〔2026-12-12 Codex 改〕
         public int[] Inventory;
         public Level[] FacilityLevels;
         public GuestValue[] Affinity, BudgetSpent;
@@ -41,6 +42,12 @@ namespace GameJam.Core
         public bool HandWarmerTonight, ShutterTonight; // 〔2026-12-13 Claude 新建〕
         public bool Endless; // 〔2026-12-13 Claude 新建〕无尽挑战（旧档没有 = false）
         public GuestId[] ExchangedToday; // 〔2026-12-13 Claude 新建〕今天以物易物过的客人（旧档没有 = 空）
+
+        static int[] SavedCells(GameState state)
+        {
+            var copy = state.Snapshot();
+            return Pack.Sync(copy) ? copy.Cells : null;
+        }
 
         public static SaveData From(GameState state) => new SaveData
         {
@@ -67,6 +74,7 @@ namespace GameJam.Core
             WindowOpened = state.WindowOpened,
             hasSapling = state.Sapling.HasValue,
             sapling = state.Sapling.GetValueOrDefault(),
+            Cells = SavedCells(state),
             Inventory = (int[])state.Inventory.Counts.Clone(),
             FacilityLevels = state.FacilityLevels.Select(x => new Level { facility = x.Key, value = x.Value }).ToArray(),
             Affinity = state.Affinity.Select(x => new GuestValue { guest = x.Key, value = x.Value }).ToArray(),
@@ -150,7 +158,14 @@ namespace GameJam.Core
                 foreach (var guest in ExchangedToday)
                     if (Unknown(guest) || !state.ExchangedToday.Add(guest)) return false;
             state.TodayOrdinaryGuests.AddRange(TodayOrdinaryGuests);
+            if (Inventory.Length == state.Inventory.Counts.Length && Cells != null && Cells.Length > 0)
+            {
+                if (Cells.Length != 8 && Cells.Length != 11 && Cells.Length != Pack.Limit) return false;
+                Array.Copy(Cells,state.Cells,Cells.Length);
+                if (!Pack.Valid(state)) return false;
+            }
             session = GameSession.Restore(state, config);
+            if (!Pack.Valid(session.State)) { session=null; reasonKey="pack.full"; return false; }
             // 〔2026-12-13 Claude 新建〕寒潮日程：旧档没有就补排一次（排法固定，同一份档每次读出来一样）
             if (ColdWaveDays != null) session.State.ColdWaveDays.AddRange(ColdWaveDays);
             else session.State.ColdWaveDays.AddRange(session.ScheduleColdWaves(RandomState));
