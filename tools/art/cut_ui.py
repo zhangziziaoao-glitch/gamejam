@@ -14,6 +14,7 @@
   ui_bag.png     带雪的挎包：挂在物品栏左头，表示这一排是包里的东西。
   ui_book.png    书和放大镜：日记 / 图鉴按钮备用。
   〔2026-12-12 Claude 新建〕日夜转盘（用户：放到屏幕中上方，等比缩小；指针跟着今天做了几件事转）：
+  ui_daydial.png       〔2026-12-13 Claude 改〕不再由这里出，见 tools/art/cut_daydial.py（下面三行是旧图的说明，daydial() 留着备查）
   ui_daydial.png       转盘整张，原图大小，不裁；画死的指针擦掉了（游戏里按进度画指针）
   ui_daydial_cap.png   指针顶上的铜扣（画在指针上面）
   ui_daydial_knob.png  指针末端的圆头
@@ -381,10 +382,7 @@ def main():
         "ui_bag.png": to_rgba(cut(kit, BAG_BOX)),
         "ui_book.png": to_rgba(cut(kit, BOOK_BOX)),
     }
-    dial, cap, knob = daydial(kit)   # 〔2026-12-12 Claude 新建〕
-    outs["ui_daydial.png"] = dial
-    outs["ui_daydial_cap.png"] = cap
-    outs["ui_daydial_knob.png"] = knob
+    # 〔2026-12-13 Claude 改〕转盘换成用户新给的长条图，改由 tools/art/cut_daydial.py 出图；这里不再出，免得重跑时把新图盖掉
     outs.update(icons(kit))
     for name, im in outs.items():
         im.save(os.path.join(out_dir, name))

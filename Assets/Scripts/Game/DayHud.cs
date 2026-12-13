@@ -45,9 +45,11 @@ namespace GameJam.Game
 
         // 〔2026-12-12 Claude 新建〕界面融进场景（ART_BIBLE 8.1）
         // 〔2026-12-12 Claude 新建〕日夜转盘指针：转轴、杆长是 ui_daydial.png 里的像素（tools/art/cut_ui.py 的 DIAL_PIVOT / DIAL_KNOB 减去 DIAL_BOX 左上角）
-        private static readonly Vector2 DialPivot = new Vector2(486.7f, 37.0f);
-        private const float DialHandLen = 106.7f, DialTopPad = 16f;
-        private const float DialStartDeg = -40f, DialEndDeg = 48f; // 一早指太阳（右），用完指月亮（左）
+        // 〔2026-12-13 Claude 改〕换成用户新给的长条转盘（tools/art/cut_daydial.py，数照 ui_daydial.json 填）：太阳在左、月亮在右
+        private static readonly Vector2 DialPivot = new Vector2(860f, 61f);
+        private const float DialHandLen = 186.5f, DialTopPad = 10f;   // TopPad：最上面那点雪贴屏幕顶
+        private const float DialStartDeg = 50f, DialEndDeg = -55f;     // 一早指太阳（左），用完指月亮（右）
+        private const float DialWidth = 760f;                          // 屏幕上多宽（1080 高的屏幕上）
         private float _dialAng, _dialVel;
         private bool _dialInit;
         private float _mercury, _mercuryVel;          // 温度计水银：弹簧跟着室温，慢慢爬上去、冲过一点再落回
@@ -1103,7 +1105,7 @@ namespace GameJam.Game
             UiKit kit = UiKit.Current;
             if (kit == null || kit.daydial == null)
                 return;
-            float w = 460f * s;
+            float w = Mathf.Max(360f * s, Mathf.Min(DialWidth * s, Screen.width - 2f * 570f * s)); // 〔2026-12-13 Claude 改〕窄屏（16:10）时收窄，别压右上的便签
             float k = w / kit.daydial.width;
             float h = kit.daydial.height * k;
             // 图最上面 16 像素是透明边，往上挪掉，木框上沿正好贴屏幕顶（用户：「转盘上部贴着屏幕上顶」）
@@ -1131,12 +1133,11 @@ namespace GameJam.Game
                 Vector2 pivot = new Vector2(r.x + DialPivot.x * k, r.y + DialPivot.y * k);
                 float len = DialHandLen * k;
                 Matrix4x4 keep = GUI.matrix;
-                GUIUtility.RotateAroundPivot(_dialAng, pivot); // 正角度 = 杆尖往左（往月亮）
-                float sw = 9f * k;
-                // 木杆：墨线描边 + 棕色杆身 + 左边一道亮边，和原图画的一样
-                UiKit.Dot(new Rect(pivot.x - sw * 0.5f, pivot.y, sw, len), new Color(0.13f, 0.08f, 0.05f, 1f));
-                UiKit.Dot(new Rect(pivot.x - sw * 0.25f, pivot.y, sw * 0.55f, len), new Color(0.32f, 0.21f, 0.14f, 1f));
-                UiKit.Dot(new Rect(pivot.x - sw * 0.28f, pivot.y, sw * 0.18f, len), new Color(0.72f, 0.63f, 0.53f, 1f));
+                GUIUtility.RotateAroundPivot(_dialAng, pivot); // 正角度 = 杆尖往左（往太阳）
+                // 〔2026-12-13 Claude 改〕新图的木杆：深棕墨线描边、里面一道浅木色，比旧图粗
+                float sw = 18f * k;
+                UiKit.Dot(new Rect(pivot.x - sw * 0.5f, pivot.y, sw, len), new Color(0.16f, 0.10f, 0.06f, 1f));
+                UiKit.Dot(new Rect(pivot.x - sw * 0.2f, pivot.y, sw * 0.4f, len), new Color(0.80f, 0.70f, 0.55f, 1f));
                 if (kit.daydialKnob != null)
                 {
                     float kw = kit.daydialKnob.width * k;
@@ -1148,7 +1149,7 @@ namespace GameJam.Game
             }
 
             if (r.Contains(Event.current.mousePosition))
-                Tip("第 " + st.Day + " 天：今天还能做 " + st.ActionsRemaining + " 件事（指针转到月亮就天黑）。", s);
+                Tip("第 " + st.Day + " 天：今天还能做 " + st.ActionsRemaining + " 件事（指针从太阳转到月亮就天黑）。", s);
         }
 
         /// <summary>〔2026-12-12 Claude 新建〕雪在化：一滴水在物品栏前沿凝出来，再顺着木框滑下去。</summary>

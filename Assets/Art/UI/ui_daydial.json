@@ -1,0 +1,14 @@
+{
+  "size": [
+    1760,
+    432
+  ],
+  "pivot": [
+    860.0,
+    61.0
+  ],
+  "handLen": 186.5,
+  "topPad": 10,
+  "drawnAngle": 25.7,
+  "note": "ui_daydial.png 里的像素，原点左上；DayHud.DialPivot / DialHandLen / DialTopPad 照这里填"
+}
