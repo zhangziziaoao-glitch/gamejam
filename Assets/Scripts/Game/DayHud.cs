@@ -810,7 +810,7 @@ namespace GameJam.Game
         }
 
         /// <summary>〔2026-12-13 Claude 新建〕状态牌里一行：左边小图标、右边数字；没图标时写「名字 数字」。</summary>
-        private static void StatLabel(Rect paper, Texture2D icon, string name, string value, Color color, float s)
+        internal static void StatLabel(Rect paper, Texture2D icon, string name, string value, Color color, float s)
         {
             GUIStyle st = UiKit.Text(Mathf.RoundToInt(22f * s), color, TextAnchor.MiddleCenter, true);
             if (icon == null)
@@ -1228,8 +1228,8 @@ namespace GameJam.Game
             float kx = 1f + 0.06f * b + (hover ? 0.04f : 0f), ky = 1f - 0.08f * b + 0.12f * b * b + (hover ? 0.04f : 0f);
             Rect d = new Rect(_bagRect.center.x - w * kx * 0.5f, _bagRect.yMax - h * ky, w * kx, h * ky);
             UiKit.Block(_bagRect);
-            if (hover || _bagOpen)
-                UiKit.Glow(d, UiKit.Warm, _bagOpen ? 0.35f : 0.25f);
+            if (hover || _bagOpen)   // 〔2026-12-13 Claude 改〕用户：挎包高亮也描边，淡淡的，不要方块光
+                UiKit.OutlineTexture(d, kit.bag, UiKit.Warm, _bagOpen ? 0.7f : 0.55f, 4f * s);
             GUI.DrawTexture(d, kit.bag, ScaleMode.StretchToFill);
             if (hover && Event.current.type == EventType.MouseDown && Event.current.button == 0)
             {
@@ -1339,10 +1339,16 @@ namespace GameJam.Game
                 {
                     float k = 1f + 0.22f * Mathf.Sin(b * Mathf.PI);
                     slot = new Rect(slot.center.x - slot.width * k * 0.5f, slot.center.y - slot.height * k * 0.5f, slot.width * k, slot.height * k);
-                    UiKit.Glow(slot, UiKit.Warm, 0.5f * b);
                 }
                 int count = st.Inventory[(ItemId)i];
                 Sprite sp = sprites != null && i < sprites.Length ? sprites[i] : null;
+                if (b > 0f)   // 〔2026-12-13 Claude 改〕进包时沿物品外轮廓亮一下（原来是方块光）
+                {
+                    if (sp != null)
+                        UiKit.OutlineSprite(UiKit.ItemInner(slot), sp, UiKit.Warm, 0.8f * b, 3f * UiKit.Scale);
+                    else
+                        UiKit.Glow(slot, UiKit.Warm, 0.5f * b);
+                }
                 UiKit.Item(slot, sp, GameText.Item((ItemId)i), i == lifted ? Mathf.Max(0, count - 1) : count, i == lifted ? 0.5f : 1f);
             }
         }

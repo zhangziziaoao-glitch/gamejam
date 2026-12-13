@@ -42,6 +42,8 @@ namespace GameJam.Game
         public Texture2D iconCrystal;
         [Tooltip("ui_hud_panel.png：左上状态栏整块（木框 + 挂历 + 火柴盒 + 三块原木切片，用户给的图擦掉了会变的字）。没有时 DayHud 用旧的木牌〔2026-12-13 Claude 新建〕")]
         public Texture2D hudPanel;
+        [Tooltip("Assets/Art/SilhouetteGlow.shader：沿图的外轮廓画一圈光（OutlineTexture / OutlineSprite）。没挂时退回方块柔光〔2026-12-13 Claude 新建〕")]
+        public Shader silhouette;
         [Tooltip("ui_gear.png：齿轮（设置按钮用）")]
         public Texture2D gear;
         [Tooltip("ui_daydial.png：日夜转盘，挂在屏幕正上方〔2026-12-12 Claude 新建〕")]
@@ -169,6 +171,8 @@ namespace GameJam.Game
         private static Texture2D _ring;
         private static Texture2D _dot;
         private static Texture2D _vignette;
+        private static Texture2D _arch;
+        private static Material _silMat;
 
         private void OnEnable()
         {
@@ -635,7 +639,7 @@ namespace GameJam.Game
         {
             float s = Scale;
             float a = alpha * (count > 0 ? 1f : 0.35f);
-            Rect inner = new Rect(slot.x + slot.width * 0.1f, slot.y + slot.height * 0.08f, slot.width * 0.8f, slot.height * 0.8f);
+            Rect inner = ItemInner(slot);
             if (sprite != null)
                 DrawSprite(inner, sprite, new Color(1f, 1f, 1f, a));
             else
@@ -743,6 +747,102 @@ namespace GameJam.Game
         }
 
         /// <summary>格子里一层暖色的光（客人收的东西、能放下的地方）。alpha 0~1。</summary>
+        /// <summary>
+        /// 〔2026-12-13 Claude 新建〕用户：「高亮要和齿轮一样，形成外轮廓一个圈，不要是一个正方形的光」。
+        /// 把图的剪影（只要透明度，涂成 color）往四周 12 个方向各错开一点画两圈，再由调用方把图本身盖在上面 → 贴着外轮廓的一圈光。
+        /// d 是图实际画出来的位置，uv 是取图的哪一块（0~1）。先画这个，再画图。
+        /// </summary>
+        public static void OutlineTexture(Rect d, Texture tex, Rect uv, Color color, float alpha, float px)
+        {
+            if (tex == null || alpha <= 0.001f)
+                return;
+            if (_silMat == null && Current != null && Current.silhouette != null)
+                _silMat = new Material(Current.silhouette) { hideFlags = HideFlags.HideAndDontSave };
+            if (_silMat == null)
+            {
+                Glow(d, color, alpha * 0.6f);   // 没挂着色器：退回原来的柔光
+                return;
+            }
+            if (Event.current.type != EventType.Repaint)
+                return;
+            float a = alpha * GUI.color.a;
+            for (int ring = 0; ring < 2; ring++)
+            {
+                float rad = ring == 0 ? px : px * 0.5f;
+                _silMat.color = new Color(color.r, color.g, color.b, a * (ring == 0 ? 0.16f : 0.30f));
+                for (int k = 0; k < 12; k++)
+                {
+                    float ang = k * Mathf.PI / 6f;
+                    Rect o = new Rect(d.x + Mathf.Cos(ang) * rad, d.y + Mathf.Sin(ang) * rad, d.width, d.height);
+                    Graphics.DrawTexture(o, tex, uv, 0, 0, 0, 0, Color.white, _silMat);
+                }
+            }
+        }
+
+        public static void OutlineTexture(Rect d, Texture tex, Color color, float alpha, float px)
+        {
+            OutlineTexture(d, tex, new Rect(0f, 0f, 1f, 1f), color, alpha, px);
+        }
+
+        /// <summary>〔2026-12-13 Claude 新建〕精灵的外轮廓光，位置和 DrawSprite(r, sprite) 画出来的一样。</summary>
+        public static void OutlineSprite(Rect r, Sprite sprite, Color color, float alpha, float px)
+        {
+            if (sprite == null || sprite.texture == null)
+                return;
+            Rect tr = sprite.textureRect;
+            float tw = sprite.texture.width, th = sprite.texture.height;
+            float k = Mathf.Min(r.width / tr.width, r.height / tr.height);
+            Rect d = new Rect(r.center.x - tr.width * k * 0.5f, r.center.y - tr.height * k * 0.5f, tr.width * k, tr.height * k);
+            OutlineTexture(d, sprite.texture, new Rect(tr.x / tw, tr.y / th, tr.width / tw, tr.height / th), color, alpha, px);
+        }
+
+        /// <summary>〔2026-12-13 Claude 新建〕Item() 里物品图画在格子的哪块（给 OutlineSprite 对位置用）。</summary>
+        public static Rect ItemInner(Rect slot)
+        {
+            return new Rect(slot.x + slot.width * 0.1f, slot.y + slot.height * 0.08f, slot.width * 0.8f, slot.height * 0.8f);
+        }
+
+        /// <summary>
+        /// 〔2026-12-13 Claude 新建〕拱门形的柔光：下面是长方形、顶上是半个椭圆（占高 capFrac），边缘渐隐。
+        /// 用户：「锅炉的光要和锅炉中间的那个半圆形要缝合一致」——炉膛口是拱形，方块光的两个上角会露在砖上。
+        /// </summary>
+        public static void ArchGlow(Rect r, Color color, float alpha)
+        {
+            if (_arch == null)
+                _arch = SoftArch(64, 0.42f);
+            Color prev = GUI.color;
+            GUI.color = new Color(color.r, color.g, color.b, alpha * prev.a);
+            GUI.DrawTexture(r, _arch, ScaleMode.StretchToFill);
+            GUI.color = prev;
+        }
+
+        private static Texture2D SoftArch(int n, float capFrac)
+        {
+            Texture2D tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            const float feather = 0.12f;
+            for (int y = 0; y < n; y++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    float u = (x + 0.5f) / n * 2f - 1f;          // -1..1
+                    float v = 1f - (y + 0.5f) / n;              // 0 = 顶，1 = 底（贴图 y 从下往上）
+                    float inside;
+                    if (v < capFrac)
+                    {
+                        float ev = (capFrac - v) / capFrac;      // 0 = 拱脚，1 = 拱顶
+                        inside = 1f - Mathf.Sqrt(u * u + ev * ev);
+                    }
+                    else
+                        inside = Mathf.Min(1f - Mathf.Abs(u), (1f - v) * 4f);
+                    float a = Mathf.Clamp01(inside / feather);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a * a));
+                }
+            }
+            tex.Apply();
+            return tex;
+        }
+
         public static void Glow(Rect r, Color color, float alpha)
         {
             if (_soft == null)

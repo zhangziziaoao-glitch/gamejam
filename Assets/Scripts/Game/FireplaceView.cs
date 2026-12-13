@@ -304,7 +304,7 @@ namespace GameJam.Game
             // 火小炉膛就暗；火旺炉口一闪一闪
             float dark = Mathf.Pow(1f - t, 1.3f) * 0.82f;
             if (dark > 0.01f)
-                UiKit.Glow(new Rect(fb.x - fb.width * 0.05f, fb.y, fb.width * 1.1f, fb.height * 1.05f), new Color(0.05f, 0.03f, 0.03f), dark);
+                UiKit.ArchGlow(new Rect(fb.x - fb.width * 0.05f, fb.y, fb.width * 1.1f, fb.height * 1.05f), new Color(0.05f, 0.03f, 0.03f), dark);   // 〔2026-12-13 Claude 改〕拱形，贴炉膛口
             if (st.Fire > 0)
             {
                 float flick = 0.10f + 0.07f * Mathf.Sin(Time.time * 7.3f) + 0.04f * Mathf.Sin(Time.time * 17.1f);
@@ -355,9 +355,10 @@ namespace GameJam.Game
                 bool over = OverTarget(item, m);
                 // 能放的地方亮一圈
                 float pulse = 0.35f + 0.2f * Mathf.Sin(Time.time * 6f);
-                UiKit.Glow(fb, UiKit.Warm, over && !(item == ItemId.Tea && ImgRect(kettle).Contains(m)) ? 0.75f : pulse);
+                // 〔2026-12-13 Claude 改〕用户：「锅炉的光要和锅炉中间的那个半圆形缝合一致」→ 拱形光贴炉膛口；水壶用椭圆柔光
+                UiKit.ArchGlow(fb, UiKit.Warm, over && !(item == ItemId.Tea && ImgRect(kettle).Contains(m)) ? 0.75f : pulse);
                 if (item == ItemId.Tea)
-                    UiKit.Glow(ImgRect(kettle), UiKit.Warm, ImgRect(kettle).Contains(m) ? 0.75f : pulse);
+                    UiKit.Dot(ImgRect(kettle), new Color(UiKit.Warm.r, UiKit.Warm.g, UiKit.Warm.b, (ImgRect(kettle).Contains(m) ? 0.75f : pulse) * 0.7f));
                 if (over)
                     DrawPreview(game, st, item, fb, s);
                 float sz = 86f * s;
@@ -377,7 +378,7 @@ namespace GameJam.Game
             {
                 int hover = SlotAt(bar, m);
                 if (hover >= 0 && st.Inventory[(ItemId)hover] > 0 && Event.current.type == EventType.Repaint)
-                    UiKit.Glow(ImgRect(firebox), UiKit.Warm, 0.18f); // 提示：往这里放
+                    UiKit.ArchGlow(ImgRect(firebox), UiKit.Warm, 0.18f); // 提示：往这里放〔2026-12-13 Claude 改〕拱形
                 DayHud.DrawBarTipFor(game, bar, itemSprites, true, s);
             }
         }

@@ -86,6 +86,13 @@
 | # | 改什么 | 在哪 | 谁做 | 状态 |
 |---|---|---|---|---|
 | 43 | 左上状态栏太单调（用户：「UI 太单调，设计一版和主场景符合的看看」）。程序画的一版用户说「太违和了」，不用；〔2026-12-13 Claude 改〕用户给了一张整块手绘图（木框 + 挂历 + 火柴盒 + 横梁 + 三块原木切片），说「擦掉火柴字样用这一版」「ui小图标替换」「写代码录入随时间的游戏天数」。`tools/art/cut_hud_panel.py` 抠成 `ui_hud_panel.png`（会变的字和切片上画的图标都擦掉，原图 `Art_Source/ui/hud_panel_src.jpg`，水印也补掉了）；游戏里写：挂历 = 冬至后第几天（跟 `st.Day` 走）+ 再撑几天开春，火柴盒标签 = 剩几根 / 8，8 根火柴按剩几根一行行盖成新的或烧过的（刚划的那根呲地亮、冒烟），三块切片 = `icon_heart` / `icon_flame` / `icon_crystal` + 体温 / 炉火 / 冰晶数字。温度计挂到状态栏下面。效果图 `img/hud_panel_2026-12-13.jpg` | main：`DayHud.DrawHudPanel`（没这张图时还走旧木牌） | Claude | 〔2026-12-13 Claude 改〕main 已做；沃克巴蒂搭场景后截图验收（T06c 第 1 部分），WinterUI 照搬见 T06c 第 5 部分 |
+| 44 | 〔2026-12-13 Claude 新建〕餐铃再靠侧边（「有点挡」）；高亮要和齿轮一样**沿外轮廓一圈**，不要方块光 | main：`WindowSill.DrawBell`（贴屏幕左边；`UiKit.OutlineTexture` + `Assets/Art/SilhouetteGlow.shader`） | Claude | 已做，待沃克巴蒂截图 |
+| 45 | 〔2026-12-13 Claude 新建〕背包的高亮也描边，「淡淡的描边就可以，不要大方块的光格子」 | main：窗台能卖的物品、物品进包那一下、挎包本身都改成沿外轮廓的光（`UiKit.OutlineSprite` / `OutlineTexture`）；WinterUI 的背包、齿轮（#39）照这个改 | Claude（main）/ 沃克巴蒂（WinterUI） | main 已做 |
+| 46 | 〔2026-12-13 Claude 新建〕壁炉画面：拖东西进去时的光要和炉膛口的**半圆拱**对上（原来是方块，上角露在砖上）。火一闪一闪的那圈光不改 | main：`FireplaceView`（`UiKit.ArchGlow`，拱顶占高 42%；炉膛变暗那层也改成拱形）；水壶改椭圆光 | Claude | 已做，拱的位置不准就调 `FireplaceView.firebox` |
+| 47 | 〔2026-12-13 Claude 新建〕售卖界面右下角的冰晶还是字，换图标 | main：`WindowSill` 物品栏右边那块牌子用 `icon_crystal` + 数字 | Claude | 已做 |
+| 48 | 〔2026-12-13 Claude 新建〕以物易物看不到了、床的第一视角没了、壁炉画面打不开背包、重启没有主界面 | **都是 WinterUI 里才有的**（Codex 本地 UIWork，没提交）：用户这次玩的是 main 的版本，所以看不到。东西没丢 | Codex 先提交 WinterUI → 沃克巴蒂合 main | **最急**，见 T06c 第 0 部分 |
+| 49 | 〔2026-12-13 Claude 新建〕以物易物还是小窗口，右边交换物品那些框没合成一个大窗口：要像深空当铺那样一个大的竖长窗口，右边客人那栏拉长，底下同样拉长，交换的东西都收进去 | WinterUI（#41 加细） | 沃克巴蒂 | 待做 |
+| 50 | 〔2026-12-13 Claude 新建〕窗口画面后面的黑缝还是没拼上 | main（#29） | 沃克巴蒂 | 待做 |
 
 ## 验收（沃克巴蒂在 Unity 里）
 

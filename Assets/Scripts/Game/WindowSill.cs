@@ -916,9 +916,10 @@ namespace GameJam.Game
             Texture2D tex = UiKit.Current != null && UiKit.Current.bell != null ? UiKit.Current.bell : BellTex();
             float size = 130f * sc;
             float bh = size * tex.height / Mathf.Max(1f, tex.width);
+            // 〔2026-12-13 Claude 改〕用户：「铃铛位置再靠侧边一点，有点挡」→ 贴屏幕左边，底边还落在台面上
             Vector2 left = ToGui(new Vector3(openingLeft + 0.35f, goodsY, 0f));
             float bottom = Mathf.Min(left.y, UiKit.BarRect().y - 8f * sc);
-            _bellRect = new Rect(left.x, bottom - bh, size, bh);
+            _bellRect = new Rect(Mathf.Min(left.x, 26f * sc), bottom - bh, size, bh);
             bool waiting = false;
             for (int i = 0; i < _walkers.Count; i++)
                 waiting |= !_walkers[i].gone && i != _front;
@@ -934,13 +935,12 @@ namespace GameJam.Game
             float press = since >= 0f && since < 0.12f ? 1f - since / 0.12f : 0f;
             float wobble = since >= 0f && since < 1.2f ? 6f * Mathf.Exp(-since * 4f) * Mathf.Sin(since * 30f) : 0f;
             bool hint = _front < 0 && waiting;
-            if (hover || hint)
-                UiKit.Glow(new Rect(_bellRect.x - 18f * sc, _bellRect.y - 10f * sc, size + 36f * sc, bh + 24f * sc), UiKit.Warm,
-                    hover ? 0.6f : 0.35f + 0.2f * Mathf.Sin(Time.time * 3f));
             Rect r = new Rect(_bellRect.x, _bellRect.y + press * 8f * sc, size, bh - press * 8f * sc);
             Matrix4x4 prev = GUI.matrix;
             if (Mathf.Abs(wobble) > 0.01f)
                 GUIUtility.RotateAroundPivot(wobble, new Vector2(r.center.x, r.yMax));
+            if (hover || hint)   // 〔2026-12-13 Claude 改〕用户：高亮和齿轮一样沿外轮廓一圈，不要方块光
+                UiKit.OutlineTexture(r, tex, UiKit.Warm, hover ? 1f : 0.55f + 0.25f * Mathf.Sin(Time.time * 3f), 5f * sc);
             GUI.DrawTexture(r, tex, ScaleMode.StretchToFill);
             GUI.matrix = prev;
             if (hover || hint)
@@ -1494,8 +1494,15 @@ namespace GameJam.Game
                     }
                 }
                 bool sellable = sell != null && sell.Ok;
-                if (sellable)
-                    UiKit.Glow(r, UiKit.Warm, 0.30f + 0.10f * Mathf.Sin(Time.time * 3f));
+                // 〔2026-12-13 Claude 改〕用户：「背包的高亮也要描边，淡淡的就可以，不要大方块的光格子」→ 能卖的东西沿物品图外轮廓亮一圈
+                Sprite osp = itemSprites[(int)item];
+                if (sellable && osp != null && !(_dragging && !_dragBuy && _dragItem == item))
+                {
+                    Rect ir = new Rect(r.x + r.width * 0.12f, r.y + r.height * 0.08f, r.width * 0.76f, r.height * 0.76f);
+                    float fk = Mathf.Min(ir.width / osp.texture.width, ir.height / osp.texture.height);
+                    Rect fit = new Rect(ir.center.x - osp.texture.width * fk * 0.5f, ir.center.y - osp.texture.height * fk * 0.5f, osp.texture.width * fk, osp.texture.height * fk);
+                    UiKit.OutlineTexture(fit, osp.texture, UiKit.Warm, 0.55f + 0.15f * Mathf.Sin(Time.time * 3f), 3f * sc);
+                }
 
                 bool draggingThis = _dragging && !_dragBuy && _dragItem == item;
                 Color prev = GUI.color;
@@ -1528,7 +1535,7 @@ namespace GameJam.Game
             // 冰晶：物品栏右边一块小告示板
             Rect cr = new Rect(bar.xMax + 6f * sc, bar.y + bar.height * 0.12f, 150f * sc, bar.height * 0.72f);
             Rect cp = UiKit.Board(cr, 0.42f * sc);
-            GUI.Label(cp, "冰晶 " + state.Crystals, UiKit.Text(Mathf.RoundToInt(21f * sc), UiKit.Ink, TextAnchor.MiddleCenter, true));
+            DayHud.StatLabel(cp, UiKit.Current != null ? UiKit.Current.iconCrystal : null, "冰晶 ", state.Crystals.ToString(), UiKit.Ink, sc);   // 〔2026-12-13 Claude 改〕用户：售卖界面右下角冰晶换图标
 
             if (def != null && !_dragging && hover == null)
             {

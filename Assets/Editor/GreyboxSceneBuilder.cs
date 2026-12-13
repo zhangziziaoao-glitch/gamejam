@@ -1018,6 +1018,7 @@ public static class GreyboxSceneBuilder
         kit.snowLight = AssetDatabase.LoadAssetAtPath<Texture2D>(UiDir + "/ui_snow_light.png");
         kit.bag = AssetDatabase.LoadAssetAtPath<Texture2D>(UiDir + "/ui_bag.png");
         kit.gear = AssetDatabase.LoadAssetAtPath<Texture2D>(UiDir + "/ui_gear.png");
+        kit.silhouette = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Art/SilhouetteGlow.shader"); // 〔2026-12-13 Claude 新建〕外轮廓高光
         kit.daydial = AssetDatabase.LoadAssetAtPath<Texture2D>(UiDir + "/ui_daydial.png"); // 〔2026-12-12 Claude 新建〕
         kit.daydialCap = AssetDatabase.LoadAssetAtPath<Texture2D>(UiDir + "/ui_daydial_cap.png"); // 〔2026-12-12 Claude 新建〕会动的指针
         kit.daydialKnob = AssetDatabase.LoadAssetAtPath<Texture2D>(UiDir + "/ui_daydial_knob.png");
