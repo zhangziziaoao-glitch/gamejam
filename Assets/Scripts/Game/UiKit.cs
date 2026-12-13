@@ -369,6 +369,13 @@ namespace GameJam.Game
                     Rect dst = new Rect(dx[i], dy[j], dx[i + 1] - dx[i], dy[j + 1] - dy[j]);
                     if (dst.width <= 0f || dst.height <= 0f)
                         continue;
+                    // 〔2026-12-13 Claude 改〕用户：「便签条摇晃的时候中间有井字裂线」——转起来以后九块的接缝落在半像素上，
+                    // 两边各采不满一个像素就露出一道缝。每块朝里面那几条边各多盖 1 像素，接缝压在别的块底下
+                    const float Seam = 1f;
+                    if (i > 0) { dst.x -= Seam; dst.width += Seam; }
+                    if (i < 2) dst.width += Seam;
+                    if (j > 0) { dst.y -= Seam; dst.height += Seam; }
+                    if (j < 2) dst.height += Seam;
                     Rect uv = new Rect(sx[i] / w, 1f - sy[j + 1] / h, (sx[i + 1] - sx[i]) / w, (sy[j + 1] - sy[j]) / h);
                     GUI.DrawTextureWithTexCoords(dst, tex, uv);
                 }

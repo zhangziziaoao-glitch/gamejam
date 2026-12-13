@@ -99,6 +99,12 @@
 | 54 | 〔2026-12-13 Claude 新建〕背包不统一：壁炉、窗台弹的是大背包，房间里弹的是一排方格。统一成同一个大背包 | WinterUI + main（`DayHud.DrawBag`） | 沃克巴蒂 | 待做 |
 | 55 | 〔2026-12-13 Claude 新建〕用户定了整套数值（夜间体温、室温流失、随机剧情、价格、教程、升级、特殊动物概率 / 剧情 / 道具、寒潮） | Core + 界面：写在 `GDD.md` 开头「数值总表」 | 沃克巴蒂 | 待做，见 T06c 第 6 部分 |
 | 56 | 〔2026-12-13 Claude 新建〕用户给了对话框底图和五件特殊道具图（暖手炉、护窗板、高级茶、风铃、夜灯油） | `tools/art/cut_specials.py` → `Assets/Art/UI/ui_dialog.png`（九宫格边 40，用在交易随机剧情、首次出现剧情的对话框）；`Assets/Art/Items/special_handwarmer / shutter / premiumtea / windchime / lampoil.png`（后三张原地换图，512×512 透明底） | Claude 抠图；沃克巴蒂接进游戏 | 图已入库，见 T06c 第 6 部分 |
+| 57 | 〔2026-12-13 Claude 新建〕外婆便签晃动时中间露出「井」字裂线 | main：`UiKit.Nine` 九块各往里多盖 1 像素（所有九宫格板子都受益） | Claude | 已做，待截图 |
+| 58 | 〔2026-12-13 Claude 新建〕烤好的东西浮起来时还是方形黄框，要按它自己的形状描边 | main：`FireplaceView.DrawCooked` 改 `UiKit.OutlineSprite` | Claude | 已做 |
+| 59 | 〔2026-12-13 Claude 新建〕第一天没做完便签就想开窗：屏幕中间弹一句「先完成外婆的便签」，把玩家引回便签 | WinterUI（房间里点窗 / 门的地方）；main 的窗台已有这句，房间里补 | 沃克巴蒂 | 待做 |
+| 60 | 〔2026-12-13 Claude 新建〕背包没满却说「满了」：原来只有 4~5 格能放，别的东西放不进。统一改成和卖东西时一样的背包：**上面一排熟食、下面一排生的**，每样东西固定一格；熟的也能卖（#28）；再做一个**储存背包**界面，样子和卖东西时的背包几乎一样 | WinterUI + Core（和 #19、#54 合并） | 沃克巴蒂 | 待做 |
+| 61 | 〔2026-12-13 Claude 新建〕房间里壁炉的高亮描边贴歪了（上半截往左偏，没贴着壁炉外沿） | main：`tools/art/cut_room.py` 里壁炉的多边形点 → 重出 `hlo_fireplace.png` / `hl_fireplace.png` | 沃克巴蒂（点不会量就截图给 Claude） | 待做 |
+| 62 | 〔2026-12-13 Claude 新建〕胜利、失败结局的文字动画和特效还没用上 | WinterUI（`docs/tasks/T06b-screens.md` 结局那节） | 沃克巴蒂 | 待做 |
 
 ## 验收（沃克巴蒂在 Unity 里）
 

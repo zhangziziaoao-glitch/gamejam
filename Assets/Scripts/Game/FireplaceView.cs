@@ -272,7 +272,8 @@ namespace GameJam.Game
             float rise = (1f - (1f - k) * (1f - k)) * 130f * s;
             float a = 1f - Mathf.Clamp01((k - 0.65f) / 0.35f);
             Vector2 c = _steamAt + new Vector2(0f, 30f * s - rise);
-            UiKit.Glow(new Rect(c.x - size, c.y - size * 0.8f, size * 2f, size * 1.6f), UiKit.Warm, 0.35f * a);
+            // 〔2026-12-13 Claude 改〕用户：「烤好浮起来那个还是黄色方框，要按它自己的形状描边」
+            UiKit.OutlineSprite(new Rect(c.x - size * 0.5f, c.y - size * 0.5f, size, size), sp, UiKit.Warm, 0.9f * a, 5f * s);
             UiKit.DrawSprite(new Rect(c.x - size * 0.5f, c.y - size * 0.5f, size, size), sp, new Color(tint.r, tint.g, tint.b, a));
         }
 
