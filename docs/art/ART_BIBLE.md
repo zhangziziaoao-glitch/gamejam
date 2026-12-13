@@ -293,7 +293,9 @@
 | 肉类 / 烤肉 | 生肉、熟肉（`meat_raw/cooked.jpg`）〔2026-12-12 Claude 改〕 | `item_meat.png` / `cooked_meat.png` |
 | 背包格子界面 | 背包格子 UI（`bag_grid.jpg`，3×3 格）〔2026-12-12 Claude 新建〕 | `Assets/Art/UI/ui_bag_grid.png`（等格子背包规则做好再接） |
 | 冰晶雪花 | 无 | **缺** |
-| 夜灯油 | 马灯 | `special_lampoil.png` |
+| 暖手炉（兔子） | 铜手炉 | `special_handwarmer.png`〔2026-12-13 Claude 新建〕用户给的图，`tools/art/cut_specials.py` |
+| 护窗板（灰狼） | 木板窗扇 | `special_shutter.png`〔2026-12-13 Claude 新建〕同上 |
+| 夜灯油 | 马灯 | `special_lampoil.png`〔2026-12-13 Claude 改〕换成用户给的马灯图（风铃、高级茶同样换了） |
 | 暖炉石 | 石头（`props.pdf`） | `special_warmstone.png`。圆铁盖 GDD 里没有，没抠 |
 | 干柴捆 | 竖着的细枝捆 | `special_kindling.png` |
 | 冻果干 | 布袋 | `special_driedfruit.png` |

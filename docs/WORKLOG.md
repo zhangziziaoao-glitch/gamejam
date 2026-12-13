@@ -19,6 +19,10 @@
 
 ## 日志
 
+### 2026-12-13 · Claude（对话框、五件特殊道具抠图入库）
+- **本次做了**：用户给的对话框底图、暖手炉、护窗板、高级茶、风铃、夜灯油 → `tools/art/cut_specials.py`。道具图左上角的标题字不在裁框里；画的排线投影沿墨线外沿整片去掉（「ink」抠法），风铃绳三角、马灯提手里的纸抠掉、玻璃罩里的光留着。原图在 `Art_Source/items/special_*_src.jpg`、`Art_Source/ui/dialog_src.jpg`。UI_CHANGES 56，ART_BIBLE 道具表、T06c 第 6 部分写了怎么用。
+- **下一步**：沃克巴蒂 Unity Refresh 生成 `special_handwarmer`、`special_shutter`、`ui_dialog` 的 `.meta` 并提交；做第 6 部分第 5、6 条时接上。
+
 ### 2026-12-13 · Claude（用户试玩 WinterUI 版反馈 + 整套数值定稿，全部派给沃克巴蒂）
 - **本次做了**：
   - 用户的数值表（夜间体温、室温流失、随机剧情、价格、教程、升级、特殊动物概率 / 剧情 / 道具、寒潮）原样整理进 `docs/design/GDD.md` 开头「数值总表」，冲突时以它为准。它推翻了 UI #28 的 ×1.4 卖价、#32 删特殊道具、#33 删特殊剧情，三处都标了作废。

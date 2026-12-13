@@ -98,6 +98,7 @@
 | 53 | 〔2026-12-13 Claude 新建〕主菜单点「设置」会先进游戏再弹设置——应该就在主菜单上弹 | WinterUI | 沃克巴蒂 | 待做 |
 | 54 | 〔2026-12-13 Claude 新建〕背包不统一：壁炉、窗台弹的是大背包，房间里弹的是一排方格。统一成同一个大背包 | WinterUI + main（`DayHud.DrawBag`） | 沃克巴蒂 | 待做 |
 | 55 | 〔2026-12-13 Claude 新建〕用户定了整套数值（夜间体温、室温流失、随机剧情、价格、教程、升级、特殊动物概率 / 剧情 / 道具、寒潮） | Core + 界面：写在 `GDD.md` 开头「数值总表」 | 沃克巴蒂 | 待做，见 T06c 第 6 部分 |
+| 56 | 〔2026-12-13 Claude 新建〕用户给了对话框底图和五件特殊道具图（暖手炉、护窗板、高级茶、风铃、夜灯油） | `tools/art/cut_specials.py` → `Assets/Art/UI/ui_dialog.png`（九宫格边 40，用在交易随机剧情、首次出现剧情的对话框）；`Assets/Art/Items/special_handwarmer / shutter / premiumtea / windchime / lampoil.png`（后三张原地换图，512×512 透明底） | Claude 抠图；沃克巴蒂接进游戏 | 图已入库，见 T06c 第 6 部分 |
 
 ## 验收（沃克巴蒂在 Unity 里）
 
