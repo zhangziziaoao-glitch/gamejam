@@ -40,6 +40,8 @@ namespace GameJam.Game
         public Texture2D iconHeart;
         public Texture2D iconFlame;
         public Texture2D iconCrystal;
+        [Tooltip("ui_hud_panel.png：左上状态栏整块（木框 + 挂历 + 火柴盒 + 三块原木切片，用户给的图擦掉了会变的字）。没有时 DayHud 用旧的木牌〔2026-12-13 Claude 新建〕")]
+        public Texture2D hudPanel;
         [Tooltip("ui_gear.png：齿轮（设置按钮用）")]
         public Texture2D gear;
         [Tooltip("ui_daydial.png：日夜转盘，挂在屏幕正上方〔2026-12-12 Claude 新建〕")]

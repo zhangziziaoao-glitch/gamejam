@@ -19,6 +19,15 @@
 
 ## 日志
 
+### 2026-12-13 · Claude（左上状态栏换成用户给的整块图）
+- **本次做了**：用户给了手绘状态栏图，要求「擦掉火柴字样用这一版」「ui小图标替换」「写代码录入随时间的游戏天数」。
+  - `tools/art/cut_hud_panel.py` → `Assets/Art/UI/ui_hud_panel.png` + `ui_hud_panel.json`：擦掉挂历的「5 天」「再撑 5 天开春」、火柴盒标签「火柴 5/8」、切片上的数字和画的心 / 火苗 / 冰晶，补掉右下角水印。
+  - `DayHud.DrawHudPanel`（新）：挂历写冬至后第几天（`st.Day`，睡一觉翻页）和再撑几天开春（放不下自动缩字）；标签写剩几根 / 总数；8 根火柴从图自己身上取「新」「烧过」两行盖上去，刚划掉的那根亮一下冒烟；切片画 `icon_heart` / `icon_flame` / `icon_crystal` + 数字（体温冷了抖、冰晶落进来图标鼓一下）；悬停提示照旧。`_bodyRect` 等指向三块切片，冰晶飞进去、浮字位置跟着走。没这张图时走旧木牌。
+  - 温度计改挂在状态栏下面（`_plaqueBottom`），`UiKit.hudPanel`、搭场景自动挂上。
+- **分支 / 最后提交**：main = integrate/all（见本条提交）
+- **下一步**：沃克巴蒂 Build Room 后截图验收，WinterUI 照搬（T06c 第 5 部分 43 那行）。
+- **坑**：`ui_hud_panel.png.meta` 由编辑器生成，没手写。
+
 ### 2026-12-13 · Claude（字体定了 + 冰晶 / 火苗图标）
 - **本次做了**：
   - 用户发了字体样张 → 对出来是**马善政毛笔楷书**（同一段字排出来逐字一样；Google Fonts，OFL 开源可商用）。放进 `Assets/Art/Fonts/`（带许可证），`UiKit.uiFont` + `UiKit.Font` 优先用它，用它时不加粗；搭场景自动挂上。

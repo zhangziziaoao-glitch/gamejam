@@ -607,6 +607,12 @@ namespace GameJam.Game
         private void DrawPlaque(GameSession game, GameState st, float s)
         {
             GameConfig cfg = game.Config;
+            if (UiKit.Current != null && UiKit.Current.hudPanel != null)
+            {
+                DrawHudPanel(game, st, s, UiKit.Current.hudPanel);   // 〔2026-12-13 Claude 新建〕用户给的整块状态栏图
+                return;
+            }
+            _plaqueBottom = 198f * s;   // 〔2026-12-13 Claude 新建〕温度计挂在它下面
             Rect box = new Rect(14f * s, 10f * s, 352f * s, 128f * s);
             Rect paper = UiKit.Board(box, 0.5f * s);
             GUI.Label(new Rect(paper.x + 8f * s, paper.y, 200f * s, 40f * s), "第 " + st.Day + " 天",
@@ -687,6 +693,122 @@ namespace GameJam.Game
                 Tip("冰晶是客人付的钱。屋里比客人要的更暖，夜里他们还会留下取暖费。", s);
         }
 
+        // ---------- 〔2026-12-13 Claude 新建〕左上状态栏（用户给的图：「擦掉火柴字样，用这一版」「ui小图标替换」「写代码录入随时间的游戏天数」）----------
+        // ui_hud_panel.png 里的位置（图的像素，原点左上），和 ui_hud_panel.json 一致（tools/art/cut_hud_panel.py 量的）
+        private const float HudW = 714f, HudH = 428f;
+        private const float HudShowW = 540f;                                   // 1080 高的屏幕上画多宽
+        private static readonly Vector2 HudCalDay = new Vector2(208.2f, 151.2f), HudCalTian = new Vector2(246f, 162f), HudCalSub = new Vector2(216.6f, 193.2f);
+        private static readonly Rect HudCalRect = new Rect(152.4f, 70.8f, 128.4f, 135.6f);
+        private static readonly Vector2 HudLabel = new Vector2(374.4f, 157.2f);   // 火柴盒红标签：写「剩几根 / 一共几根」
+        private const float HudMatchX0 = 426f, HudMatchX1 = 552f, HudMatchH = 11.52f;
+        private static readonly float[] HudMatchY = { 124.8f, 136.2f, 147.6f, 159.6f, 171f, 182.4f, 193.8f, 205.8f };   // 8 根火柴各自中线，从上往下
+        private const int HudAliveRow = 0, HudBurntRow = 6;                   // 新火柴、烧过的火柴各拿哪一行的样子盖上去
+        private const float HudBurntHeadX = 492f;                              // 烧过的火柴头（刚划的那根在这里呲地亮）
+        private static readonly Vector3[] HudDiscs = { new Vector3(205.2f, 318f, 48f), new Vector3(328.2f, 319.2f, 48f), new Vector3(446.4f, 319.2f, 48f) };   // 体温、炉火、冰晶：圆心 x、y、半径
+        private static readonly Vector2[] HudIcons = { new Vector2(202.8f, 301.8f), new Vector2(328.2f, 305.4f), new Vector2(447.6f, 304.8f) };
+        private const float HudDiscNumY = 337.2f;
+        private float _plaqueBottom = 198f;
+
+        private void DrawHudPanel(GameSession game, GameState st, float s, Texture2D tex)
+        {
+            GameConfig cfg = game.Config;
+            float k = HudShowW * s / HudW;
+            Rect box = new Rect(6f * s, 2f * s, HudW * k, HudH * k);
+            _plaqueBottom = box.yMax - 14f * s;
+            GUI.DrawTexture(box, tex, ScaleMode.StretchToFill);
+            System.Func<float, float, Vector2> P = (x, y) => new Vector2(box.x + x * k, box.y + y * k);
+            Color ink = new Color(0.24f, 0.14f, 0.09f), inkSoft = new Color(0.36f, 0.25f, 0.17f);
+
+            // 挂历：冬至后第几天 + 再撑几天开春（天数跟 st.Day 走，睡一觉翻一页）
+            int left = Mathf.Max(0, cfg.DaysToSurvive - st.Day);
+            Vector2 d = P(HudCalDay.x, HudCalDay.y);
+            GUI.Label(new Rect(d.x - 40f * k, d.y - 34f * k, 80f * k, 68f * k), st.Day.ToString(), UiKit.Text(Mathf.RoundToInt(54f * k), ink, TextAnchor.MiddleCenter, true));
+            Vector2 t = P(HudCalTian.x, HudCalTian.y);
+            GUI.Label(new Rect(t.x - 16f * k, t.y - 16f * k, 32f * k, 32f * k), "天", UiKit.Text(Mathf.RoundToInt(24f * k), ink, TextAnchor.MiddleCenter, true));
+            string sub = left > 0 ? "再撑 " + left + " 天开春" : "最后一天";
+            GUIStyle subSt = UiKit.Text(Mathf.RoundToInt(16f * k), inkSoft, TextAnchor.MiddleCenter);
+            float maxW = HudCalRect.width * k * 0.92f;
+            while (subSt.fontSize > 8 && subSt.CalcSize(new GUIContent(sub)).x > maxW)   // 「再撑 10 天开春」放不下就缩一号
+                subSt.fontSize--;
+            Vector2 sp = P(HudCalSub.x, HudCalSub.y);
+            GUI.Label(new Rect(sp.x - maxW * 0.5f, sp.y - 12f * k, maxW, 24f * k), sub, subSt);
+            Rect cal = new Rect(box.x + HudCalRect.x * k, box.y + HudCalRect.y * k, HudCalRect.width * k, HudCalRect.height * k);
+
+            // 火柴盒：8 行，没用的盖「新火柴」那一行，用掉的盖「烧过的」那一行；标签写 5 / 8
+            int total = cfg.ActionsPerDay;
+            Vector2 lb = P(HudLabel.x, HudLabel.y);
+            GUI.Label(new Rect(lb.x - 50f * k, lb.y - 30f * k, 100f * k, 60f * k), st.ActionsRemaining + "/" + total,
+                UiKit.Text(Mathf.RoundToInt(34f * k), new Color(0.98f, 0.93f, 0.82f), TextAnchor.MiddleCenter, true));
+            float rowW = HudMatchX1 - HudMatchX0;
+            for (int i = 0; i < HudMatchY.Length; i++)
+            {
+                bool alive = i < st.ActionsRemaining;
+                if (i >= total)
+                    alive = false;   // 一天不到 8 件事时，多出来的那几根当烧过的
+                float srcY = HudMatchY[alive ? HudAliveRow : HudBurntRow] - HudMatchH * 0.5f;
+                Rect uv = new Rect(HudMatchX0 / HudW, 1f - (srcY + HudMatchH) / HudH, rowW / HudW, HudMatchH / HudH);
+                Vector2 o = P(HudMatchX0, HudMatchY[i] - HudMatchH * 0.5f);
+                GUI.DrawTextureWithTexCoords(new Rect(o.x, o.y, rowW * k, HudMatchH * k), tex, uv);
+                float f = i < _matchFlare.Length ? _matchFlare[i] : 0f;
+                if (f > 0.001f)   // 刚划掉的那根：火柴头呲地亮一下、冒一缕烟
+                {
+                    Vector2 head = P(HudBurntHeadX, HudMatchY[i]);
+                    UiKit.Glow(new Rect(head.x - 22f * s, head.y - 22f * s, 44f * s, 44f * s), UiKit.FireOrange, 0.9f * f);
+                    UiKit.Dot(new Rect(head.x - 6f * s * f, head.y - 8f * s * f, 12f * s * f, 16f * s * f), new Color(1f, 0.85f, 0.45f, f));
+                    for (int q = 0; q < 3; q++)
+                    {
+                        float tt = 1f - f;
+                        float py = head.y - (10f + 40f * tt + q * 9f) * s;
+                        float px = head.x + Mathf.Sin((tt * 3f + q) * 2.4f) * 5f * s;
+                        UiKit.Dot(new Rect(px - 5f * s, py - 5f * s, 10f * s, 10f * s), new Color(0.75f, 0.73f, 0.72f, 0.45f * f));
+                    }
+                }
+            }
+            Rect matches = new Rect(box.x + 330f * k, box.y + 112f * k, (HudMatchX1 - 330f) * k, 108f * k);
+
+            // 三块原木切片：小图标 + 数字
+            UiKit kit = UiKit.Current;
+            Rect DiscRect(int i) { Vector2 c = P(HudDiscs[i].x, HudDiscs[i].y); float r = HudDiscs[i].z * k; return new Rect(c.x - r, c.y - r, r * 2f, r * 2f); }
+            _bodyRect = DiscRect(0);
+            _fireRect = DiscRect(1);
+            _crystalRect = DiscRect(2);
+            bool cold = st.BodyTemperature < 300;
+            bool burning = st.Fire >= cfg.MinimumBurningFire;
+            float shiver = cold ? Mathf.Sin(Time.time * 40f) * 1.5f * s : 0f;
+            float pulse = 1f + 0.14f * _crystalPulse;   // 冰晶落进去时图标鼓一下
+            Texture2D[] icons = { kit.iconHeart, kit.iconFlame, kit.iconCrystal };
+            string[] names = { "体温", "火", "冰晶" };
+            string[] values = { GameText.Body(Mathf.RoundToInt(_shownBody)), st.Fire.ToString(), Mathf.RoundToInt(_shownCrystals).ToString() };
+            Color[] colors = { cold ? new Color(0.25f, 0.42f, 0.66f) : ink, burning ? ink : UiKit.InkRed, ink };
+            for (int i = 0; i < 3; i++)
+            {
+                float dx = i == 0 ? shiver : 0f;
+                float ih = 40f * k * (i == 2 ? pulse : 1f);
+                Vector2 ic = P(HudIcons[i].x, HudIcons[i].y);
+                if (icons[i] != null)
+                {
+                    float iw = ih * icons[i].width / Mathf.Max(1f, icons[i].height);
+                    GUI.DrawTexture(new Rect(ic.x + dx - iw * 0.5f, ic.y - ih * 0.5f, iw, ih), icons[i], ScaleMode.ScaleToFit);
+                }
+                else
+                    GUI.Label(new Rect(ic.x - 40f * k, ic.y - 14f * k, 80f * k, 28f * k), names[i], UiKit.Text(Mathf.RoundToInt(18f * k), ink, TextAnchor.MiddleCenter, true));
+                Vector2 nc = P(HudDiscs[i].x, HudDiscNumY);
+                GUI.Label(new Rect(nc.x + dx - 50f * k, nc.y - 16f * k, 100f * k, 32f * k), values[i], UiKit.Text(Mathf.RoundToInt(24f * k), colors[i], TextAnchor.MiddleCenter, true));
+            }
+
+            Vector2 m = Event.current.mousePosition;
+            if (cal.Contains(m))
+                Tip("冬至后第 " + st.Day + " 天。" + (left > 0 ? "再撑 " + left + " 天就开春了。" : "熬过今晚就开春了。"), s);
+            else if (matches.Contains(m))
+                Tip("火柴 = 今天还能做几件事。添柴、摇树、烤东西各用 1 根；生吃、交易、开窗不用。用完就天黑了。", s);
+            else if (_bodyRect.Contains(m))
+                Tip("体温降到 0 就熬不过冬天。吃东西、在暖屋里睡觉会回升；摇树、烤东西要花力气。", s);
+            else if (_fireRect.Contains(m))
+                Tip("炉火 " + st.Fire + " / " + cfg.MaxFire + "：每做一件事少 1。火越旺，屋里越往高处暖（每次最多 3°）。", s);
+            else if (_crystalRect.Contains(m))
+                Tip("冰晶是客人付的钱。屋里比客人要的更暖，夜里他们还会留下取暖费。", s);
+        }
+
         /// <summary>〔2026-12-13 Claude 新建〕状态牌里一行：左边小图标、右边数字；没图标时写「名字 数字」。</summary>
         private static void StatLabel(Rect paper, Texture2D icon, string name, string value, Color color, float s)
         {
@@ -741,7 +863,7 @@ namespace GameJam.Game
             float te = _thermoOpenT * _thermoOpenT * (3f - 2f * _thermoOpenT);
             float k = Mathf.Lerp(ThermoSmallH, ThermoBigH, te) * s / ThermoH;
             float fk = k / (ThermoBigH * s / ThermoH);   // 字号比例：放大时 1
-            Rect img = new Rect(14f * s, 198f * s, ThermoW * k, ThermoH * k);
+            Rect img = new Rect(14f * s, _plaqueBottom, ThermoW * k, ThermoH * k);   // 〔2026-12-13 Claude 改〕挂在状态栏下面（换了大状态栏以后不再是固定 198）
             Event ev = Event.current;
             if (ev.type == EventType.MouseDown && ev.button == 0 && img.Contains(ev.mousePosition))
             {
