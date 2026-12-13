@@ -156,4 +156,29 @@ public class NightTests
         DayTests.Apply(game, new DayCommand(Shake));
         Assert.IsFalse(game.State.LastTreeShakeEmpty);
     }
+
+    // 〔2026-12-13 Claude 新建〕用户 2026-12-13 定：活过第 10 夜，第 11 天早上春归；可以选继续无尽挑战，之后没有春归，过到长冬为止。
+    [Test]
+    public void SpringThenEndlessGoesOnUntilLongWinter()
+    {
+        var game = GameSession.NewGame(1, DayTests.Calm());
+        Assert.IsFalse(game.Check(new ContinueEndlessCommand()).Ok);
+        game.State.Day = game.Config.DaysToSurvive;
+        game.State.BodyTemperature = game.Config.MaxBodyTemperature;
+        DayTests.Apply(game, new SleepCommand());
+        Assert.AreEqual(Ending.Spring, game.State.Ending);
+        Assert.AreEqual("game.finished", game.Check(new SleepCommand()).ReasonKey);
+
+        DayTests.Apply(game, new ContinueEndlessCommand());
+        Assert.AreEqual((Ending.None, true, 11, game.Config.ActionsPerDay),
+            (game.State.Ending, game.State.Endless, game.State.Day, game.State.ActionsRemaining));
+        Assert.AreEqual("endless.invalid", game.Check(new ContinueEndlessCommand()).ReasonKey);
+
+        while (game.State.Ending == Ending.None && game.State.Day < 60)
+            DayTests.Apply(game, new SleepCommand());
+        Assert.AreEqual(Ending.LongWinter, game.State.Ending);
+
+        var data = SaveData.From(game.State);
+        Assert.IsTrue(data.Endless);
+    }
 }

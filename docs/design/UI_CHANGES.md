@@ -105,6 +105,7 @@
 | 60 | 〔2026-12-13 Claude 新建〕背包没满却说「满了」：原来只有 4~5 格能放，别的东西放不进。统一改成和卖东西时一样的背包：**上面一排熟食、下面一排生的**，每样东西固定一格；熟的也能卖（#28）；再做一个**储存背包**界面，样子和卖东西时的背包几乎一样 | WinterUI + Core（和 #19、#54 合并） | 沃克巴蒂 | 待做 | 〔2026-12-13 Claude 改〕**main 已做**两排背包：`UiKit.Bag` / `BagSlotRect`（下排 8 格生的、上排 6 格熟的，格子 = ItemId，不会「满」），屋里、壁炉共用；窗台 5 格栏会先放这位客人收的熟食。「储存」页和 WinterUI 的大背包待沃克巴蒂做 
 | 61 | 〔2026-12-13 Claude 新建〕房间里壁炉的高亮描边贴歪了（上半截往左偏，没贴着壁炉外沿） | main：`tools/art/cut_room.py` 里壁炉的多边形点 → 重出 `hlo_fireplace.png` / `hl_fireplace.png` | 〔2026-12-13 Claude 改〕Claude（点在 `room_main.json` 的 Fireplace area） | main 已做，沃克巴蒂 Build Room 后截图验 |
 | 62 | 〔2026-12-13 Claude 新建〕胜利、失败结局的文字动画和特效还没用上 | WinterUI（`docs/tasks/T06b-screens.md` 结局那节） | 沃克巴蒂 | 待做 |
+| 64 | 〔2026-12-13 Claude 新建〕活过第 10 夜，第 11 天早上春归：好结局结算动画，可选继续无尽挑战（用户：「可自行选择是否继续进行无尽挑战」） | main：`ContinueEndlessCommand`、`GameState.Endless`（Core 已做）；结算动画、按钮、无尽文字在 `DayHud` / WinterUI | 沃克巴蒂（T06c 第 4 部分 #64） | Core main 已做，界面待做 |
 | 63 | 〔2026-12-13 Claude 新建〕剧情对话框放在物品栏**上面一点**，不能和物品栏、餐铃、温度计、交易窗口互相遮挡 | WinterUI（对话框，#56） | 沃克巴蒂 | 待做 |
 
 ## 验收（沃克巴蒂在 Unity 里）

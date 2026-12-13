@@ -40,6 +40,8 @@ namespace GameJam.Core
         public int MealsCookedToday { get; internal set; }
         public int TutorialStep { get; internal set; }
         public Ending Ending { get; internal set; }
+        /// <summary>〔2026-12-13 Claude 新建〕春归后选了继续无尽挑战：不再有春归，过到长冬为止。</summary>
+        public bool Endless { get; internal set; }
         public int ColdWaveBonus { get; internal set; }
         public bool HelpUsed { get; internal set; }
         public bool EventResolved { get; internal set; }

@@ -44,6 +44,10 @@ namespace GameJam.Core
     // 〔2026-12-12 Codex 改〕
     public sealed class SleepCommand : IGameCommand { }
 
+    /// <summary>〔2026-12-13 Claude 新建〕春归结局之后，玩家选「继续无尽挑战」：结局清掉，翻到第 11 天接着过，
+    /// 不再有春归，一直过到长冬为止（用户 2026-12-13 定）。</summary>
+    public sealed class ContinueEndlessCommand : IGameCommand { }
+
     /// <summary>〔2026-12-13 Claude 新建〕用一件特殊道具（GDD 数值总表第 10 条），不用火柴。
     /// 暖手炉、护窗板：今晚生效（床边睡前用）；夜灯油：+2 根火柴、体温 −1，每天 1 次；风铃、高级茶不用点（风铃买了就生效，高级茶喝茶时自动用）。</summary>
     public sealed class UseItemCommand : IGameCommand
@@ -202,7 +206,9 @@ namespace GameJam.Core
             string reason;
             int loss = 0;
             int bodyChange = 0;
-            if (next.Ending != Ending.None) reason = "game.finished";
+            // 〔2026-12-13 Claude 改〕春归后可以继续无尽挑战；别的结局照旧不能再操作。
+            if (command is ContinueEndlessCommand) reason = ContinueEndless(next, log);
+            else if (next.Ending != Ending.None) reason = "game.finished";
             else if (command is SleepCommand) reason = null;
             else if (command is DayCommand day) reason = ApplyDay(next, day, log);
             else if (command is OpenWindowCommand) reason = OpenWindow(next, log);
@@ -612,7 +618,7 @@ namespace GameJam.Core
             state.BodyTemperature = Math.Clamp(body + delta + bonus, Config.LongWinterThreshold, Config.MaxBodyTemperature);
             bodyChange = state.BodyTemperature - body;
             if (state.BodyTemperature <= Config.LongWinterThreshold) state.Ending = Ending.LongWinter;
-            else if (state.Day >= Config.DaysToSurvive) state.Ending = Ending.Spring;
+            else if (!state.Endless && state.Day >= Config.DaysToSurvive) state.Ending = Ending.Spring; // 〔2026-12-13 Claude 改〕无尽挑战里没有春归
             // 〔2026-12-12 DSH 改〕今天接待过的客人算「来过」：明天起就没有首访折扣了。
             foreach (var visitor in state.TodayVisitors)
                 state.MetGuests.Add(visitor);
@@ -633,6 +639,12 @@ namespace GameJam.Core
                 log.Add(new LogEntry("ending." + state.Ending));
                 return;
             }
+            StartDay(state, log);
+        }
+
+        // 〔2026-12-13 Claude 新建〕翻到新的一天（夜里结算完、或春归后选继续无尽挑战）。
+        private void StartDay(GameState state, List<LogEntry> log)
+        {
             state.Day++;
             state.MealsCookedToday = 0;
             DrawOrdinaryGuests(state);
@@ -641,6 +653,17 @@ namespace GameJam.Core
             if (state.ColdWaveDays.Contains(state.Day)) log.Add(new LogEntry("coldwave.tonight")); // 〔2026-12-13 Claude 新建〕
             log.Add(new LogEntry("forecast.request"));
             log.Add(new LogEntry("save.request"));
+        }
+
+        // 〔2026-12-13 Claude 新建〕春归之后选继续：只有春归、且还没进无尽挑战时能用。
+        private string ContinueEndless(GameState state, List<LogEntry> log)
+        {
+            if (state.Ending != Ending.Spring || state.Endless) return "endless.invalid";
+            state.Ending = Ending.None;
+            state.Endless = true;
+            log.Add(new LogEntry("endless.start"));
+            StartDay(state, log);
+            return null;
         }
 
         // 〔2026-12-13 Claude 新建〕GDD 数值总表第 10 条：用特殊道具。

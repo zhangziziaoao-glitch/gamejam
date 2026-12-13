@@ -39,6 +39,7 @@ namespace GameJam.Core
         public GuestId[] TodayVisitors, TodayOrdinaryGuests, MetGuests;
         public int[] ColdWaveDays; // 〔2026-12-13 Claude 新建〕旧档没有：读的时候按随机数重排一次
         public bool HandWarmerTonight, ShutterTonight; // 〔2026-12-13 Claude 新建〕
+        public bool Endless; // 〔2026-12-13 Claude 新建〕无尽挑战（旧档没有 = false）
 
         public static SaveData From(GameState state) => new SaveData
         {
@@ -53,6 +54,7 @@ namespace GameJam.Core
             LampOilUsed = state.LampOilUsed,
             HandWarmerTonight = state.HandWarmerTonight,
             ShutterTonight = state.ShutterTonight,
+            Endless = state.Endless,
             SaplingUses = state.SaplingUses,
             Day = state.Day,
             ActionsRemaining = state.ActionsRemaining,
@@ -105,6 +107,7 @@ namespace GameJam.Core
                 LampOilUsed = this.LampOilUsed,
                 HandWarmerTonight = this.HandWarmerTonight,
                 ShutterTonight = this.ShutterTonight,
+                Endless = this.Endless,
                 SaplingUses = this.SaplingUses,
                 Day = this.Day,
                 ActionsRemaining = this.ActionsRemaining,
