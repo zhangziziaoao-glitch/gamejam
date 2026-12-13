@@ -129,8 +129,9 @@ def cut(rgb, box):
     return np.ascontiguousarray(rgb[y0:y1, x0:x1])
 
 
-def to_rgba(rgb, scale=SCALE, extra_bg=None, keep_all=False, shadow_is_paper=True):
-    bg = paper_mask(rgb, shadow_is_paper)
+def to_rgba(rgb, scale=SCALE, extra_bg=None, keep_all=False, shadow_is_paper=True, bg_override=None):
+    bg = paper_mask(rgb, shadow_is_paper) if bg_override is None else bg_override   # 〔2026-12-13 Claude 改〕便签图要先把雪从纸底里扣出来
+
     if extra_bg is not None:  # 〔2026-12-12 Claude 改〕不连着图边、但也是纸的地方（齿轮中间的孔）
         bg = bg | extra_bg
     alpha = np.where(bg, 0, 255).astype(np.uint8)

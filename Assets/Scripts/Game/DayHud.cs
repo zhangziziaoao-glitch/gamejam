@@ -965,6 +965,16 @@ namespace GameJam.Game
             float lineH = 34f * s2;
             float w = 390f * s2;
             float h = 100f * s2 + lineH * tasks.Count; // 〔2026-12-12 Codex 改〕末行避开边框
+            // 〔2026-12-13 Claude 改〕有 ui_note.png（用户给的木框羊皮纸）就用它：宽按原图比例不拉，只按行数拉高中间那段纸
+            UiKit kit = UiKit.Current;
+            Texture2D noteTex = kit != null ? kit.note : null;
+            float k = 0f;
+            if (noteTex != null)
+            {
+                w = 540f * s2;
+                k = w / noteTex.width;
+                h = Mathf.Max((NotePad.y + NotePad.w) * k + 32f * s2 + lineH * tasks.Count, (NoteBorder.y + NoteBorder.w) * k + 8f * s2);
+            }
             Rect box = new Rect(Screen.width - w - 14f * s2, 10f * s2, w, h);
             // 〔2026-12-12 Claude 新建〕开过窗回到屋里：屋里还有风，便签绕着顶上的钉子翻几下
             float since = Time.time - _draftAt;
@@ -972,7 +982,15 @@ namespace GameJam.Game
             Matrix4x4 prevMatrix = GUI.matrix;
             if (Mathf.Abs(flutter) > 0.01f)
                 GUIUtility.RotateAroundPivot(flutter, new Vector2(box.center.x, box.y + 6f * s2));
-            Rect paper = UiKit.Board(box, 0.55f * s2);
+            Rect paper;
+            if (noteTex != null)
+            {
+                UiKit.Block(box);
+                UiKit.Nine(box, noteTex, NoteBorder, k);
+                paper = new Rect(box.x + NotePad.x * k, box.y + NotePad.y * k, w - (NotePad.x + NotePad.z) * k, h - (NotePad.y + NotePad.w) * k);
+            }
+            else
+                paper = UiKit.Board(box, 0.55f * s2);
             GUI.Label(new Rect(paper.x + 6f * s2, paper.y, paper.width, 30f * s2), "外婆的便签",
                 UiKit.Text(Mathf.RoundToInt(18f * s2), UiKit.InkSoft, TextAnchor.MiddleLeft, true));
             float y = paper.y + 32f * s2;
@@ -1005,6 +1023,11 @@ namespace GameJam.Game
             }
             GUI.matrix = prevMatrix;
         }
+
+        // 〔2026-12-13 Claude 新建〕ui_note.png 的九宫格边框和写字区域（贴图像素：左、上、右、下），tools/art/cut_note.py 出图时量的。
+        // 上边 = 雪 + 木梁 + 纸的豁口；下边 = 叶子、卷角、底梁（都不拉伸）；中间那段素纸按行数拉高。
+        private static readonly Vector4 NoteBorder = new Vector4(140f, 110f, 140f, 216f);
+        private static readonly Vector4 NotePad = new Vector4(140f, 92f, 148f, 196f); // 〔2026-12-13 Claude 改〕下边留到卷轴顶上，末行不压卷轴
 
         private static KeyValuePair<string, int> Task(string text, int state)
         {

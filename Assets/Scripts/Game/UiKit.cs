@@ -30,6 +30,8 @@ namespace GameJam.Game
         public Texture2D snowLight;
         [Tooltip("ui_bag.png：带雪的挎包，左下角，点开拿出物品栏〔2026-12-12 Claude 改〕")]
         public Texture2D bag;
+        [Tooltip("ui_note.png：外婆的便签（木框 + 羊皮纸 + 雪，用户给的对话框图去掉字和按钮）〔2026-12-13 Claude 新建〕")]
+        public Texture2D note;
         [Tooltip("ui_gear.png：齿轮（设置按钮用）")]
         public Texture2D gear;
         [Tooltip("ui_daydial.png：日夜转盘，挂在屏幕正上方〔2026-12-12 Claude 新建〕")]
