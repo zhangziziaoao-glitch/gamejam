@@ -33,9 +33,9 @@ namespace GameJam.Game
         [Tooltip("客人立绘，按 GuestId 的顺序（轴心在底边中点）")]
         public Sprite[] guestSprites = new Sprite[15];
         [Tooltip("物品图标，按 ItemId 的顺序；还没有图的留空，用文字牌代替")]
-        public Sprite[] itemSprites = new Sprite[8];
+        public Sprite[] itemSprites = new Sprite[UiKit.BagSlots]; // 〔2026-12-13 Claude 改〕8 → 14
         [Tooltip("〔2026-12-12 Claude 新建〕拖着走时用的物品图（*_drag.png，不带影子），按 ItemId 的顺序；没有就用上面带影子的")]
-        public Sprite[] dragSprites = new Sprite[8];
+        public Sprite[] dragSprites = new Sprite[UiKit.BagSlots]; // 〔2026-12-13 Claude 改〕
 
         [Header("分层（从远到近；窗框和远处松林由 RoomHotspots 染色）")]
         public SpriteRenderer far;
@@ -94,7 +94,7 @@ namespace GameJam.Game
         [Tooltip("擦开的地方每秒长回来多少（霜最厚时；屋里越暖长得越慢）")]
         public float frostRegrow = 0.035f;
 
-        private static readonly string[] ItemNames = { "木头", "木炭", "水果", "坚果", "蘑菇", "茶叶", "鱼肉", "肉类" };
+        private static readonly string[] ItemNames = GameText.ItemNames; // 〔2026-12-13 Claude 改〕和屋里共用一份，含 6 样熟食
 
         private sealed class Walker
         {
@@ -422,6 +422,19 @@ namespace GameJam.Game
                     ItemId item = def.Buys[i].Item;
                     if (item != ItemId.Wood && item != ItemId.Charcoal && state.Inventory[item] > 0 && !InSlots(item, n))
                         _slots[n++] = item;
+                }
+                // 〔2026-12-13 Claude 新建〕UI #28：熟食每位客人都收——包里有的接着放进来，这位客人喜欢的先放
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    for (int i = 0; i < ItemNames.Length && n < _slots.Length; i++)
+                    {
+                        ItemId item = (ItemId)i;
+                        if (!ItemKinds.IsCooked(item) || state.Inventory[item] <= 0 || InSlots(item, n))
+                            continue;
+                        bool liked = s.Config.CookedLikers.TryGetValue(item, out var likers) && System.Array.IndexOf(likers, def.Id) >= 0;
+                        if (liked == (pass == 0))
+                            _slots[n++] = item;
+                    }
                 }
             }
             while (n < _slots.Length)

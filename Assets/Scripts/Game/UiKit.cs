@@ -573,6 +573,75 @@ namespace GameJam.Game
                 GUI.DrawTexture(Slot8Rect(barRect, i), _slot);
         }
 
+        // ---------- 〔2026-12-13 Claude 新建〕UI #60 背包统一：下排 8 格生的（ItemId 0~7），上排 6 格熟的（ItemId 8~13） ----------
+        // 屋里、壁炉都用这一个；每样东西固定一格，不会「满」。上排用同一张 ui_bar.png 剪成 6 格（和 5 格栏剪法一样）。
+
+        public const int CookedSlots = 6;
+        public const int BagSlots = Bar8Slots + CookedSlots;
+        private static readonly float CookCutA = BarBody.x + (SlotX[CookedSlots - 1] + SlotW) * BarBody.width;
+        private static readonly float CookSpan = CookCutA + (1f - BarCutB);
+        /// <summary>上排压住下排木框顶上多少（图高的比例）。挤了、空了沃克巴蒂调这个数。</summary>
+        public const float CookedRowOverlap = 0.10f;
+
+        /// <summary>上排熟食栏：在 8 格栏正上方、居中，格子和下排一样大。</summary>
+        public static Rect CookedRowRect(Rect bar8)
+        {
+            float w = bar8.width * CookSpan;
+            float h = bar8.height;
+            return new Rect(bar8.center.x - w * 0.5f, bar8.y - h * (1f - CookedRowOverlap), w, h);
+        }
+
+        /// <summary>两排一起：上排顶到下排底的整块（挡住点击、算范围用）。</summary>
+        public static Rect BagRect(Rect bar8)
+        {
+            Rect top = CookedRowRect(bar8);
+            return new Rect(bar8.x, top.y, bar8.width, bar8.yMax - top.y);
+        }
+
+        /// <summary>背包第 i 格（= ItemId i）：0~7 下排生的，8~13 上排熟的。</summary>
+        public static Rect BagSlotRect(Rect bar8, int i)
+        {
+            if (i < Bar8Slots)
+                return Slot8Rect(bar8, i);
+            Rect row = CookedRowRect(bar8);
+            float full = row.width / CookSpan;
+            int k = Mathf.Clamp(i - Bar8Slots, 0, CookedSlots - 1);
+            float x = (BarBody.x + SlotX[k] * BarBody.width) * full;
+            float y = (BarBody.y + SlotY * BarBody.height) * row.height;
+            return new Rect(row.x + x, row.y + y, SlotW * BarBody.width * full, SlotH * BarBody.height * row.height);
+        }
+
+        /// <summary>鼠标在背包哪一格（= ItemId），不在格子上返回 −1。</summary>
+        public static int BagSlotAt(Rect bar8, Vector2 m)
+        {
+            for (int i = 0; i < BagSlots; i++)
+                if (BagSlotRect(bar8, i).Contains(m))
+                    return i;
+            return -1;
+        }
+
+        /// <summary>画两排背包框：先画上排（被下排木框压住一点），再画下排。</summary>
+        public static void Bag(Rect bar8)
+        {
+            Rect row = CookedRowRect(bar8);
+            Block(row);
+            UiKit kit = Current;
+            if (kit != null && kit.bar != null)
+            {
+                float wa = row.width * CookCutA / CookSpan;
+                GUI.DrawTextureWithTexCoords(new Rect(row.x, row.y, wa, row.height), kit.bar, new Rect(0f, 0f, CookCutA, 1f));
+                GUI.DrawTextureWithTexCoords(new Rect(row.x + wa, row.y, row.width - wa, row.height), kit.bar, new Rect(BarCutB, 0f, 1f - BarCutB, 1f));
+            }
+            else
+            {
+                if (_slot == null)
+                    _slot = Solid(new Color(0.10f, 0.08f, 0.06f, 0.72f));
+                for (int i = Bar8Slots; i < BagSlots; i++)
+                    GUI.DrawTexture(BagSlotRect(bar8, i), _slot);
+            }
+            Bar8(bar8);
+        }
+
         /// <summary>ui_bar.png 木框顶边在图高的哪儿（雪压在这条线上）；ui_snow_*.png 的尺寸和雪底那一行（tools/art/make_snow.py 的 W、H、BASE）。〔2026-12-12 Claude 新建〕</summary>
         private const float BarTopEdge = 13f / 133f;
         private const float SnowTexW = 1514f, SnowTexH = 96f, SnowBase = 70f;

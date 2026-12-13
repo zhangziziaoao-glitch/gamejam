@@ -30,7 +30,7 @@ namespace GameJam.Game
         [Tooltip("客人立绘，按 GuestId 的顺序（温度计上的头像取上半截）")]
         public Sprite[] guestSprites = new Sprite[15];
         [Tooltip("物品图标，按 ItemId 的顺序；没图的格子画小木牌写名字")]
-        public Sprite[] itemSprites = new Sprite[8];
+        public Sprite[] itemSprites = new Sprite[UiKit.BagSlots]; // 〔2026-12-13 Claude 改〕8 → 14（后 6 张是 cooked_*.png）
         [Tooltip("温度计刻度的上限（°）")]
         public int thermoMax = 80;
 
@@ -39,7 +39,7 @@ namespace GameJam.Game
         private Ending _lastEnding;
         private bool _lastWindow;
         private readonly List<GuestId> _lastVisitors = new List<GuestId>();
-        private readonly int[] _lastInv = new int[8];
+        private readonly int[] _lastInv = new int[UiKit.BagSlots]; // 〔2026-12-13 Claude 改〕
 
         private float _shownRoom, _shownBody, _shownCrystals;
 
@@ -67,7 +67,7 @@ namespace GameJam.Game
         private readonly bool[] _noteDone = new bool[8];
         private readonly float[] _strikeAt = new float[8];
         private readonly float[] _matchFlare = new float[8];
-        private readonly float[] _bounce = new float[8];
+        private readonly float[] _bounce = new float[UiKit.BagSlots]; // 〔2026-12-13 Claude 改〕
         private GuestDef _goal;
         private int _fuelsToday, _shakesToday;
 
@@ -210,7 +210,7 @@ namespace GameJam.Game
                             UiKit.Float("+" + d + " " + GameText.Item((ItemId)i), new Vector2(_bagRect.center.x, _bagRect.y), UiKit.Warm, 24f);
                         else if (barShown && _barRect.width > 0f)
                         {
-                            Rect slot = UiKit.Slot8Rect(_barRect, i);
+                            Rect slot = UiKit.BagSlotRect(_barRect, i); // 〔2026-12-13 Claude 改〕两排背包
                             UiKit.Float("+" + d, new Vector2(slot.center.x, slot.y - 6f * UiKit.Scale), UiKit.Warm, 26f);
                         }
                     }
@@ -478,19 +478,43 @@ namespace GameJam.Game
             if (room && _phase == Phase.None && !UiKit.Modal && _bagOpenT >= 1f && Input.GetMouseButtonDown(1) && _barRect.width > 0f)
             {
                 Vector2 gui = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
-                for (int i = 0; i < UiKit.Bar8Slots; i++)
+                // 〔2026-12-13 Claude 改〕UI #60：上排熟食也能右键吃
+                int i = UiKit.BagSlotAt(_barRect, gui);
+                if (i >= 0 && !Eat(controller, (ItemId)i, gui))
                 {
-                    if (UiKit.Slot8Rect(_barRect, i).Contains(gui))
-                    {
-                        if (!EatRaw(controller, (ItemId)i, gui))
-                        {
-                            _refuseSlot = i;
-                            _refuseAt = Time.time;
-                        }
-                        break;
-                    }
+                    _refuseSlot = i;
+                    _refuseAt = Time.time;
                 }
             }
+            // 〔2026-12-13 Claude 新建〕UI #28：上排熟食左键点一下也是吃（生的左键不动，要烤、要烧拿去壁炉）
+            if (room && _phase == Phase.None && !UiKit.Modal && _bagOpenT >= 1f && Input.GetMouseButtonDown(0) && _barRect.width > 0f)
+            {
+                Vector2 gui = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
+                int i = UiKit.BagSlotAt(_barRect, gui);
+                if (i >= 0 && ItemKinds.IsCooked((ItemId)i) && !Eat(controller, (ItemId)i, gui))
+                {
+                    _refuseSlot = i;
+                    _refuseAt = Time.time;
+                }
+            }
+        }
+
+        /// <summary>〔2026-12-13 Claude 新建〕吃背包里一样东西：熟的发 EatCooked，生的发 EatRaw。都不用火柴。</summary>
+        public static bool Eat(GreyboxController controller, ItemId item, Vector2 gui)
+        {
+            if (!ItemKinds.IsCooked(item))
+                return EatRaw(controller, item, gui);
+            if (controller == null || controller.Session == null)
+                return false;
+            ExecResult r = controller.Run(new DayCommand(DayAction.EatCooked, item));
+            if (r.Check.Ok)
+            {
+                UiKit.Play(UiKit.Sound.Pick, 0.8f, 1.1f);
+                return true;
+            }
+            UiKit.Play(UiKit.Sound.Refuse, 0.9f);
+            UiKit.Float(GameText.Item(item) + GameText.Reason(r.Check.ReasonKey), gui + new Vector2(0f, -50f * UiKit.Scale), new Color(1f, 0.66f, 0.56f), 22f);
+            return false;
         }
 
         /// <summary>生吃一样东西（屋里、壁炉里的物品栏右键）。不行就在那格上方说为什么，返回 false（那一格摇头）。</summary>
@@ -578,13 +602,13 @@ namespace GameJam.Game
                     {
                         float e = 1f - (1f - _bagOpenT) * (1f - _bagOpenT);
                         Rect full = UiKit.Bar8Rect();
-                        _barRect = new Rect(full.x, full.y + (1f - e) * full.height * 1.3f, full.width, full.height);
+                        _barRect = new Rect(full.x, full.y + (1f - e) * full.height * 2.2f, full.width, full.height); // 〔2026-12-13 Claude 改〕两排，滑得远一点
                         Color prev = GUI.color;
                         GUI.color = new Color(prev.r, prev.g, prev.b, prev.a * e);
-                        UiKit.Bar8(_barRect);
-                        UiKit.BarSnow(_barRect, _snow); // 〔2026-12-12 Claude 新建〕雪跟室温走
+                        UiKit.Bag(_barRect); // 〔2026-12-13 Claude 改〕UI #60：上排熟食 6 格 + 下排生的 8 格
+                        UiKit.BarSnow(UiKit.CookedRowRect(_barRect), _snow); // 〔2026-12-13 Claude 改〕雪压在最上面那排 // 〔2026-12-12 Claude 新建〕雪跟室温走
                         DrawItems(_barRect, st, itemSprites, -1, _bounce, _refuseSlot, UiKit.Shake(_refuseAt) * s);
-                        DrawDrips(_barRect, s);
+                        DrawDrips(UiKit.CookedRowRect(_barRect), s); // 〔2026-12-13 Claude 改〕水滴跟着雪走
                         GUI.color = prev;
                         if (_bagOpenT >= 1f)
                             DrawBarTip(game, st, s, false);
@@ -1329,9 +1353,9 @@ namespace GameJam.Game
         /// </summary>
         public static void DrawItems(Rect bar, GameState st, Sprite[] sprites, int lifted, float[] bounce, int shakeSlot = -1, float shakeX = 0f)
         {
-            for (int i = 0; i < UiKit.Bar8Slots; i++)
+            for (int i = 0; i < UiKit.BagSlots; i++) // 〔2026-12-13 Claude 改〕UI #60：两排 14 格，格子 = ItemId
             {
-                Rect slot = UiKit.Slot8Rect(bar, i);
+                Rect slot = UiKit.BagSlotRect(bar, i);
                 if (i == shakeSlot)
                     slot.x += shakeX;
                 float b = bounce != null && i < bounce.Length ? bounce[i] : 0f;
@@ -1357,16 +1381,24 @@ namespace GameJam.Game
         public static void DrawBarTipFor(GameSession game, Rect bar, Sprite[] sprites, bool fireplace, float s)
         {
             Vector2 m = Event.current.mousePosition;
-            for (int i = 0; i < UiKit.Bar8Slots; i++)
+            for (int i = 0; i < UiKit.BagSlots; i++) // 〔2026-12-13 Claude 改〕两排
             {
-                if (!UiKit.Slot8Rect(bar, i).Contains(m))
+                if (!UiKit.BagSlotRect(bar, i).Contains(m))
                     continue;
                 ItemId item = (ItemId)i;
                 GameConfig cfg = game.Config;
                 int n = game.State.Inventory[item];
                 string t = GameText.Item(item) + " ×" + n;
                 int raw;
-                if (GameText.IsFuel(item))
+                if (ItemKinds.IsCooked(item)) // 〔2026-12-13 Claude 新建〕UI #28
+                {
+                    ItemId r = ItemKinds.RawOf(item);
+                    int gain = r == ItemId.Tea ? cfg.TeaBodyGain : cfg.CookedBodyGains[r];
+                    int price;
+                    cfg.CookedSalePrices.TryGetValue(item, out price);
+                    t += "：点一下吃（体温 +" + (gain / 10f).ToString("0.0") + "，不用火柴）；开窗能卖给客人，" + price + " 冰晶起";
+                }
+                else if (GameText.IsFuel(item))
                     t += fireplace ? "：拖进炉膛（或点一下）烧" : "：去壁炉添进火里";
                 else
                 {

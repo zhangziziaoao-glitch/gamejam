@@ -6,7 +6,7 @@ namespace GameJam.Core
     public interface IGameCommand { }
 
     // 〔2026-12-12 Codex 改〕
-    public enum DayAction { Fuel, Shake, Cook, EatRaw, ShakeSapling }
+    public enum DayAction { Fuel, Shake, Cook, EatRaw, ShakeSapling, EatCooked } // 〔2026-12-13 Claude 改〕加 EatCooked（吃包里烤好的，不用火柴）
 
     public sealed class DayCommand : IGameCommand
     {
@@ -157,7 +157,7 @@ namespace GameJam.Core
             if (command == null) throw new ArgumentNullException(nameof(command));
             var next = State.Snapshot();
             var log = new List<LogEntry>();
-            bool costs = command is DayCommand action && action.Action != DayAction.EatRaw;
+            bool costs = command is DayCommand action && action.Action != DayAction.EatRaw && action.Action != DayAction.EatCooked; // 〔2026-12-13 Claude 改〕
             string reason;
             int loss = 0;
             int bodyChange = 0;
@@ -285,9 +285,8 @@ namespace GameJam.Core
         {
             if (!state.WindowOpened || !state.TodayVisitors.Contains(command.Guest)) return "trade.absent";
             var guest = FindGuest(command.Guest);
-            var offers = command.Buying ? guest.Sells : guest.Buys;
             int quantity = command.Quantity < 1 ? 1 : command.Quantity;
-            foreach (var offer in offers)
+            foreach (var offer in Offers(guest, command.Buying, command.Item)) // 〔2026-12-13 Claude 改〕熟食每位客人都收
             {
                 if (offer.Item != command.Item) continue;
                 var key = (command.Guest, command.Item);
@@ -301,7 +300,7 @@ namespace GameJam.Core
                     return "trade.loose";
                 int unit = command.Buying
                     ? PurchaseCrystals(state, guest, offer, command.Item)
-                    : SaleCrystals(offer);
+                    : SaleCrystals(guest, offer);
                 int total = BatchTotal(unit, quantity);
                 if (command.Buying)
                 {
@@ -327,10 +326,25 @@ namespace GameJam.Core
 
         // ---------- 定价 / 钱包（界面也只从这里取数，不自己算）〔2026-12-12 DSH 新建〕 ----------
 
-        /// <summary>玩家卖给客人一件的实际价格：报价 × (1 + 毛利)。〔2026-12-12 Claude 改：毛利读 SaleMarkupPercent〕</summary>
-        private int SaleCrystals(TradePrice offer)
+        /// <summary>玩家卖给客人一件的实际价格：报价 × (1 + 毛利)。〔2026-12-12 Claude 改：毛利读 SaleMarkupPercent〕
+        /// 〔2026-12-13 Claude 改〕熟食按 CookedSalePrices 原价，不加毛利；客人喜欢这样熟食再 +CookedLikedBonus（GDD 数值总表第 4 条）。</summary>
+        private int SaleCrystals(GuestDef guest, TradePrice offer)
         {
+            if (ItemKinds.IsCooked(offer.Item))
+            {
+                bool likes = Config.CookedLikers.TryGetValue(offer.Item, out var likers) && Array.IndexOf(likers, guest.Id) >= 0;
+                return offer.Crystals + (likes ? Config.CookedLikedBonus : 0);
+            }
             return TradeRules.ApplyPercent(offer.Crystals, 100 + Config.SaleMarkupPercent);
+        }
+
+        /// <summary>〔2026-12-13 Claude 新建〕这位客人这一笔能做的报价：客人表上的，再加上「每位客人都收熟食」。</summary>
+        private IEnumerable<TradePrice> Offers(GuestDef guest, bool buying, ItemId item)
+        {
+            foreach (var offer in buying ? guest.Sells : guest.Buys)
+                yield return offer;
+            if (!buying && Config.CookedSalePrices.TryGetValue(item, out int cooked))
+                yield return new TradePrice(item, cooked);
         }
 
         /// <summary>
@@ -387,11 +401,10 @@ namespace GameJam.Core
         public int UnitCrystals(GuestId guest, ItemId item, bool buying)
         {
             var def = FindGuest(guest);
-            var offers = buying ? def.Sells : def.Buys;
-            foreach (var offer in offers)
+            foreach (var offer in Offers(def, buying, item)) // 〔2026-12-13 Claude 改〕
             {
                 if (offer.Item != item) continue;
-                return buying ? PurchaseCrystals(State, def, offer, item) : SaleCrystals(offer);
+                return buying ? PurchaseCrystals(State, def, offer, item) : SaleCrystals(def, offer);
             }
             return -1;
         }
@@ -507,6 +520,14 @@ namespace GameJam.Core
                     state.BodyTemperature = Math.Min(Config.MaxBodyTemperature, body + raw);
                     log.Add(new LogEntry("raw." + item));
                     return null;
+                case DayAction.EatCooked: // 〔2026-12-13 Claude 新建〕UI #28：吃包里烤好的，和生吃一样不用火柴
+                    if (!ItemKinds.IsCooked(item)) return "food.invalid";
+                    if (!state.Inventory.TryRemove(item, 1)) return "inventory.missing";
+                    var rawItem = ItemKinds.RawOf(item);
+                    state.BodyTemperature = Math.Min(Config.MaxBodyTemperature,
+                        body + (rawItem == ItemId.Tea ? Config.TeaBodyGain : Config.CookedBodyGains[rawItem]));
+                    log.Add(new LogEntry("cooked." + rawItem));
+                    return null;
                 case DayAction.Fuel:
                     if (item != ItemId.Wood && item != ItemId.Charcoal) return "fuel.invalid";
                     if (state.Fire >= Config.MaxFire) return "fire.full";
@@ -523,7 +544,9 @@ namespace GameJam.Core
                     int cost = -Array.Find(Config.CookingBodyChanges, band => state.RoomTemperature >= band.Minimum).Change;
                     if (stove >= 3) cost = Math.Max(Config.MinimumCookingBodyCost, cost - Config.FireplaceLevelThreeBodyCostReduction);
                     state.MealsCookedToday++;
-                    body += (item == ItemId.Tea ? Config.TeaBodyGain : Config.CookedBodyGains[item]) - cost;
+                    // 〔2026-12-13 Claude 改〕UI #28：烤好的先进背包（想吃再发 EatCooked），这里只扣烤东西花的力气。
+                    body -= cost;
+                    state.Inventory.Add(ItemKinds.CookedOf(item).Value, 1);
                     break;
                 case DayAction.Shake:
                     body += Config.TreeBodyChangesByLevel[state.FacilityLevels[FacilityId.Tree] - 1];

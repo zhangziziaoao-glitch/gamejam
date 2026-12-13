@@ -8,7 +8,9 @@ namespace GameJam.Game
     /// </summary>
     public static class GameText
     {
-        public static readonly string[] ItemNames = { "木头", "木炭", "水果", "坚果", "蘑菇", "茶叶", "鱼肉", "肉类" };
+        // 〔2026-12-13 Claude 改〕UI #28：加 6 样烤好的（ItemId 8~13）
+        public static readonly string[] ItemNames = { "木头", "木炭", "水果", "坚果", "蘑菇", "茶叶", "鱼肉", "肉类",
+            "烤果子", "烤坚果", "烤蘑菇", "烤鱼", "烤肉", "热茶" };
 
         public static string Item(ItemId id)
         {

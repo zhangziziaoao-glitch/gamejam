@@ -26,7 +26,8 @@ public class DayTests
         var game = GameSession.NewGame(1);
         var commands = new[] { new DayCommand(Fuel), new DayCommand(Fuel, Charcoal),
             new DayCommand(Shake), new DayCommand(Shake), new DayCommand(Cook, Fruit), new DayCommand(Cook, Fruit) };
-        var expected = new[] { (4,43,560), (12,46,570), (11,49,540), (10,52,510), (8,55,530), (6,52,550) };
+        // 〔2026-12-13 Claude 改〕UI #28：烤完不当场加体温，只扣力气（500、490）；最后吃掉两个烤果子才回到 550。
+        var expected = new[] { (4,43,560), (12,46,570), (11,49,540), (10,52,510), (8,55,500), (6,52,490) };
         for (int i = 0; i < commands.Length; i++)
         {
             Apply(game, commands[i]);
@@ -34,6 +35,11 @@ public class DayTests
             Assert.AreEqual(7-i, game.State.ActionsRemaining);
         }
         Assert.AreEqual(6, game.State.TutorialStep);
+        Assert.AreEqual(2, game.State.Inventory[CookedFruit]);
+        Apply(game, new DayCommand(EatCooked, CookedFruit));
+        Apply(game, new DayCommand(EatCooked, CookedFruit));
+        Assert.AreEqual(550, game.State.BodyTemperature);
+        Assert.AreEqual(2, game.State.ActionsRemaining);
     }
 
     [Test]
@@ -60,12 +66,13 @@ public class DayTests
         Assert.Greater(misses, 0);
     }
 
-    [TestCase(39,20)]
-    [TestCase(40,30)]
+    // 〔2026-12-13 Claude 改〕UI #28：烤只扣力气（室温 39 扣 2 度、40 扣 1 度），烤好的进背包。
+    [TestCase(39,80)]
+    [TestCase(40,90)]
     public void CookingAtTwoFire(int room, int expected)
     {
         var game = GameSession.NewGame(1);
-        game.State.BodyTemperature = 10;
+        game.State.BodyTemperature = 100;
         game.State.Fire = 1;
         var cmd = new DayCommand(Cook, Fruit);
         Assert.AreEqual("fire.out", game.Check(cmd).ReasonKey);
@@ -74,6 +81,41 @@ public class DayTests
         Apply(game, cmd);
         Assert.AreEqual(expected, game.State.BodyTemperature);
         Assert.AreEqual(0, game.State.Fire);
+        Assert.AreEqual(1, game.State.Inventory[CookedFruit]);
+    }
+
+    // 〔2026-12-13 Claude 新建〕UI #28：吃烤好的不用火柴，体温加 CookedBodyGains；生的、没有的不能吃；扣不到 0 的冷也照样能烤。
+    [Test]
+    public void EatCookedIsFreeAndWarms()
+    {
+        var game = GameSession.NewGame(2);
+        var eat = new DayCommand(EatCooked, CookedMeat);
+        Assert.AreEqual("inventory.missing", game.Check(eat).ReasonKey);
+        Assert.AreEqual("food.invalid", game.Check(new DayCommand(EatCooked, Meat)).ReasonKey);
+        game.State.Inventory.Add(CookedMeat, 1);
+        Assert.IsFalse(game.Check(eat).CostsAction);
+        Apply(game, eat);
+        Assert.AreEqual(550 + 60, game.State.BodyTemperature);
+        Assert.AreEqual(8, game.State.ActionsRemaining);
+        Assert.AreEqual(0, game.State.Inventory[CookedMeat]);
+        game.State.BodyTemperature = 990;
+        game.State.Inventory.Add(CookedTea, 1);
+        Apply(game, new DayCommand(EatCooked, CookedTea));
+        Assert.AreEqual(1000, game.State.BodyTemperature);
+    }
+
+    [Test]
+    public void CookedPairsRoundTrip()
+    {
+        foreach (ItemId raw in new[] { Fruit, Nut, Mushroom, Fish, Meat, Tea })
+        {
+            var cooked = ItemKinds.CookedOf(raw).Value;
+            Assert.IsTrue(ItemKinds.IsCooked(cooked));
+            Assert.IsFalse(ItemKinds.IsCooked(raw));
+            Assert.AreEqual(raw, ItemKinds.RawOf(cooked));
+        }
+        Assert.IsNull(ItemKinds.CookedOf(Wood));
+        Assert.IsNull(ItemKinds.CookedOf(CookedFruit));
     }
 
     [Test]
@@ -124,6 +166,8 @@ public class DayTests
         Assert.IsFalse(game.Check(tea).Ok);
         game.State.FacilityLevels[FacilityId.Fireplace] = 3;
         Apply(game, tea);
+        Assert.AreEqual(550, game.State.BodyTemperature); // 〔2026-12-13 Claude 改〕壁炉 3 级煮茶不扣力气，茶先进背包
+        Apply(game, new DayCommand(EatCooked, CookedTea));
         Assert.AreEqual(620, game.State.BodyTemperature);
         Assert.AreEqual(3, game.State.Fire);
         game.State.Sapling = Wood;

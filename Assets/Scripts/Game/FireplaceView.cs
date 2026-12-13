@@ -22,9 +22,9 @@ namespace GameJam.Game
         [Tooltip("壁炉那张图（用它在屏幕上的位置换算炉膛、水壶在哪）")]
         public SpriteRenderer image;
         [Tooltip("物品图标，按 ItemId 的顺序")]
-        public Sprite[] itemSprites = new Sprite[8];
+        public Sprite[] itemSprites = new Sprite[UiKit.BagSlots]; // 〔2026-12-13 Claude 改〕8 → 14（后 6 张熟食）
         [Tooltip("〔2026-12-12 Claude 新建〕拖着走时用的物品图（*_drag.png，不带影子），按 ItemId 的顺序；没有就用上面带影子的")]
-        public Sprite[] dragSprites = new Sprite[8];
+        public Sprite[] dragSprites = new Sprite[UiKit.BagSlots]; // 〔2026-12-13 Claude 改〕
         [Tooltip("〔2026-12-12 Claude 新建〕烤好的样子（cooked_*.png），按 ItemId 的顺序；没有的格子用生的图染暖一点")]
         public Sprite[] cookedSprites = new Sprite[8];
         [Tooltip("炉膛口在图上的位置（0–1，原点左上）。量的是 view_fireplace_mid.png")]
@@ -95,7 +95,12 @@ namespace GameJam.Game
             if (Input.GetMouseButtonDown(0))
             {
                 int i = SlotAt(bar, m);
-                if (i >= 0 && s.State.Inventory[(ItemId)i] > 0)
+                if (i >= 0 && ItemKinds.IsCooked((ItemId)i)) // 〔2026-12-13 Claude 新建〕UI #28：上排熟食点一下就吃，不能再进炉子
+                {
+                    if (!DayHud.Eat(controller, (ItemId)i, m))
+                        Refuse(i);
+                }
+                else if (i >= 0 && s.State.Inventory[(ItemId)i] > 0)
                 {
                     _pressed = true;
                     _dragging = false;
@@ -133,7 +138,7 @@ namespace GameJam.Game
             if (Input.GetMouseButtonDown(1))
             {
                 int i = SlotAt(bar, m);
-                if (i >= 0 && !DayHud.EatRaw(controller, (ItemId)i, m))
+                if (i >= 0 && !DayHud.Eat(controller, (ItemId)i, m)) // 〔2026-12-13 Claude 改〕熟的也能右键吃
                     Refuse(i);
             }
         }
@@ -146,12 +151,7 @@ namespace GameJam.Game
 
         private static int SlotAt(Rect bar, Vector2 m)
         {
-            for (int i = 0; i < UiKit.Bar8Slots; i++)
-            {
-                if (UiKit.Slot8Rect(bar, i).Contains(m))
-                    return i;
-            }
-            return -1;
+            return UiKit.BagSlotAt(bar, m); // 〔2026-12-13 Claude 改〕UI #60 两排
         }
 
         private static DayCommand Command(ItemId item)
@@ -196,7 +196,10 @@ namespace GameJam.Game
                 UiKit.Play(UiKit.Sound.Coin, 0.35f, 0.7f);
                 _steam = 1f;
                 _steamAt = item == ItemId.Tea ? new Vector2(ImgRect(kettle).center.x, ImgRect(kettle).y) : new Vector2(fb.center.x, fb.y);
-                UiKit.Float(GameText.Item(item) + (item == ItemId.Tea ? "煮好了" : "烤好了"), _steamAt + new Vector2(0f, -20f * UiKit.Scale), UiKit.Warm, 28f);
+                // 〔2026-12-13 Claude 改〕UI #28：烤好的进背包上排；第一天第一次烤完提示怎么吃
+                UiKit.Float(GameText.Item(item) + (item == ItemId.Tea ? "煮好了，放进包里" : "烤好了，放进包里"), _steamAt + new Vector2(0f, -20f * UiKit.Scale), UiKit.Warm, 28f);
+                if (s.State.Day == 1 && s.State.MealsCookedToday == 1)
+                    UiKit.Float("烤好的在包里上面一排，点一下就吃", new Vector2(Screen.width * 0.5f, UiKit.CookedRowRect(UiKit.Bar8Rect()).y - 30f * UiKit.Scale), UiKit.Warm, 26f);
                 _cooked = item;
                 _cookedT = 0f;
             }
@@ -347,7 +350,7 @@ namespace GameJam.Game
 
             // 物品栏 + 拖着的东西
             Rect bar = UiKit.Bar8Rect();
-            UiKit.Bar8(bar);
+            UiKit.Bag(bar); // 〔2026-12-13 Claude 改〕UI #60：上排熟食 + 下排生的
             DayHud.DrawItems(bar, st, itemSprites, _dragging ? _slot : -1, null, _refuseSlot, UiKit.Shake(_refuseAt) * s);
             Vector2 m = Event.current.mousePosition;
             if (_dragging && _slot >= 0)
@@ -378,7 +381,7 @@ namespace GameJam.Game
             else if (CanTouch)
             {
                 int hover = SlotAt(bar, m);
-                if (hover >= 0 && st.Inventory[(ItemId)hover] > 0 && Event.current.type == EventType.Repaint)
+                if (hover >= 0 && !ItemKinds.IsCooked((ItemId)hover) && st.Inventory[(ItemId)hover] > 0 && Event.current.type == EventType.Repaint)
                     UiKit.ArchGlow(ImgRect(firebox), UiKit.Warm, 0.18f); // 提示：往这里放〔2026-12-13 Claude 改〕拱形
                 DayHud.DrawBarTipFor(game, bar, itemSprites, true, s);
             }

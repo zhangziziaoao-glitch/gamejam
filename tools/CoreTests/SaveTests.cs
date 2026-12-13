@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Json;
 using GameJam.Core;
 using NUnit.Framework;
+using static GameJam.Core.ItemId;
 
 public class SaveTests
 {
@@ -116,6 +117,24 @@ public class SaveTests
             return;
         }
         Assert.Fail("No empty shake found");
+    }
+
+    // 〔2026-12-13 Claude 新建〕UI #28：改熟食之前的旧档只有 8 格背包，读进来后熟食格补 0。
+    [Test]
+    public void OldEightSlotInventoryLoads()
+    {
+        var game = GameSession.NewGame(3);
+        game.State.Inventory.Add(CookedFish, 2);
+        var data = SaveData.From(game.State);
+        data.Inventory = data.Inventory.Take(ItemKinds.RawCount).ToArray();
+        Assert.IsTrue(data.TryRestore(out var loaded, out var reason), reason);
+        Assert.AreEqual(Enum.GetValues(typeof(ItemId)).Length, loaded.State.Inventory.Counts.Length);
+        Assert.AreEqual(0, loaded.State.Inventory[CookedFish]);
+        Assert.AreEqual(game.State.Inventory[Wood], loaded.State.Inventory[Wood]);
+        data.Inventory = new int[ItemKinds.RawCount - 1];
+        Assert.IsFalse(data.TryRestore(out _, out _));
+        data.Inventory = new int[Enum.GetValues(typeof(ItemId)).Length + 1];
+        Assert.IsFalse(data.TryRestore(out _, out _));
     }
 
     [Test]

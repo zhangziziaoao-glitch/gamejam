@@ -13,7 +13,7 @@ namespace GameJam.Core
         public int StartingRoomTemperature { get; set; } = 40;
         public int StartingFire { get; set; } = 0;
         public int StartingCrystals { get; set; } = 10;
-        public Inventory StartingInventory { get; } = new Inventory(new[] { 4, 1, 3, 1, 2, 1, 0, 0 });
+        public Inventory StartingInventory { get; } = new Inventory(new[] { 4, 1, 3, 1, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0 }); // 〔2026-12-13 Claude 改〕后 6 格是熟的，开局 0 个
 
         public int MaxBodyTemperature { get; set; } = 1000;
         public int LongWinterThreshold { get; set; } = 0;
@@ -58,6 +58,24 @@ namespace GameJam.Core
             { Fruit, 30 }, { Nut, 20 }, { Mushroom, 35 }, { Fish, 45 }, { Meat, 60 }
         };
         public int TeaBodyGain { get; set; } = 70; // 〔2026-12-12 Codex 改〕
+
+        // 〔2026-12-13 Claude 新建〕UI #28 / GDD「数值总表」第 4 条：熟食卖价 = 生的基础价 +2，卖给喜欢它的客人再 +1。
+        // 熟食每位客人都收；这里是最后的价钱，不再加 SaleMarkupPercent。
+        public IDictionary<ItemId, int> CookedSalePrices { get; } = new Dictionary<ItemId, int>
+        {
+            { CookedFruit, 5 }, { CookedNut, 4 }, { CookedMushroom, 5 },
+            { CookedFish, 6 }, { CookedMeat, 7 }, { CookedTea, 6 }
+        };
+        public int CookedLikedBonus { get; set; } = 1;
+        public IDictionary<ItemId, GuestId[]> CookedLikers { get; } = new Dictionary<ItemId, GuestId[]>
+        {
+            { CookedFruit, new[] { GuestId.Deer, GuestId.Rabbit } },
+            { CookedNut, new[] { GuestId.Squirrel, GuestId.Crow } },
+            { CookedMushroom, new[] { GuestId.Goat } },
+            { CookedFish, new[] { GuestId.Bear } },
+            { CookedMeat, new[] { GuestId.Wolf } },
+            { CookedTea, new[] { GuestId.WhiteFox, GuestId.RedFox } }
+        };
         public int DriedFruitBodyGain { get; set; } = 40;
         public int PremiumTeaBonus { get; set; } = 30;
         public int WarmNightBodyChange { get; set; } = 10;

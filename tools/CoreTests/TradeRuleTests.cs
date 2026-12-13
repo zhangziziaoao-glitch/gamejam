@@ -134,6 +134,28 @@ public class TradeRuleTests
         Assert.AreEqual(game.GuestBudget(GuestId.Rabbit), game.GuestBudgetRemaining(GuestId.Rabbit));
     }
 
+    // 〔2026-12-13 Claude 新建〕UI #28 / GDD 数值总表第 4 条：熟食每位客人都收，生的基础价 +2，喜欢它的客人再 +1，不加毛利。
+    [TestCase(GuestId.Tit, ItemId.CookedFruit, 5)]
+    [TestCase(GuestId.Deer, ItemId.CookedFruit, 6)]
+    [TestCase(GuestId.Rabbit, ItemId.CookedFruit, 6)]
+    [TestCase(GuestId.Crow, ItemId.CookedNut, 5)]
+    [TestCase(GuestId.Bear, ItemId.CookedFish, 7)]
+    [TestCase(GuestId.Wolf, ItemId.CookedMeat, 8)]
+    [TestCase(GuestId.Owl, ItemId.CookedTea, 6)]
+    [TestCase(GuestId.RedFox, ItemId.CookedTea, 7)]
+    public void CookedFoodSellsToEveryone(GuestId guest, ItemId item, int price)
+    {
+        var game = Visit(guest, budgetBase: 40);
+        Assert.AreEqual(price, game.UnitCrystals(guest, item, false));
+        Assert.AreEqual(-1, game.UnitCrystals(guest, item, true));
+        Assert.AreEqual("inventory.missing", game.Check(new TradeCommand(guest, item, false)).ReasonKey);
+        game.State.Inventory.Add(item, 1);
+        int before = game.State.Crystals;
+        DayTests.Apply(game, new TradeCommand(guest, item, false));
+        Assert.AreEqual(before + price, game.State.Crystals);
+        Assert.AreEqual(0, game.State.Inventory[item]);
+    }
+
     [Test]
     public void UnlistedItemHasNoPrice()
     {

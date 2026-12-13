@@ -36,6 +36,7 @@ public class NightTests
         var game = GameSession.NewGame(1);
         foreach (var cmd in new IGameCommand[] { new DayCommand(Fuel), new DayCommand(Fuel, Charcoal),
             new DayCommand(Shake), new DayCommand(Shake), new DayCommand(Cook,Fruit), new DayCommand(Cook,Fruit),
+            new DayCommand(EatCooked,CookedFruit), new DayCommand(EatCooked,CookedFruit), // 〔2026-12-13 Claude 改〕UI #28 烤好的要自己吃
             new OpenWindowCommand() }) DayTests.Apply(game, cmd);
         int fees = 0;
         foreach (var guest in game.State.TodayVisitors) fees += game.HeatingFee(guest, 52);

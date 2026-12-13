@@ -261,6 +261,8 @@ public static class GreyboxSceneBuilder
 
     private static string ItemFile(GameJam.Core.ItemId id)
     {
+        if (GameJam.Core.ItemKinds.IsCooked(id)) // 〔2026-12-13 Claude 新建〕UI #28：熟食格用 cooked_<生的>.png
+            return CookedFile(GameJam.Core.ItemKinds.RawOf(id));
         return ItemDir + "/item_" + id.ToString().ToLowerInvariant() + ".png";
     }
 
@@ -1283,12 +1285,14 @@ public static class GreyboxSceneBuilder
     // 〔2026-12-12 Claude 新建〕拖着走用的不带影子的图：item_*_drag.png（tools/art/cut_items.py）
     private static string DragFile(GameJam.Core.ItemId id)
     {
+        if (GameJam.Core.ItemKinds.IsCooked(id)) // 〔2026-12-13 Claude 新建〕
+            return CookedFile(GameJam.Core.ItemKinds.RawOf(id)).Replace(".png", "_drag.png");
         return ItemDir + "/item_" + id.ToString().ToLowerInvariant() + "_drag.png";
     }
 
     private static Sprite[] DragSprites()
     {
-        Sprite[] a = new Sprite[8];
+        Sprite[] a = new Sprite[System.Enum.GetValues(typeof(GameJam.Core.ItemId)).Length]; // 〔2026-12-13 Claude 改〕8 → 14
         for (int i = 0; i < a.Length; i++)
             a[i] = AssetDatabase.LoadAssetAtPath<Sprite>(DragFile((GameJam.Core.ItemId)i));
         return a;
@@ -1296,7 +1300,7 @@ public static class GreyboxSceneBuilder
 
     private static Sprite[] ItemSprites()
     {
-        Sprite[] a = new Sprite[8];
+        Sprite[] a = new Sprite[System.Enum.GetValues(typeof(GameJam.Core.ItemId)).Length]; // 〔2026-12-13 Claude 改〕8 → 14
         for (int i = 0; i < a.Length; i++)
             a[i] = AssetDatabase.LoadAssetAtPath<Sprite>(ItemFile((GameJam.Core.ItemId)i));
         return a;

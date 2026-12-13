@@ -79,7 +79,8 @@ namespace GameJam.Core
             if (version != 1 || Day < 1 || ActionsRemaining < 0 || ActionsRemaining > config.ActionsPerDay ||
                 RandomState == 0 || GuestRandomState == 0 || !Enum.IsDefined(typeof(Ending), Ending) ||
                 (hasSapling && !Enum.IsDefined(typeof(ItemId), sapling)) ||
-                Inventory == null || Inventory.Length != config.StartingInventory.Counts.Length ||
+                // 〔2026-12-13 Claude 改〕旧档只有 8 格（没有熟食），后面补 0；比现在长的才算坏档。
+                Inventory == null || Inventory.Length < ItemKinds.RawCount || Inventory.Length > config.StartingInventory.Counts.Length ||
                 Inventory.Any(x => x < 0) || FacilityLevels == null || Affinity == null ||
                 BudgetSpent == null || Purchases == null || MetGuests == null || TodayVisitors == null ||
                 TodayOrdinaryGuests == null || TodayOrdinaryGuests.Length != 2)
@@ -117,6 +118,7 @@ namespace GameJam.Core
                 TodayVisitors.Distinct().Count() != TodayVisitors.Length)
                 return false;
 
+            Array.Clear(state.Inventory.Counts, 0, state.Inventory.Counts.Length); // 〔2026-12-13 Claude 改〕旧档没有的熟食格 = 0
             Array.Copy(Inventory, state.Inventory.Counts, Inventory.Length);
             state.FacilityLevels.Clear();
             foreach (var x in FacilityLevels)
